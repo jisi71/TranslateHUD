@@ -1,0 +1,12 @@
+diff --git a/src/dailyQuota.js b/src/dailyQuota.js
+--- a/src/dailyQuota.js
++++ b/src/dailyQuota.js
+@@ -2,7 +2,7 @@
+ 
+ const { feedbackDayKey } = require('./trialPolicy')
+ 
+-const DAILY_LIMIT = 2000
++const DAILY_LIMIT = 3000
+ 
+ function dailyQuota(record, now = Date.now()) {
+   const dailyDay = feedbackDayKey(now)

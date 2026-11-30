@@ -60,3 +60,9 @@
 本地仓库后端测试 159 项通过，候选包通过 16 项，包括 [入口鉴权测试](trial-worker-direct-routes.test.js)。44 张表格截图与上一轮逐张一致，50 张普通文字样本仍待补充。真实冒烟核对两条路由的未登录拦截、空请求、正常流式输出，以及截图同轮重试免扣。用相同合成句单次对照，划词首字由 2,808.42 ms 降至 1,644.31 ms，截图由 1,360.34 ms 降至 1,003.37 ms。划词基线的队列冷启动为 517 ms。
 
 本机证据保存在 `build/direct-worker-20261126/verification.json`。在该工作树根目录执行 `bash build/direct-worker-20261126/route.sh trial-queue-shared 3` 可将两条正式路由一起切回队列。保留的内部路由将继续调用 worker v2。
+
+## 每日免费额度 3,000 个原文 token
+
+对各自的线上包应用 [额度补丁](daily-quota-3000.patch)。两条正式翻译入口使用 `trial-stream-shared`，账号额度接口使用 `trial`，因此两个函数的 `src/dailyQuota.js` 都要同步。补丁只改上限，已用额度、北京时间零点重置和单次原文限制沿用现有逻辑。
+
+在各候选目录分别运行 Node.js 检查。将 `TRIAL_DAILY_QUOTA_ROOT` 指向含 `src/` 的候选包根目录，然后运行 `node --test backend/deployment-tests/daily-quota.test.js`。该测试覆盖 2,990 用量时允许请求、用到 3,000 后拦截后续请求及跨日清零。

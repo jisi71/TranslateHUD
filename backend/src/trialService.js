@@ -70,7 +70,7 @@ async function defaultVerifyUser({ gateway, token, fetchImpl }) {
     throw error
   }
   // Do not accept a client-supplied phone or persist profile contact data.
-  // Whether CloudBase verifies this profile field must be checked before deployment.
+  // hasEligiblePhone is profile shape only. Redeem does not require it.
   const phone = typeof body.phone_number === 'string' ? body.phone_number.replace(/[\s()-]/g, '') : ''
   const hasEligiblePhone = /^(?:\+?86)?1[3-9][0-9]{9}$/.test(phone)
   return { uid, hasEligiblePhone }
@@ -104,7 +104,7 @@ async function handleAccount(ctx) {
     return {
       status: 200,
       headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
-      body: JSON.stringify(accountPayload(identified.uid, opened.record, false, identified.hasEligiblePhone))
+      body: JSON.stringify(accountPayload(identified.uid, opened.record, false, true))
     }
   } catch (error) {
     return storeFailure(error)
@@ -228,9 +228,8 @@ async function handleInviteStatus(ctx) {
 async function handleRedeem(ctx) {
   const identified = await identify(ctx)
   if (identified.status) return identified
-  if (!identified.hasEligiblePhone) {
-    return errorResult(403, 'trial_invite_phone_required', '该账号当前无法兑换体验余额，可使用每日免费额度。')
-  }
+  // Any authenticated account may redeem once. Email and phone are both allowed.
+  // A phone number in the body does not grant or deny this.
   let body = {}
   if (ctx.rawBody && String(ctx.rawBody).trim()) {
     try {
@@ -253,7 +252,7 @@ async function handleRedeem(ctx) {
     return {
       status: 200,
       headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
-      body: JSON.stringify(accountPayload(identified.uid, result.record, true, identified.hasEligiblePhone))
+      body: JSON.stringify(accountPayload(identified.uid, result.record, true, true))
     }
   } catch (error) {
     return storeFailure(error)

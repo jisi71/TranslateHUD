@@ -14,7 +14,7 @@ function sourceHeader(text) {
   return Buffer.from(text, 'utf8').toString('base64')
 }
 
-test('invite eligibility derives only from the authenticated CloudBase profile', async () => {
+test('the profile phone flag comes only from the authenticated CloudBase profile', async () => {
   async function profile(body) {
     return defaultVerifyUser({ gateway: 'https://test.invalid', token: 'private', fetchImpl: async () => ({ ok: true, json: async () => body }) })
   }
@@ -24,20 +24,26 @@ test('invite eligibility derives only from the authenticated CloudBase profile',
   assert.deepEqual(await profile({ sub: 'unknown', phone_number: 'not-a-phone' }), { uid: 'unknown', hasEligiblePhone: false })
 })
 
-test('email and unknown identity cannot redeem an invite, even with a supplied phone number', async () => {
+test('an email account can redeem, and a client-supplied phone number is ignored', async () => {
   const store = new MemoryAccountStore()
-  const { server, base } = await listen(store, { verifyUser: async () => ({ uid: 'email-user' }) })
+  const { server, base } = await listen(store, {
+    verifyUser: async () => ({ uid: 'email-user', hasEligiblePhone: false })
+  })
   try {
     const response = await request(base, '/v1/trial/redeem', {
       token: 'email-token', body: { code: 'translatehud-200', phone_number: '+86 13800138000' }
     })
-    assert.equal(response.status, 403)
-    assert.equal(response.json.error.code, 'trial_invite_phone_required')
+    assert.equal(response.status, 200)
+    assert.equal(response.json.canRedeemInvite, true)
+    assert.equal(response.json.giftedNow, true)
+    assert.equal(response.json.balanceMicroYuan, GIFT_MICRO_YUAN)
+    assert.equal(response.json.userId, 'email-user')
     const account = await request(base, '/v1/trial/account', { token: 'email-token' })
     assert.equal(account.status, 200)
-    assert.equal(account.json.canRedeemInvite, false)
-    assert.equal(store.invite.redeemedCount, 0)
-    assert.equal(store.users.get('email-user').balanceMicroYuan, 0)
+    assert.equal(account.json.canRedeemInvite, true)
+    assert.equal(account.json.inviteRedeemed, true)
+    assert.equal(store.invite.redeemedCount, 1)
+    assert.equal(JSON.stringify(store.users.get('email-user')).includes('13800138000'), false)
   } finally {
     server.close()
   }

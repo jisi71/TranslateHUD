@@ -15,6 +15,19 @@
 
 测试模拟认证服务和账本：验证邮箱零余额有每日免费额度、邮箱和未知身份不能兑换、手机号身份可以兑换。真实邮箱收信、手机既有账号兑换、认证服务手机号字段只由已验证绑定产生，以及跨完整网关的测试仍需验证；在这些验证完成前不能宣称生产链路已通过。补丁不涉及开启邮箱 provider 或投递服务，实际启用须先准备并测试对应服务。
 
+## 邀请码资格（本地已改，线上未部署）
+
+2026-12-01 起，仓库 `backend/src` 的本地规则是：邮箱登录和手机号登录都可以兑换邀请码，同一账号仍只能成功一次，赠送仍是 ¥2。公开码和 `trial_invite` 文档 `config` 字段 `codes` 里的额外码共用 `redeemedCount` 与 `maxRedeems`（默认 200）。`GET /v1/trial/invite-status` 只返回公开码。比对只去掉首尾空白，大小写必须一致。验收在 `backend/test/inviteSharedPool.test.js`、`backend/test/inviteCopy.test.js` 和 `backend/test/emailLogin.test.js`。这些测试不调用付费翻译接口。
+
+`email-compatibility.js` 仍断言解包候选里的旧手机号门槛（邮箱不能兑换）。那是历史候选检查，不是上面的新规则。不要把 `backend/src` 部署上去替换线上 `trial` 或 `trial-stream`，否则会丢掉每日免费额度。
+
+生产上要另做两件事，本变更都没有执行：
+
+1. 在集合 `trial_invite`、文档 `config`、字段 `codes` 追加已批准的私有邀请码。不要写进环境变量 `TRIAL_INVITE_CODE`（该变量会替换官网公布的公开码）。不要改 `maxRedeems`，不要减小 `redeemedCount`。追加前对照当前线上包，确认它仍读取 `codes` 且与公开码共用同一个计数。
+2. 重新下载当前提供 `POST /v1/trial/redeem` 和 `POST /v1/trial/account` 的函数包。核对哈希后只去掉 `trial_invite_phone_required`，并让已登录响应里的 `canRedeemInvite` 为 true。`trial-stream` 或 `trial-stream-shared` 只有在当前包仍包含这道拒绝、且路由会走到它时才需要同样的最小修改。不要用本仓库旧 `backend/src` 整包覆盖。
+
+只做第 1 步时，当前线上函数仍会拒绝邮箱兑换；已有手机号门槛的账号可以立刻用新码，并扣同一份剩余次数。两项要一起生效时，放在同一次维护里做。
+
 ## 批量翻译分段计时
 
 [`trial-stream-timing.patch`](trial-stream-timing.patch) 针对 CloudBase 线上 `trial-stream` HTTP 函数在 2026-11-18 核对的代码包。基线 SHA-256 为 `ab9a4386b83f9fa1e23cf75daf4565fe819011ffe5d8006b6130778f95eaa4dc`。补丁只改 `src/httpApp.js` 和 `src/trialService.js`，在响应的 `finish` 事件后写一条 `trial_translate_timing` 汇总日志。上游耗时包含请求外部模型服务、等待生成和接收正文。

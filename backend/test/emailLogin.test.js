@@ -4,10 +4,11 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const { defaultVerifyUser, handleAccount, handleRedeem } = require('../src/trialService')
 const { MemoryAccountStore } = require('../src/accountStore')
+const { GIFT_MICRO_YUAN } = require('../src/trialPolicy')
 
 // No live auth, mail delivery, translation, environment files or provider credentials.
 for (const domain of ['qq.com', '163.com', '126.com', 'outlook.com', 'hotmail.com', 'icloud.com', 'yahoo.com', 'foxmail.com']) {
-  test(`${domain}: authenticated email opens zero balance and cannot redeem via forged phone`, async () => {
+  test(`${domain}: authenticated email redeems ¥2 once and ignores a forged phone`, async () => {
     const store = new MemoryAccountStore()
     let lookups = 0
     const ctx = {
@@ -22,21 +23,33 @@ for (const domain of ['qq.com', '163.com', '126.com', 'outlook.com', 'hotmail.co
         return { ok: true, json: async () => ({ sub: 'mock-user', email: `mock+tag@${domain}` }) }
       } })
     }
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const response = await handleAccount(ctx)
-      assert.equal(response.status, 200)
-      const account = JSON.parse(response.body)
-      assert.equal(account.balanceMicroYuan, 0)
-      assert.equal(account.canRedeemInvite, false)
-      assert.equal(account.giftedNow, false)
-      const denied = await handleRedeem(ctx)
-      assert.equal(denied.status, 403)
-      assert.equal(JSON.parse(denied.body).error.code, 'trial_invite_phone_required')
-    }
+    const response = await handleAccount(ctx)
+    assert.equal(response.status, 200)
+    const account = JSON.parse(response.body)
+    assert.equal(account.balanceMicroYuan, 0)
+    assert.equal(account.canRedeemInvite, true)
+    assert.equal(account.giftedNow, false)
+    assert.equal(account.inviteRedeemed, false)
+    const redeemed = await handleRedeem(ctx)
+    assert.equal(redeemed.status, 200)
+    const gift = JSON.parse(redeemed.body)
+    assert.equal(gift.giftedNow, true)
+    assert.equal(gift.canRedeemInvite, true)
+    assert.equal(gift.inviteRedeemed, true)
+    assert.equal(gift.balanceMicroYuan, GIFT_MICRO_YUAN)
+    assert.equal(gift.giftMicroYuan, GIFT_MICRO_YUAN)
+    assert.equal(gift.userId, 'mock-user')
+    const again = await handleAccount(ctx)
+    assert.equal(JSON.parse(again.body).balanceMicroYuan, GIFT_MICRO_YUAN)
+    assert.equal(JSON.parse(again.body).inviteRedeemed, true)
+    const denied = await handleRedeem(ctx)
+    assert.equal(denied.status, 409)
+    assert.equal(JSON.parse(denied.body).error.code, 'trial_invite_claimed')
     assert.equal(lookups, 4)
-    assert.equal(store.invite.redeemedCount, 0)
-    assert.equal(store.users.get('mock-user').balanceMicroYuan, 0)
+    assert.equal(store.invite.redeemedCount, 1)
+    assert.equal(store.users.get('mock-user').balanceMicroYuan, GIFT_MICRO_YUAN)
     assert.equal(JSON.stringify([...store.users]).includes(`mock+tag@${domain}`), false)
+    assert.equal(JSON.stringify([...store.users]).includes('13800138000'), false)
   })
 }
 

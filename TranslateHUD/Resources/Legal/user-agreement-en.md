@@ -1,6 +1,6 @@
 # TranslateHUD User Agreement
 
-Updated: November 24, 2026
+Updated: December 1, 2026
 
 Effective when this version is published.
 
@@ -10,14 +10,14 @@ Welcome to TranslateHUD (the “App”), operated by Qi Yahao, an individual (�
 
 ## 1. Services
 
-TranslateHUD is a macOS menu-bar tool for selected text and screenshot translation. Sign in by phone or email for the daily free allowance. Eligible accounts with a mainland China phone number can redeem an invitation code for trial credit. The hosted service counts source tokens against the free allowance and charges actual model token usage against trial credit. You can also enter your own API key to use your chosen provider.
+TranslateHUD is a macOS menu-bar tool for selected text and screenshot translation. Sign in by phone or email for the daily free allowance. A phone or email account can redeem an invitation code once for trial credit. The hosted service counts source tokens against the free allowance and charges actual model token usage against trial credit. You can also enter your own API key to use your chosen provider.
 
 We may upgrade, change or discontinue features and will provide notice, such as in the App.
 
 ## 2. Accounts and sign-in
 
 1. Some features can be used without signing in. Account features, including trial credit and invitation codes, require sign-in.
-2. To sign in, verify a phone number or email address you have the right to use. Both sign-in methods give you access to the daily free allowance. Invitation trial credit is available to eligible accounts with a mainland China phone number.
+2. To sign in, verify a phone number or email address you have the right to use. Both sign-in methods give you access to the daily free allowance. Either sign-in method can redeem an invitation code once for trial credit.
 3. Keep your account and verification information secure. You are responsible for consequences of theft or disclosure caused by you, except as otherwise provided by law.
 4. In principle, each person should use only one account. Do not resell or rent accounts, cheat or inflate usage through invitation codes or trial credit, or harm others' rights.
 

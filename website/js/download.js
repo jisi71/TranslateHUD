@@ -126,8 +126,8 @@
   function noteMarkup() {
     return (
       '<p class="invite-note">' +
-      '<span class="lang-zh"><span class="invite-note-lead">符合条件的中国大陆手机号新用户可凭邀请码领取2元体验额度</span><span class="invite-note-count" data-count-lang="zh">剩余可兑换次数：<span data-invite-remaining>' + countText("zh") + "</span></span></span>" +
-      '<span class="lang-en"><span class="invite-note-lead">Eligible new users with a mainland China phone number can redeem ¥2 of trial credit</span><span class="invite-note-count" data-count-lang="en">Remaining redemptions: <span data-invite-remaining>' + countText("en") + "</span></span></span>" +
+      '<span class="lang-zh"><span class="invite-note-lead">手机号或邮箱账号可凭邀请码领取一次2元体验额度</span><span class="invite-note-count" data-count-lang="zh">剩余可兑换次数：<span data-invite-remaining>' + countText("zh") + "</span></span></span>" +
+      '<span class="lang-en"><span class="invite-note-lead">A phone or email account can redeem ¥2 of trial credit once</span><span class="invite-note-count" data-count-lang="en">Remaining redemptions: <span data-invite-remaining>' + countText("en") + "</span></span></span>" +
       "</p>" +
       '<p class="invite-feedback" data-invite-feedback role="status" aria-live="polite" aria-atomic="true"></p>'
     );

@@ -33,13 +33,16 @@ function parseCodes(value) {
 }
 
 function normalizeInviteCode(value) {
+  // Trim only. Case stays significant for the public code and for extra codes.
   return String(value ?? '').trim()
 }
 
 // The public code defaults to translatehud-200. TRIAL_INVITE_CODE replaces
-// that default when it is non-empty. The trial_invite/config document can add
-// more codes and can raise maxRedeems. The larger cap wins, so either the env
-// var or the document can add quota without a code change.
+// that default when it is non-empty, and invite-status publishes only that
+// public code. Extra codes belong in trial_invite/config field `codes`.
+// Every accepted code shares one redeemedCount and one maxRedeems. The larger
+// cap wins, so either the env var or the document can add quota without a
+// code change. Adding a code does not add another pool.
 function resolveInviteConfig(env = {}, stored = null) {
   const envMax = positiveInt(env && env.TRIAL_INVITE_MAX_REDEEMS) || DEFAULT_MAX_REDEEMS
   const storedMax = positiveInt(stored && stored.maxRedeems)

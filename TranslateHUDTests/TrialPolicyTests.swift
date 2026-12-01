@@ -574,6 +574,22 @@ final class CloudBaseLoginTests: XCTestCase {
         }
         return data
     }
+
+    func testInviteEntryIgnoresTheOldPhoneEligibilityFlag() {
+        XCTAssertTrue(InviteRedeemEntry.fieldEnabled(isLoggedIn: true, inviteRedeemed: false, isBusy: false))
+        XCTAssertFalse(InviteRedeemEntry.fieldEnabled(isLoggedIn: false, inviteRedeemed: false, isBusy: false))
+        XCTAssertFalse(InviteRedeemEntry.fieldEnabled(isLoggedIn: true, inviteRedeemed: true, isBusy: false))
+        XCTAssertFalse(InviteRedeemEntry.fieldEnabled(isLoggedIn: true, inviteRedeemed: false, isBusy: true))
+        XCTAssertTrue(InviteRedeemEntry.submitEnabled(
+            isLoggedIn: true, inviteRedeemed: false, isBusy: false, balanceLoading: false, code: "  translatehud-200  "
+        ))
+        XCTAssertFalse(InviteRedeemEntry.submitEnabled(
+            isLoggedIn: true, inviteRedeemed: false, isBusy: false, balanceLoading: true, code: "translatehud-200"
+        ))
+        XCTAssertFalse(InviteRedeemEntry.submitEnabled(
+            isLoggedIn: true, inviteRedeemed: false, isBusy: false, balanceLoading: false, code: "   "
+        ))
+    }
 }
 
 private final class CloudBaseHTTPStub: URLProtocol {

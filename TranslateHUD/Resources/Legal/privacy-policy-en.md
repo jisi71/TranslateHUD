@@ -1,6 +1,6 @@
 # TranslateHUD Privacy Policy
 
-Updated: November 24, 2026
+Updated: December 1, 2026
 
 Effective when this version is published.
 
@@ -12,7 +12,7 @@ Agreeing to this policy does not mean we process all information listed here. We
 
 ## 1. Information we collect
 
-1. **Phone number, email and session.** We use the phone number or email address you provide to send verification codes, register or sign you in, recover your account, and send necessary account notices. We store session credentials to keep you signed in. Signing in by phone or email gives you access to the daily free allowance. Eligible accounts with a mainland China phone number can redeem an invitation code for trial credit.
+1. **Phone number, email and session.** We use the phone number or email address you provide to send verification codes, register or sign you in, recover your account, and send necessary account notices. We store session credentials to keep you signed in. Signing in by phone or email gives you access to the daily free allowance. A phone or email account can redeem an invitation code once for trial credit.
 2. **Trial ledger:** When you redeem trial credit or use the official trial translation service, we record accounting information such as balance changes, token usage and time for billing, reconciliation and fraud prevention.
 3. **Translation content in the hosted service.** When you use the daily free allowance or invitation trial credit, Tencent CloudBase (Shanghai) relays your request to DeepSeek, our current upstream model provider. We send the source text and what the translation or term explanation needs, such as the target language or reference context. Your Mac reads text from screenshots locally. The normal translation flow sends the recognized text and leaves the full screenshot on your Mac. Translation source and output are excluded from usage ledgers and failure logs. Feedback you choose to submit follows the rules below.
 4. **Your own API key.** Your key stays in the Keychain on your Mac. The app sends translation text directly to your chosen model provider, whose terms and privacy policy govern its processing. If you use local Ollama, the app sends requests to the local address you configure.

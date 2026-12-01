@@ -205,12 +205,6 @@ final class TrialAccountStore: ObservableObject {
 
     func redeemInvite() async {
         guard isLoggedIn, !isBusy else { return }
-        guard canRedeemInvite == true else {
-            statusMessage = canRedeemInvite == false
-                ? "该账号当前无法兑换体验余额，可使用每日免费额度。"
-                : "服务器未返回邀请码兑换资格，请稍后刷新账户信息。"
-            return
-        }
         let entered = inviteCode.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !entered.isEmpty else {
             statusMessage = "请输入邀请码。"
@@ -350,11 +344,7 @@ final class TrialAccountStore: ObservableObject {
             if !snapshot.displayId.isEmpty { displayId = snapshot.displayId }
             inviteRedeemed = snapshot.inviteRedeemed
             canRedeemInvite = snapshot.canRedeemInvite
-            if announceGift && !snapshot.inviteRedeemed && snapshot.canRedeemInvite == false {
-                statusMessage = "已登录。该账号可使用每日免费额度。"
-            } else if announceGift && !snapshot.inviteRedeemed && snapshot.canRedeemInvite == nil {
-                statusMessage = "服务器未返回邀请码兑换资格，请稍后刷新账户信息。"
-            } else if announceGift {
+            if announceGift {
                 statusMessage = snapshot.inviteRedeemed
                     ? "已登录。"
                     : "已登录。在下面输入邀请码，可兑换体验额度。"
@@ -435,5 +425,21 @@ final class TrialAccountStore: ObservableObject {
                 self.codeCooldown -= 1
             }
         }
+    }
+}
+
+/// Signed-in accounts that have not redeemed can enter an invite code.
+/// Email and phone use the same entry. `canRedeemInvite` is still stored from
+/// the server, and it does not disable this entry. The server still enforces
+/// one success per account, the shared pool, and an exact code match.
+enum InviteRedeemEntry {
+    static func fieldEnabled(isLoggedIn: Bool, inviteRedeemed: Bool, isBusy: Bool) -> Bool {
+        isLoggedIn && !inviteRedeemed && !isBusy
+    }
+
+    static func submitEnabled(isLoggedIn: Bool, inviteRedeemed: Bool, isBusy: Bool, balanceLoading: Bool, code: String) -> Bool {
+        fieldEnabled(isLoggedIn: isLoggedIn, inviteRedeemed: inviteRedeemed, isBusy: isBusy)
+            && !balanceLoading
+            && !code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 }

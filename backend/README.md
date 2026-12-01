@@ -20,8 +20,8 @@ TranslateHUD 0.4.0 让没有自己 API Key 的人先用手机号试翻译。这�
 ## 规则
 
 - 用户 ID 用云开发登录返回的 `sub`。手机号是否重复，交给云开发的短信登录。
-- 登录、查询余额都**不会**再自动送 ¥2.00。要送体验额度，用户登录后在设置里输入邀请码，服务校验通过才入账 2,000,000 微元。
-- 默认邀请码是 `translatehud-200`。这是给用户看的，不是密钥。要用别的码，设置环境变量 `TRIAL_INVITE_CODE`（几个码用英文逗号隔开，会替换默认码）。云数据库集合 `trial_invite`、文档 `config` 的 `codes` 里还可以再加码，和上面的码一起有效。
+- 登录、查询余额都**不会**再自动送 ¥2.00。要送体验额度，用户登录后在设置里输入邀请码，服务校验通过才入账 2,000,000 微元。手机号登录和邮箱登录都可以兑换。不再要求中国大陆手机号。客户端请求里自带的手机号不算资格。
+- 默认邀请码是 `translatehud-200`。这是给用户看的，不是密钥。要用别的公开码，设置环境变量 `TRIAL_INVITE_CODE`（几个码用英文逗号隔开，会替换默认码，并出现在官网剩余次数接口里）。不公开的额外码写在云数据库集合 `trial_invite`、文档 `config` 的 `codes` 里，不要写进 `TRIAL_INVITE_CODE`。额外码和公开码一起有效，共用同一个 `redeemedCount` 和同一份 `maxRedeems`，不会各自再得一份名额。官网接口只公布公开码。比对时只去掉首尾空白，大小写必须一致。
 - 同一个账号只能成功领一次。账本里已经有 `giftGranted`，或者是早期自动送过 ¥2、文档里没有这个字段的老账号，都算已经领过。再输码会提示「这个账号已经领过体验额度。」，余额不加。
 - 邀请码一共能成功领多少次，默认 **200** 次（大约 ¥400）。环境变量 `TRIAL_INVITE_MAX_REDEEMS` 和文档 `config.maxRedeems` 里更大的那个生效。把其中任意一个改大就能加名额，不用改代码、不用发新版本。已领次数存在 `config.redeemedCount`，成功领一次加 1。
 - 次数用尽时，兑换接口返回 `trial_invite_exhausted`，文案是「邀请码次数用尽」。这个账号不会得到赠送额度。
@@ -56,7 +56,7 @@ TranslateHUD 0.4.0 让没有自己 API Key 的人先用手机号试翻译。这�
 | `TRIAL_PRICE_OUTPUT_YUAN_PER_MILLION` | 服务端 | 输出每 100 万 token 多少元。默认 `8` |
 | `TENCENT_SECRET_ID` / `TENCENT_SECRET_KEY` | 服务端，用云数据库时 | 腾讯云 API 密钥。云函数里可以不填，函数自带环境身份 |
 | `CLOUDBASE_ENV_ID` | 可以公开 | 已经是 `translatehud-d4gl951eo8bef4702` |
-| `TRIAL_INVITE_CODE` | 可以公开 | 不填就是 `translatehud-200`。填写后改用你写的码，并出现在官网的剩余次数接口里 |
+| `TRIAL_INVITE_CODE` | 可以公开 | 不填就是 `translatehud-200`。填写后改用你写的码，并出现在官网的剩余次数接口里。不公开的额外码不要写在这里，写在 `trial_invite` 文档 `config` 的 `codes` |
 | `TRIAL_INVITE_MAX_REDEEMS` | 可以公开 | 邀请码成功领取的次数上限。不填是 200。和数据库里的 `maxRedeems` 比，取更大的那个 |
 | `TRIAL_PROXY_BASE_URL` | App 编译配置 | 体验服务地址，以 `/v1` 结尾。写在 `project.yml`，编进 App。设置里没有这一栏 |
 
@@ -193,7 +193,11 @@ node --env-file=.env server.js
 1. 云托管或云函数的环境变量 `TRIAL_INVITE_MAX_REDEEMS` 改成更大的整数，例如 `400`。改环境变量后让实例读到新值（云托管一般是更新服务配置）。这不是发一版代码。
 2. 或者打开云开发控制台 → 数据库 → 集合 `trial_invite` → 文档 `config`，把 `maxRedeems` 改大，例如 `400`。这条马上生效，服务不用重启。不要把 `redeemedCount` 改小，否则会把已经领过的次数忘掉，又能多送钱。
 
-换邀请码：设置 `TRIAL_INVITE_CODE`。不设置时就是 `translatehud-200`。文档 `config` 的 `codes` 数组可以再加别的码，那些码也能领，但官网接口只公布上面这一条公开码。
+换公开邀请码：设置 `TRIAL_INVITE_CODE`。不设置时就是 `translatehud-200`。这会替换官网公布的那条码。
+
+加一条不公开的额外码：云开发控制台 → 数据库 → 文档型数据库 → 集合 `trial_invite` → 文档 `config` → 字段 `codes`（字符串数组）追加该码，大小写按批准的原文。不要把它写进 `TRIAL_INVITE_CODE`，不要写进官网、README 或仓库。不要改 `maxRedeems`，不要把 `redeemedCount` 改小。额外码和公开码共用这一份名额：任一码成功一次，`redeemedCount` 加 1，官网剩余次数就少 1；名额用尽后两条码都失败。
+
+这条数据库改动和去掉「仅中国大陆手机号可兑换」不是一回事。本地 `src/trialService.js` 已允许邮箱和手机号兑换，同一账号仍只能成功一次，赠送仍是 ¥2。每日免费额度没有改。不要用本目录覆盖线上 `trial` 或 `trial-stream`。线上要去掉手机号限制时，先重新下载当前处理 `POST /v1/trial/redeem` 和 `POST /v1/trial/account` 的函数包，核对后再做最小修改：删掉 `trial_invite_phone_required` 拒绝，并让已登录账号的 `canRedeemInvite` 为 true。只改 `codes` 不会放开邮箱兑换。若线上包的邀请码逻辑与这里的 `src/invite.js` 不一致，先审查差异，不能假设 `codes` 已经生效。
 
 ## 官网怎么显示邀请码和剩余次数
 

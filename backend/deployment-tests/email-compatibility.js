@@ -1,5 +1,9 @@
 'use strict'
 
+// Historical candidate check for packages that still reject email redemption
+// with trial_invite_phone_required. The current rule is covered by
+// backend/test/inviteSharedPool.test.js against backend/src. Do not deploy
+// backend/src over the live trial functions to make this file pass or fail.
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const path = require('node:path')

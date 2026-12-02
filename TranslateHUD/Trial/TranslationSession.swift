@@ -64,21 +64,25 @@ struct TrialProxyTranslator: ScreenshotStyledTranslator, ScreenshotTrialBillingR
         to target: TargetLanguage,
         context: SelectionFetcher.TextContext?
     ) async throws -> [String] {
-        let credential = try await TrialActor.accessToken()
+        let credential = try await streamingAccount.accessToken()
         let inner = OpenAICompatibleTranslator(
             config: ProviderConfig(baseURL: proxyBaseURL, model: "trial", apiKey: credential.token),
             session: session,
             extraHTTPHeaders: TrialHeaders.source(texts.joined(separator: "\n")),
             onTrialSettlement: { settlement in
-                await TrialActor.apply(settlement, generation: credential.generation)
+                await streamingAccount.applySettlement(settlement, credential.generation)
             }
         )
         do {
             let result = try await inner.translate(texts, to: target, context: context)
-            await TrialActor.refreshBalance(generation: credential.generation)
+            try Task.checkCancellation()
+            // 划词界面等的是这次返回值。用量回执已经随响应处理完，账户刷新放到后台。
+            streamingAccount.refreshInBackground(generation: credential.generation)
             return result
         } catch {
-            await TrialActor.refreshBalance(generation: credential.generation, unless: error)
+            if !Task.isCancelled, !(error is CancellationError) {
+                streamingAccount.refreshInBackground(generation: credential.generation)
+            }
             throw error
         }
     }
@@ -277,10 +281,13 @@ enum TrialActor {
 struct TrialProxyTermExplainer: TermExplainer {
     let proxyBaseURL: String
     let session: URLSession
+    private let account: TrialStreamingAccount
 
-    init(proxyBaseURL: String, session: URLSession = .shared) {
+    init(proxyBaseURL: String, session: URLSession = .shared,
+         account: TrialStreamingAccount = .live) {
         self.proxyBaseURL = proxyBaseURL
         self.session = session
+        self.account = account
     }
 
     func explain(
@@ -288,21 +295,24 @@ struct TrialProxyTermExplainer: TermExplainer {
         in language: TargetLanguage,
         context: SelectionFetcher.TextContext?
     ) async throws -> [TermExplanation] {
-        let credential = try await TrialActor.accessToken()
+        let credential = try await account.accessToken()
         let inner = OpenAICompatibleTermExplainer(
             config: ProviderConfig(baseURL: proxyBaseURL, model: "trial", apiKey: credential.token),
             session: session,
             extraHTTPHeaders: TrialHeaders.source(texts.joined(separator: "\n")),
             onTrialSettlement: { settlement in
-                await TrialActor.apply(settlement, generation: credential.generation)
+                await account.applySettlement(settlement, credential.generation)
             }
         )
         do {
             let terms = try await inner.explain(texts: texts, in: language, context: context)
-            await TrialActor.refreshBalance(generation: credential.generation)
+            try Task.checkCancellation()
+            account.refreshInBackground(generation: credential.generation)
             return terms
         } catch {
-            await TrialActor.refreshBalance(generation: credential.generation, unless: error)
+            if !Task.isCancelled, !(error is CancellationError) {
+                account.refreshInBackground(generation: credential.generation)
+            }
             throw error
         }
     }

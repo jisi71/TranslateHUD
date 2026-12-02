@@ -5,5 +5,6 @@ import Foundation
 /// 用于检测到原文回吐时切换到严格 prompt 重发。
 enum TranslationStreamEvent: Sendable {
     case delta(String)
+    case validated(String) // Complete text. A separate settlement receipt can still follow.
     case reset(reason: String)
 }

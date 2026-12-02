@@ -505,6 +505,20 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
             var eventCount = 0
             var contentChunkCount = 0
             var earlyEcho = false
+            var validatedOutput: String?
+
+            func validateOutput() throws {
+                var failures = TranslationValidator.validate(input: text, output: accumulated, target: target)
+                if billing != nil {
+                    let lines = text.filter { $0 == "\n" }.count
+                    if lines >= 2 && lines != accumulated.filter({ $0 == "\n" }).count {
+                        failures.append(.lineStructureChanged)
+                    }
+                }
+                if !failures.isEmpty {
+                    throw QualityRejected(failures: failures, output: accumulated, complete: true)
+                }
+            }
 
             // 处理一个完整的 SSE event（多个 data: 行用 "\n" 拼接成 payload）。
             // Own-key streams can stop at the final choice; trial streams must also
@@ -537,8 +551,9 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
                     throw TranslationError.parse("服务响应不符合流式翻译接口格式，请确认接口兼容性或更换服务。")
                 }
                 guard let first = choices.first else { return false }
+                let finishReason = first["finish_reason"] as? String
                 var stopHere = false
-                if let reason = first["finish_reason"] as? String {
+                if let reason = finishReason {
                     guard reason == "stop" else {
                         throw TranslationError.parse(ServiceErrorMessage.incompleteOutput(reason: reason))
                     }
@@ -546,20 +561,24 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
                     stopHere = onTrialSettlement == nil
                 }
                 let dlt = first["delta"] as? [String: Any] ?? first["message"] as? [String: Any]
-                guard let chunk = dlt?["content"] as? String, !chunk.isEmpty else { return stopHere }
+                if let chunk = dlt?["content"] as? String, !chunk.isEmpty {
+                    contentChunkCount += 1
+                    accumulated += chunk
 
-                contentChunkCount += 1
-                accumulated += chunk
-
-                // 早期 echo 检测：仅 strict=false 时启用
-                if !strict, !earlyEcho,
-                   TranslationValidator.looksLikeEarlyEcho(accumulated: accumulated, fullInput: text, target: target) {
-                    AppLog.info("流式早期检测到原文回吐（累积 \(accumulated.count) 字符匹配原文前缀），中断重试")
-                    if billing == nil { throw QualityRejected(failures: [.echoedInput], output: accumulated) }
-                    earlyEcho = true
+                    if !strict, !earlyEcho,
+                       TranslationValidator.looksLikeEarlyEcho(accumulated: accumulated, fullInput: text, target: target) {
+                        AppLog.info("流式早期检测到原文回吐（累积 \(accumulated.count) 字符匹配原文前缀），中断重试")
+                        if billing == nil { throw QualityRejected(failures: [.echoedInput], output: accumulated) }
+                        earlyEcho = true
+                    }
+                    if !earlyEcho { continuation.yield(.delta(accumulated)) }
                 }
-
-                if !earlyEcho { continuation.yield(.delta(accumulated)) }
+                // Report a validated final choice, then keep reading the trial receipt.
+                if billing != nil, finishReason == "stop", contentChunkCount > 0,
+                   (try? validateOutput()) != nil {
+                    validatedOutput = accumulated
+                    continuation.yield(.validated(accumulated))
+                }
                 return stopHere
             }
 
@@ -600,25 +619,12 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
 
             AppLog.info("流式完结(strict=\(strict)): events=\(eventCount) contentChunks=\(contentChunkCount) outLen=\(accumulated.count)")
 
-            // A successful HTTP status alone does not guarantee a usable translation stream.
-            if contentChunkCount == 0 {
-                AppLog.error("服务未输出任何译文，请重试或更换模型。")
+            guard contentChunkCount > 0 else {
                 throw TranslationError.parse("服务未输出任何译文，请重试或更换模型。")
             }
             guard completed else { throw TranslationError.parse("连接在译文完成前结束，结果不完整。请检查网络或代理后重试。") }
-
-            var failures = TranslationValidator.validate(input: text, output: accumulated, target: target)
-            if billing != nil {
-                let lines = text.filter { $0 == "\n" }.count
-                if lines >= 2 && lines != accumulated.filter({ $0 == "\n" }).count {
-                    failures.append(.lineStructureChanged)
-                }
-            }
-            if !failures.isEmpty {
-                AppLog.info("流式第 \(strict ? 2 : 1) 轮终末校验失败 \(failures)")
-                throw QualityRejected(failures: failures, output: accumulated, complete: true)
-            }
-            if earlyEcho { continuation.yield(.delta(accumulated)) }
+            if validatedOutput != accumulated { try validateOutput() }
+            if earlyEcho && validatedOutput != accumulated { continuation.yield(.delta(accumulated)) }
             return accumulated
         } catch {
             if TranslationAttemptPolicy.isTransientTLSFailure(error, hasOutput: !accumulated.isEmpty) {

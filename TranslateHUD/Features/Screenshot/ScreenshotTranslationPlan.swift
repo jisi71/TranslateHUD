@@ -468,6 +468,11 @@ struct ScreenshotPlanTranslator: Translator {
                             case .delta(let partial):
                                 result = partial
                                 continuation.yield(.delta(ScreenshotTranslationPlan.streamingMarkdown(partial)))
+                            case .validated(let value):
+                                result = value
+                                if let rendered = try? plan.renderStreamingResult(value) {
+                                    continuation.yield(.validated(rendered))
+                                }
                             case .reset:
                                 result = ""
                                 continuation.yield(event)

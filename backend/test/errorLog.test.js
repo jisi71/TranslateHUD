@@ -267,3 +267,32 @@ test('a phone-shaped account id from the auth provider is not stored', () => {
   assert.equal(built.event.deviceHash, DEVICE)
   assertNoSentinels(built.event)
 })
+
+test('translation failure only stores allowlisted network fields', () => {
+  const traceId = '882f8160-120b-4fd8-be2b-de7a4faeb5af'
+  const network = {
+    urlErrorCode: -1200, requestSent: false, responseHeadersReceived: false,
+    translationReceived: false, traceId, body: 'private-source', authorization: 'sk-secret'
+  }
+  const event = (overrides) => buildErrorDocument(eventBody({ category: 'network', network, ...overrides })).event
+  assert.deepEqual(event().network, {
+    urlErrorCode: -1200, requestSent: false, responseHeadersReceived: false,
+    translationReceived: false, traceId
+  })
+  assert.equal(event({ category: 'quota' }).network, undefined)
+  assert.equal(event({ surface: 'login' }).network, undefined)
+  assert.equal(event({ network: { ...network, urlErrorCode: 'private-source' } }).network, undefined)
+  assert.equal(event({ network: { ...network, traceId: 'sk-secret', requestSent: 'false' } }).network.traceId, undefined)
+  assert.equal(event({ network: { ...network, requestSent: 'false' } }).network.requestSent, undefined)
+})
+
+test('timing accepts only a well-formed correlation ID', () => {
+  const { createTranslationTiming } = require('../src/translationTiming')
+  const traceId = '882f8160-120b-4fd8-be2b-de7a4faeb5af'
+  const results = []
+  for (const value of [traceId, traceId + '\n', 'private-source']) {
+    createTranslationTiming('1', (line) => results.push(JSON.parse(line)), { 'x-translatehud-trace-id': value }).finish(200, true)
+  }
+  assert.deepEqual(results.map((result) => result.traceId), [traceId, undefined, undefined])
+  assertNoSentinels(results)
+})

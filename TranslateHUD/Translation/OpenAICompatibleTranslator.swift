@@ -155,7 +155,14 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
         let req = try makeRequest(url: endpoint, timeout: 60, accept: nil, body: body, attemptHeaders: attemptHeaders)
 
         let started = DispatchTime.now().uptimeNanoseconds
-        let (data, response) = try await session.data(for: req)
+        let transport = TranslationTransportDiagnostics(request: req)
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(for: req, delegate: transport)
+        } catch {
+            throw transport.annotate(error)
+        }
         let received = DispatchTime.now().uptimeNanoseconds
         defer {
             if screenshotDiagnostics {
@@ -488,8 +495,11 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
         let req = try makeRequest(url: endpoint, timeout: 60, accept: "text/event-stream", body: body, attemptHeaders: attemptHeaders)
 
         var accumulated = ""
+        var receivedHeaders = false
+        let transport = TranslationTransportDiagnostics(request: req)
         do {
-            let (bytes, response) = try await session.bytes(for: req)
+            let (bytes, response) = try await session.bytes(for: req, delegate: transport)
+            receivedHeaders = response is HTTPURLResponse
             let http = response as? HTTPURLResponse
             guard let code = http?.statusCode, (200..<300).contains(code) else {
                 var err = ""
@@ -627,10 +637,11 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
             if earlyEcho && validatedOutput != accumulated { continuation.yield(.delta(accumulated)) }
             return accumulated
         } catch {
+            let diagnosed = transport.annotate(error, receivedHeaders: receivedHeaders, receivedTranslation: !accumulated.isEmpty)
             if TranslationAttemptPolicy.isTransientTLSFailure(error, hasOutput: !accumulated.isEmpty) {
-                throw ConnectionInterrupted(underlying: error)
+                throw ConnectionInterrupted(underlying: diagnosed)
             }
-            throw error
+            throw diagnosed
         }
     }
 
@@ -682,6 +693,9 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
             req.setValue(value, forHTTPHeaderField: field)
         }
         for (field, value) in attemptHeaders { req.setValue(value, forHTTPHeaderField: field) }
+        if onTrialSettlement != nil {
+            req.setValue(UUID().uuidString.lowercased(), forHTTPHeaderField: TranslationTransportDiagnostics.header)
+        }
         var payload = body
         if attemptHeaders["X-TranslateHUD-Retry-Of"] != nil {
             // Older workers reject this field before billing if a rollout removes retry support.
@@ -710,5 +724,52 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
             t = String(t.dropLast(3))
         }
         return t.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+
+final class TranslationTransportDiagnostics: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    static let header = "X-TranslateHUD-Trace-Id"
+    static let errorInfoKey = "TranslateHUD.TranslationTransport"
+    private let traceId: String?
+    private let lock = NSLock()
+    private var requestSent: Bool?
+    private var receivedResponseHeaders = false
+
+    init(request: URLRequest) {
+        traceId = request.value(forHTTPHeaderField: Self.header)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+        lock.withLock {
+            let transactions = metrics.transactionMetrics.filter { $0.resourceFetchType == .networkLoad }
+            if !transactions.isEmpty {
+                if transactions.contains(where: { $0.countOfRequestHeaderBytesSent > 0 || $0.countOfRequestBodyBytesSent > 0 }) {
+                    requestSent = true
+                } else if transactions.allSatisfy({ $0.requestStartDate == nil }) {
+                    requestSent = false
+                }
+            }
+            receivedResponseHeaders = metrics.transactionMetrics.contains { $0.response is HTTPURLResponse }
+        }
+    }
+
+    func annotate(_ error: Error, receivedHeaders: Bool = false, receivedTranslation: Bool = false) -> Error {
+        let nsError = error as NSError
+        guard nsError.domain == NSURLErrorDomain, nsError.code != URLError.cancelled.rawValue else { return error }
+        let fields = lock.withLock {
+            FailureEvent.NetworkDiagnostics(
+                urlErrorCode: nsError.code,
+                requestSent: receivedHeaders || receivedResponseHeaders ? true : requestSent,
+                responseHeadersReceived: receivedHeaders || receivedResponseHeaders,
+                translationReceived: receivedTranslation,
+                traceId: traceId
+            )
+        }
+        let sent = fields.requestSent.map { String($0) } ?? "unknown"
+        AppLog.notice("translation_transport_failure code=\(fields.urlErrorCode) request_sent=\(sent) response_headers=\(fields.responseHeadersReceived) translation_received=\(fields.translationReceived) trace_id=\(fields.traceId ?? "none")")
+        var userInfo = nsError.userInfo
+        userInfo[Self.errorInfoKey] = fields
+        return NSError(domain: nsError.domain, code: nsError.code, userInfo: userInfo)
     }
 }

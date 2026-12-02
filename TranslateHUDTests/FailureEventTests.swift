@@ -102,6 +102,36 @@ final class FailureEventTests: XCTestCase {
         XCTAssertEqual(capture["kind"] as? String, "business")
     }
 
+    func testTranslationNetworkDiagnosticsKeepMissingMetricsUnknown() throws {
+        let id = UUID().uuidString.lowercased()
+        var request = URLRequest(url: URL(string: "https://example.com")!)
+        request.setValue(id, forHTTPHeaderField: TranslationTransportDiagnostics.header)
+        let transport = TranslationTransportDiagnostics(request: request)
+        let failure = NSError(domain: NSURLErrorDomain, code: URLError.cannotFindHost.rawValue,
+                              userInfo: [NSLocalizedDescriptionKey: "private-source"])
+        let payload = try encoded(transport.annotate(failure), surface: .screenshotOCRTranslate)
+        let network = try XCTUnwrap(payload["network"] as? [String: Any])
+        XCTAssertEqual(network["urlErrorCode"] as? Int, URLError.cannotFindHost.rawValue)
+        XCTAssertNil(network["requestSent"])
+        XCTAssertEqual(network["responseHeadersReceived"] as? Bool, false)
+        XCTAssertEqual(network["translationReceived"] as? Bool, false)
+        XCTAssertEqual(network["traceId"] as? String, id)
+        XCTAssertEqual(network.count, 4)
+        XCTAssertFalse(String(describing: payload).contains("private-source"))
+    }
+
+    func testTranslationNetworkDiagnosticsRecordInterruptedOutput() throws {
+        let request = URLRequest(url: URL(string: "https://example.com")!)
+        let transport = TranslationTransportDiagnostics(request: request)
+        let failure = transport.annotate(URLError(.networkConnectionLost), receivedHeaders: true, receivedTranslation: true)
+        let payload = try encoded(failure)
+        let network = try XCTUnwrap(payload["network"] as? [String: Any])
+        XCTAssertEqual(network["requestSent"] as? Bool, true)
+        XCTAssertEqual(network["responseHeadersReceived"] as? Bool, true)
+        XCTAssertEqual(network["translationReceived"] as? Bool, true)
+        XCTAssertNil(network["traceId"])
+    }
+
     func testSelectionFailureDoesNotCopyTheClipboardMessage() throws {
         let clipboard = try selection(.failed("剪贴板里有 \(secret)"))
         XCTAssertEqual(clipboard["kind"] as? String, "business")

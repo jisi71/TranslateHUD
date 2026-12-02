@@ -426,8 +426,13 @@ struct ScreenshotTranslationPlan: Sendable {
         return output
     }
 
+    static func plainClipboardText(_ markdown: String) -> String {
+        guard markdown.range(of: #"(?i)https?&#58;//"#, options: .regularExpression) != nil else { return markdown }
+        return MarkdownDisplay.plainText(from: markdown)
+    }
+
     private static func escape(_ value: String) -> String {
-        value.reduce(into: "") { result, character in
+        let escaped = value.reduce(into: "") { result, character in
             switch character {
             case "&": result += "&amp;"
             case "|": result += "&#124;"
@@ -438,6 +443,9 @@ struct ScreenshotTranslationPlan: Sendable {
             default: result.append(character)
             }
         }
+        // Bare URL parsing keeps Markdown escapes as visible backslashes.
+        // Encoding the scheme's colon lets the text parser decode the escapes.
+        return escaped.replacingOccurrences(of: #"(?i)(https?)://"#, with: "$1&#58;//", options: .regularExpression)
     }
 }
 

@@ -1,5 +1,6 @@
 'use strict'
 
+const { safeTraceId } = require('./translationTiming')
 const { MESSAGES } = require('./trialPolicy')
 const { bearerToken, errorResult } = require('./trialService')
 
@@ -85,6 +86,20 @@ function httpStatus(value) {
   return value
 }
 
+function safeNetwork(input, surface, category) {
+  if (surface !== 'selection_translate' && surface !== 'screenshot_ocr_translate') return null
+  if (category !== 'network' && category !== 'timeout') return null
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null
+  const { urlErrorCode, requestSent, responseHeadersReceived, translationReceived } = input
+  if (!Number.isInteger(urlErrorCode) || urlErrorCode > -1 || urlErrorCode < -9999 ||
+      typeof responseHeadersReceived !== 'boolean' || typeof translationReceived !== 'boolean') return null
+  const fields = { urlErrorCode, responseHeadersReceived, translationReceived }
+  if (typeof requestSent === 'boolean') fields.requestSent = requestSent
+  const traceId = safeTraceId(input.traceId)
+  if (traceId) fields.traceId = traceId
+  return fields
+}
+
 // Copies only the allowlisted fields. Source text, prompts, keys, tokens,
 // phones, and any other property on the request are dropped on the floor.
 function buildErrorDocument(input, { uid, now } = {}) {
@@ -117,6 +132,7 @@ function buildErrorDocument(input, { uid, now } = {}) {
   const osRaw = input.osVersion == null ? '' : String(input.osVersion).trim()
   const osVersion = OS_PATTERN.test(osRaw) ? osRaw : null
   const current = Number(now) || Date.now()
+  const network = safeNetwork(input.network, surface, category)
   return {
     ok: true,
     event: {
@@ -133,7 +149,8 @@ function buildErrorDocument(input, { uid, now } = {}) {
       kind,
       category,
       httpStatus: httpStatus(input.httpStatus),
-      summary: safeSummary(kind, input.summary)
+      summary: safeSummary(kind, input.summary),
+      ...(network ? { network } : {})
     }
   }
 }

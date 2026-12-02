@@ -30,6 +30,15 @@ struct FailureEvent: Equatable, Sendable {
         "auth", "ocr", "parse", "empty_output", "invariant", "unknown"
     ]
 
+    struct NetworkDiagnostics: Equatable, Sendable {
+        let urlErrorCode: Int
+        let requestSent: Bool?
+        let responseHeadersReceived: Bool
+        let translationReceived: Bool
+        let traceId: String?
+    }
+
+    var network: NetworkDiagnostics? = nil
     var occurredAt: Date
     var surface: Surface
     var appVersion: String
@@ -45,7 +54,13 @@ struct FailureEvent: Equatable, Sendable {
 
     static func make(error: Error, meta: FailureReportMeta) -> FailureEvent? {
         guard let draft = FailureClassification.classify(error) else { return nil }
-        return assemble(draft, meta: meta)
+        var event = assemble(draft, meta: meta)
+        let nsError = error as NSError
+        if nsError.domain == NSURLErrorDomain, ["network", "timeout"].contains(event.category),
+           [.selectionTranslate, .screenshotOCRTranslate].contains(meta.surface) {
+            event.network = nsError.userInfo[TranslationTransportDiagnostics.errorInfoKey] as? NetworkDiagnostics
+        }
+        return event
     }
 
     static func makeSelection(_ result: SelectionFetchResult, meta: FailureReportMeta) -> FailureEvent? {
@@ -72,6 +87,16 @@ struct FailureEvent: Equatable, Sendable {
         if let displayId = event.displayId { object["displayId"] = displayId }
         if let httpStatus = event.httpStatus { object["httpStatus"] = httpStatus }
         if event.kind == .bug, let summary = event.summary { object["summary"] = summary }
+        if let network = event.network {
+            var fields: [String: Any] = [
+                "urlErrorCode": network.urlErrorCode,
+                "responseHeadersReceived": network.responseHeadersReceived,
+                "translationReceived": network.translationReceived
+            ]
+            if let sent = network.requestSent { fields["requestSent"] = sent }
+            if let traceId = network.traceId { fields["traceId"] = traceId }
+            object["network"] = fields
+        }
         return object
     }
 

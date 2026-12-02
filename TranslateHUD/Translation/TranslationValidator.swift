@@ -663,7 +663,7 @@ enum TranslationValidator {
         return true
     }
 
-    private static func isAlreadyInTarget(text: String, target: TargetLanguage) -> Bool {
+    static func isAlreadyInTarget(text: String, target: TargetLanguage) -> Bool {
         let recognizer = NLLanguageRecognizer()
         recognizer.processString(text)
         let hyp = recognizer.languageHypotheses(withMaximum: 4)

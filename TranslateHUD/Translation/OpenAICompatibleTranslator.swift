@@ -298,16 +298,22 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
         let outputs = results.map(\.text)
         let failures = batchValidate(originals: originals, translations: outputs, target: target, screenshotItems: items)
         let batchUnder = TranslationValidator.isBatchUnderTranslated(originals: originals, translations: outputs, target: target)
-        let warningFlags = batchUnder
-            ? failures.warningFailures
+        let (warningFlags, retainedCells) = batchUnder
+            ? (failures.warningFailures, [])
             : failures.warningFlagsForTable(items: items, outputs: outputs, target: target)
+        var displayResults = results
+        for i in retainedCells { displayResults[i] = items[i] }
         if let warning = TranslationSoftWarning.make(sources: originals, candidates: outputs, target: target,
             failures: warningFlags, additional: batchUnder ? [.underTranslated] : [], model: config.model,
-            origin: "provider.styledBatch", styled: results) {
+            origin: "provider.styledBatch", styled: displayResults) {
             throw warning
         }
-        if !failures.applied.flatMap({ $0 }).isEmpty || batchUnder {
-            if screenshotDiagnostics { throw ScreenshotFailureStage.quality }
+        let flaggedCount = failures.applied.filter { !$0.isEmpty }.count
+        if flaggedCount > 0 || batchUnder {
+            if screenshotDiagnostics {
+                AppLog.notice("screenshot_batch_quality target=\(target.rawValue) items=\(items.count) flagged=\(flaggedCount) aggregate_undertranslated=\(batchUnder)")
+                throw ScreenshotFailureStage.quality
+            }
             throw TranslationError.quality("译文未通过质量检查，请重试。")
         }
         return results
@@ -324,21 +330,36 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
 
         func warningFlagsForTable(
             items: [ScreenshotStyledText], outputs: [String], target: TargetLanguage
-        ) -> [[TranslationValidator.Failure]] {
+        ) -> (flags: [[TranslationValidator.Failure]], retainedCells: [Int]) {
             var flags = warningFailures
-            let missingLanguage = flags.indices.filter { flags[$0].contains(.missingTargetLanguageContent) }
-            guard target == .chinese, missingLanguage.count == 1, let cell = missingLanguage.first,
-                  items[cell].isTableCell, applied[cell] == [.missingTargetLanguageContent],
-                  flags[cell] == [.missingTargetLanguageContent] else { return flags }
-            let translatedCells = zip(items, outputs).filter { item, output in
-                item.isTableCell && !TranslationValidator.containsHan(item.text)
-                    && TranslationValidator.containsHan(output)
-            }
-            guard translatedCells.count >= 2 else { return flags }
+            guard target == .english || target == .chinese else { return (flags, []) }
+            let issue: TranslationValidator.Failure = target == .english ? .echoedInput : .missingTargetLanguageContent
+            let languageFailures: Set<TranslationValidator.Failure> = [.echoedInput, .underTranslated, .missingTargetLanguageContent]
+            let suspect = flags.indices.filter { flags[$0].contains(issue) }
+            guard !suspect.isEmpty, suspect.allSatisfy({ i in
+                guard items[i].isTableCell, applied[i].contains(issue),
+                      flags[i].allSatisfy(languageFailures.contains) else { return false }
+                if items[i].text.utf8.elementsEqual(outputs[i].utf8) { return true }
+                if target == .english { return TranslationValidator.containsHan(items[i].text) }
+                return suspect.count == 1 && flags[i] == [.missingTargetLanguageContent]
+            }) else { return (flags, []) }
 
-            // A complete table can show one untranslated cell alongside its translated neighbors.
-            flags[cell] = [.underTranslated]
-            return flags
+            let translated = flags.indices.compactMap { i -> String? in
+                guard items[i].isTableCell, flags[i].isEmpty else { return nil }
+                let sourceHasHan = TranslationValidator.containsHan(items[i].text)
+                let outputHasHan = TranslationValidator.containsHan(outputs[i])
+                if target == .chinese { return !sourceHasHan && outputHasHan ? outputs[i] : nil }
+                let hasLatin = outputs[i].unicodeScalars.contains { $0.isASCII && CharacterSet.letters.contains($0) }
+                return sourceHasHan && !outputHasHan && hasLatin ? outputs[i] : nil
+            }
+            guard translated.count >= 2, translated.count > suspect.count else { return (flags, []) }
+            if target == .english,
+               !TranslationValidator.isAlreadyInTarget(text: translated.joined(separator: "\n"), target: target) {
+                return (flags, [])
+            }
+            // Keep the source cell if the model has not produced a reliable translation for it.
+            for i in suspect { flags[i] = [.underTranslated] }
+            return (flags, suspect)
         }
     }
 

@@ -64,21 +64,25 @@ struct TrialProxyTranslator: ScreenshotStyledTranslator, ScreenshotTrialBillingR
         to target: TargetLanguage,
         context: SelectionFetcher.TextContext?
     ) async throws -> [String] {
-        let credential = try await TrialActor.accessToken()
+        let credential = try await streamingAccount.accessToken()
         let inner = OpenAICompatibleTranslator(
             config: ProviderConfig(baseURL: proxyBaseURL, model: "trial", apiKey: credential.token),
             session: session,
             extraHTTPHeaders: TrialHeaders.source(texts.joined(separator: "\n")),
             onTrialSettlement: { settlement in
-                await TrialActor.apply(settlement, generation: credential.generation)
+                await streamingAccount.applySettlement(settlement, credential.generation)
             }
         )
         do {
             let result = try await inner.translate(texts, to: target, context: context)
-            await TrialActor.refreshBalance(generation: credential.generation)
+            try Task.checkCancellation()
+            // 划词界面等的是这次返回值。用量回执已经随响应处理完，账户刷新放到后台。
+            streamingAccount.refreshInBackground(generation: credential.generation)
             return result
         } catch {
-            await TrialActor.refreshBalance(generation: credential.generation, unless: error)
+            if !Task.isCancelled, !(error is CancellationError) {
+                streamingAccount.refreshInBackground(generation: credential.generation)
+            }
             throw error
         }
     }

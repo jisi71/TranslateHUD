@@ -1256,6 +1256,182 @@ final class TranslationReliabilityTests: XCTestCase {
         XCTAssertEqual(TranslationURLProtocol.requests().first?.url?.path, "/v1-screenshot/chat/completions")
     }
 
+    func testFormatPreservingSelectionShowsTranslationBeforeTrialAccountRefresh() async throws {
+        let source = "Run `hello world` now."
+        let prepared = SelectionFormatPipeline.prepare(source)
+        XCTAssertEqual(prepared.segmentsToTranslate, ["Run", "now.", "hello world"])
+        let translations = ["运行", "现在", "你好世界"]
+        let expected = prepared.restore(translatedSegments: translations)
+        XCTAssertEqual(expected, "运行 `你好世界` 现在")
+        let generation = UUID()
+        let refresh = TrialStreamGate()
+        let receipts = SettlementCollector()
+        defer { Task { await refresh.release() } }
+        let base = trialSelectionTranslator(
+            response: selectionBatchResponse(translations),
+            generation: generation,
+            refresh: refresh,
+            receipts: receipts
+        )
+        XCTAssertFalse(base.allowsAutomaticLineFallback)
+        let progress = TranslationProgress(timeoutSeconds: 12)
+        defer { progress.cancel() }
+        progress.start(
+            translator: FormatPreservingTranslator(base: base, prepared: prepared),
+            originals: [source],
+            target: .chinese
+        )
+
+        for _ in 0..<500 {
+            if case .success = progress.state, await refresh.started { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        guard case .success(let pairs) = progress.state else {
+            return XCTFail("A multi-segment selection must show its translation before the account refresh finishes, got \(progress.state)")
+        }
+        XCTAssertEqual(pairs.map(\.translated), [expected])
+        let refreshGeneration = await refresh.generation
+        let refreshFinished = await refresh.finished
+        XCTAssertEqual(refreshGeneration, generation)
+        XCTAssertFalse(refreshFinished)
+        let requests = TranslationURLProtocol.requests()
+        XCTAssertEqual(requests.count, 1)
+        XCTAssertEqual(requests.first?.url?.path, "/v1/chat/completions")
+        let header = try XCTUnwrap(requests.first?.value(forHTTPHeaderField: TrialHeaders.source))
+        XCTAssertEqual(String(data: try XCTUnwrap(Data(base64Encoded: header)), encoding: .utf8),
+                       prepared.segmentsToTranslate.joined(separator: "\n"))
+        let settlements = await receipts.values
+        XCTAssertEqual(settlements.map(\.chargedMicroYuan), [0])
+        await refresh.release()
+        for _ in 0..<500 {
+            if await refresh.finished { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertTrue(await refresh.finished)
+    }
+
+    func testSelectionLineBatchShowsTranslationBeforeTrialAccountRefresh() async throws {
+        let generation = UUID()
+        let refresh = TrialStreamGate()
+        let receipts = SettlementCollector()
+        defer { Task { await refresh.release() } }
+        let base = trialSelectionTranslator(
+            response: selectionBatchResponse(["你好", "世界"]),
+            generation: generation,
+            refresh: refresh,
+            receipts: receipts
+        )
+        let progress = TranslationProgress(timeoutSeconds: 12)
+        defer { progress.cancel() }
+        // Line-count fallback calls translate() with one item per line. Official trial turns that
+        // fallback off; this still locks the call it would make, and any direct multi-line batch.
+        progress.start(
+            translator: FormatPreservingTranslator(base: base, prepared: SelectionFormatPipeline.prepare("Hello")),
+            originals: ["Hello", "World"],
+            target: .chinese
+        )
+
+        for _ in 0..<500 {
+            if case .success = progress.state, await refresh.started { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        guard case .success(let pairs) = progress.state else {
+            return XCTFail("A line batch must show its translation before the account refresh finishes, got \(progress.state)")
+        }
+        XCTAssertEqual(pairs.map(\.translated), ["你好", "世界"])
+        XCTAssertEqual(await refresh.generation, generation)
+        XCTAssertFalse(await refresh.finished)
+        XCTAssertEqual(TranslationURLProtocol.requests().count, 1)
+        XCTAssertEqual(await receipts.values.map(\.chargedMicroYuan), [0])
+    }
+
+    func testEditedSelectionRetranslateShowsTranslationBeforeTrialAccountRefresh() async throws {
+        let source = "Run `hello world` now."
+        let options = SelectionFormatOptions(smartPurify: false, preserveMarkdown: true)
+        let prepared = SelectionFormatPipeline.prepare(source, options: options)
+        XCTAssertEqual(prepared.segmentsToTranslate, ["Run", "now.", "hello world"])
+        let expected = prepared.restore(translatedSegments: ["运行", "现在", "你好世界"])
+        let generation = UUID()
+        let refresh = TrialStreamGate()
+        let receipts = SettlementCollector()
+        defer { Task { await refresh.release() } }
+        let base = trialSelectionTranslator(
+            response: selectionBatchResponse(["运行", "现在", "你好世界"]),
+            generation: generation,
+            refresh: refresh,
+            receipts: receipts
+        )
+        let progress = TranslationProgress(timeoutSeconds: 12)
+        defer { progress.cancel() }
+        progress.prepareRetry = { _ in
+            .ready(.init(translator: base, explainer: FailingTermExplainer(message: "unused")))
+        }
+        progress.start(translator: FixedTranslator(), originals: ["Previous"], target: .chinese)
+        for _ in 0..<100 {
+            if case .success = progress.state { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        guard case .success(let setup) = progress.state else {
+            return XCTFail("Expected the previous translation before editing, got \(progress.state)")
+        }
+        XCTAssertEqual(setup.first?.translated, "你好")
+        XCTAssertFalse(await refresh.started)
+        progress.editSource(source)
+        progress.retry()
+
+        for _ in 0..<500 {
+            if case .success(let pairs) = progress.state, pairs.first?.translated == expected, await refresh.started {
+                break
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        guard case .success(let pairs) = progress.state else {
+            return XCTFail("Editing the source and retranslating must show the new translation before the account refresh finishes, got \(progress.state)")
+        }
+        XCTAssertEqual(pairs.map(\.translated), [expected])
+        XCTAssertEqual(await refresh.generation, generation)
+        XCTAssertFalse(await refresh.finished)
+        let requests = TranslationURLProtocol.requests()
+        XCTAssertEqual(requests.count, 1)
+        XCTAssertEqual(requests.first?.url?.path, "/v1/chat/completions")
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(requests.first?.httpBody)) as? [String: Any])
+        XCTAssertNil(body["stream"])
+    }
+
+    func testFailedSelectionTranslationDoesNotWaitForTrialAccountRefresh() async throws {
+        let generation = UUID()
+        let refresh = TrialStreamGate()
+        let receipts = SettlementCollector()
+        defer { Task { await refresh.release() } }
+        let translator = trialSelectionTranslator(
+            response: .init(status: 500, body: #"{"error":{"message":"upstream"}}"#),
+            generation: generation,
+            refresh: refresh,
+            receipts: receipts
+        )
+        let progress = TranslationProgress(timeoutSeconds: 12)
+        defer { progress.cancel() }
+        progress.start(translator: translator, originals: ["Hello"], target: .chinese)
+
+        for _ in 0..<500 {
+            if case .failed = progress.state, await refresh.started { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        guard case .failed = progress.state else {
+            return XCTFail("A failed selection translation must surface without waiting for the account refresh, got \(progress.state)")
+        }
+        XCTAssertEqual(await refresh.generation, generation)
+        XCTAssertFalse(await refresh.finished)
+        XCTAssertEqual(TranslationURLProtocol.requests().count, 1)
+        XCTAssertTrue(await receipts.values.isEmpty)
+        await refresh.release()
+        for _ in 0..<500 {
+            if await refresh.finished { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertTrue(await refresh.finished)
+    }
+
     func testTrialStreamFailureDoesNotWaitForSlowBalanceRefresh() async {
         let settlement = TrialStreamGate()
         let refresh = TrialStreamGate()
@@ -1336,6 +1512,34 @@ final class TranslationReliabilityTests: XCTestCase {
         "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n" +
         "data: {\"choices\":[],\"translatehud_trial\":{\"costMicroYuan\":10,\"chargedMicroYuan\":0,\"balanceMicroYuan\":100}}\n\n" +
         "data: [DONE]\n\n"
+    }
+
+    private func selectionBatchResponse(_ translations: [String]) -> TranslationURLProtocol.Response {
+        let results = translations.enumerated().map { ["i": $0.offset, "t": $0.element] }
+        let content = String(decoding: try! JSONSerialization.data(withJSONObject: ["results": results]), as: UTF8.self)
+        var response = TranslationURLProtocol.Response.batch(content)
+        response.headers = ["X-Trial-Cost-Micro-Yuan": "10", "X-Trial-Charged-Micro-Yuan": "0",
+                            "X-Trial-Balance-Micro-Yuan": "100"]
+        return response
+    }
+
+    private func trialSelectionTranslator(
+        response: TranslationURLProtocol.Response,
+        generation: UUID,
+        refresh: TrialStreamGate,
+        receipts: SettlementCollector
+    ) -> TrialProxyTranslator {
+        TranslationURLProtocol.reset([response])
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [TranslationURLProtocol.self]
+        let account = TrialStreamingAccount(
+            accessToken: { TrialActor.Credential(token: "unit-test-token", generation: generation) },
+            applySettlement: { receipt, _ in await receipts.add(receipt) },
+            refreshBalance: { generation in await refresh.wait(generation: generation) }
+        )
+        return TrialProxyTranslator(proxyBaseURL: "https://example.com/v1",
+                                    session: URLSession(configuration: configuration),
+                                    streamingAccount: account)
     }
 
     private func trialStreamTranslator(body: String, generation: UUID, settlement: TrialStreamGate,

@@ -2,10 +2,17 @@
 
 const { performance } = require('node:perf_hooks')
 
-function createTranslationTiming(enabled, log = console.info) {
+function safeTraceId(value) {
+  return typeof value === 'string' && value.length === 36 &&
+    /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value) ? value : null
+}
+
+function createTranslationTiming(enabled, log = console.info, headers = {}) {
   if (enabled !== '1') return null
   const started = performance.now()
   const fields = {}
+  const traceId = safeTraceId(headers['x-translatehud-trace-id'] ?? headers['X-TranslateHUD-Trace-Id'])
+  if (traceId) fields.traceId = traceId
   const pending = new Map()
   let finished = false
   function end(stage, start) {
@@ -32,4 +39,4 @@ function createTranslationTiming(enabled, log = console.info) {
   }
 }
 
-module.exports = { createTranslationTiming }
+module.exports = { createTranslationTiming, safeTraceId }

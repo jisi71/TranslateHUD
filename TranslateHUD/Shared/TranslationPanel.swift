@@ -433,6 +433,10 @@ struct TranslationPanel: View {
                 Button("取消", action: onClose).buttonStyle(.plain)
             } else {
             switch progress.state {
+            case .streaming where progress.streamContentComplete:
+                Image(systemName: "checkmark.circle")
+                Text(interfaceLanguage.text("翻译完成"))
+                Spacer()
             case .loading, .streaming:
                 ProgressView().controlSize(.mini)
                 Text("\(interfaceLanguage.text(progress.retryReason ?? "翻译中")) · \(progress.elapsedSeconds)s")

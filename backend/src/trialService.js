@@ -260,7 +260,7 @@ async function handleRedeem(ctx) {
 }
 
 async function handleTranslate(ctx) {
-  const metrics = createTranslationTiming(ctx.env?.TRIAL_TRANSLATE_TIMING, ctx.logTranslationTiming)
+  const metrics = createTranslationTiming(ctx.env?.TRIAL_TRANSLATE_TIMING, ctx.logTranslationTiming, ctx.headers)
   if (!metrics) return translate(ctx)
   let result
   try {

@@ -15,6 +15,7 @@ final class TranslationReliabilityTests: XCTestCase {
         for try await event in translator.translateStreaming(prepared.streamingSourceText, to: .chinese, context: nil) {
             switch event {
             case .delta(let value): result = value
+            case .validated: break
             case .reset: resets += 1
             }
         }
@@ -582,6 +583,7 @@ final class TranslationReliabilityTests: XCTestCase {
         var result = ""
         for try await event in translator.translateStreaming("Hello", to: .chinese) {
             switch event {
+            case .validated: break
             case .reset(let reason): resets.append(reason)
             case .delta(let partial): result = partial
             }
@@ -716,6 +718,7 @@ final class TranslationReliabilityTests: XCTestCase {
         var result = ""
         for try await event in translator.translateStreaming("Hello", to: .chinese) {
             switch event {
+            case .validated: break
             case .reset: resets += 1; result = ""
             case .delta(let partial): result = partial
             }
@@ -742,6 +745,7 @@ final class TranslationReliabilityTests: XCTestCase {
         var result = ""
         for try await event in translator.translateStreaming(source, to: .chinese) {
             switch event {
+            case .validated: break
             case .reset: resets += 1
             case .delta(let partial): result = partial
             }
@@ -786,7 +790,7 @@ final class TranslationReliabilityTests: XCTestCase {
         var result = ""
         do {
             for try await event in translator.translateStreaming(source, to: .chinese) {
-                switch event { case .reset: resets += 1; case .delta(let partial): result = partial }
+                switch event { case .reset: resets += 1; case .delta(let partial): result = partial; case .validated: break }
             }
             XCTFail("Complete underTranslated output must carry warning metadata")
         } catch let warning as TranslationSoftWarning {
@@ -1001,6 +1005,7 @@ final class TranslationReliabilityTests: XCTestCase {
         for try await event in translator.translateStreaming(source, to: .chinese) {
             switch event {
             case .delta(let value): output.append(value)
+            case .validated: break
             case .reset: resets += 1
             }
         }
@@ -1052,6 +1057,7 @@ final class TranslationReliabilityTests: XCTestCase {
         for try await event in translator.translateStreaming(plan.originalMarkdown, to: .chinese, context: nil) {
             switch event {
             case .delta(let partial): output.append(partial)
+            case .validated: break
             case .reset: resets += 1
             }
         }
@@ -1078,7 +1084,7 @@ final class TranslationReliabilityTests: XCTestCase {
         XCTAssertEqual(refreshGeneration, generation)
     }
 
-    func testTrialStreamWaitsAfterStopForSettlementAndDone() async throws {
+    func testTrialStreamShowsValidatedContentWhileWaitingForSettlement() async throws {
         let body = "data: {\"choices\":[{\"delta\":{\"content\":\"你好\"}}]}\n\n" +
                    "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n"
         let server = try HoldingSSEServer(body: body)
@@ -1100,6 +1106,10 @@ final class TranslationReliabilityTests: XCTestCase {
             try? await Task.sleep(for: .milliseconds(10))
         }
         try? await Task.sleep(for: .milliseconds(100))
+        XCTAssertTrue(progress.streamContentComplete)
+        XCTAssertTrue(progress.isTranslating)
+        let beforeSettlement = await settlements.values
+        XCTAssertTrue(beforeSettlement.isEmpty)
         if case .streaming(let partial) = progress.state {
             XCTAssertEqual(partial, "你好")
         } else {
@@ -1124,6 +1134,66 @@ final class TranslationReliabilityTests: XCTestCase {
         progress.cancel()
         server.stop()
         session.invalidateAndCancel()
+    }
+
+    func testCompleteTrialTranslationSurvivesLateSettlementError() async throws {
+        let body = "data: {\"choices\":[{\"delta\":{\"content\":\"你好\"},\"finish_reason\":\"stop\"}]}\n\n" +
+            "data: {\"error\":{\"code\":\"trial_store\",\"message\":\"settlement error\"}}\n\n"
+        TranslationURLProtocol.reset([.init(body: body)])
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [TranslationURLProtocol.self]
+        let session = URLSession(configuration: configuration)
+        let progress = TranslationProgress(timeoutSeconds: 5)
+        let translator = OpenAICompatibleTranslator(
+            config: ProviderConfig(baseURL: "https://example.com/v1", model: "trial", apiKey: "key"),
+            session: session, onTrialSettlement: { _ in XCTFail("No receipt should be fabricated") }
+        )
+        progress.startStreaming(translator: translator, original: "Hello", target: .chinese)
+        for _ in 0..<200 {
+            if !progress.isTranslating { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        guard case .success = progress.state else { return XCTFail("Keep a complete, validated translation") }
+        XCTAssertEqual(progress.displayedTranslation, "你好")
+        XCTAssertNotNil(progress.displayError)
+        XCTAssertEqual(TranslationURLProtocol.requests().count, 1)
+    }
+
+    func testTrialTermExplanationReturnsBeforeBackgroundAccountRefresh() async throws {
+        let refresh = TrialStreamGate()
+        let receipts = SettlementCollector()
+        defer { Task { await refresh.release() } }
+        var response = TranslationURLProtocol.Response.batch(
+            #"{"terms":[{"term":"API","explanation":"应用程序接口"}]}"#
+        )
+        response.headers = ["X-Trial-Cost-Micro-Yuan": "10", "X-Trial-Charged-Micro-Yuan": "0",
+                            "X-Trial-Balance-Micro-Yuan": "100"]
+        TranslationURLProtocol.reset([response])
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [TranslationURLProtocol.self]
+        let generation = UUID()
+        let account = TrialStreamingAccount(
+            accessToken: { .init(token: "unit-test", generation: generation) },
+            applySettlement: { receipt, _ in await receipts.add(receipt) },
+            refreshBalance: { await refresh.wait(generation: $0) }
+        )
+        let explainer = TrialProxyTermExplainer(proxyBaseURL: "https://example.com/v1",
+                                               session: URLSession(configuration: config), account: account)
+        let terms = try await withTimeout(seconds: 3) {
+            try await explainer.explain(texts: ["API"], in: .chinese, context: nil)
+        }
+        XCTAssertEqual(terms, [.init(term: "API", explanation: "应用程序接口")])
+        for _ in 0..<100 {
+            if await refresh.started { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let seenGeneration = await refresh.generation
+        let finished = await refresh.finished
+        let settlements = await receipts.values
+        XCTAssertEqual(seenGeneration, generation)
+        XCTAssertFalse(finished)
+        XCTAssertEqual(settlements.map(\.chargedMicroYuan), [0])
+        XCTAssertEqual(TranslationURLProtocol.requests().count, 1)
     }
 
     func testStreamRejectsTruncatedConnection() async {
@@ -1256,6 +1326,193 @@ final class TranslationReliabilityTests: XCTestCase {
         XCTAssertEqual(TranslationURLProtocol.requests().first?.url?.path, "/v1-screenshot/chat/completions")
     }
 
+    func testFormatPreservingSelectionShowsTranslationBeforeTrialAccountRefresh() async throws {
+        let source = "Run `hello world` now."
+        let prepared = SelectionFormatPipeline.prepare(source)
+        XCTAssertEqual(prepared.segmentsToTranslate, ["Run", "now.", "hello world"])
+        let translations = ["运行", "现在", "你好世界"]
+        let expected = prepared.restore(translatedSegments: translations)
+        XCTAssertEqual(expected, "运行 `你好世界` 现在")
+        let generation = UUID()
+        let refresh = TrialStreamGate()
+        let receipts = SettlementCollector()
+        defer { Task { await refresh.release() } }
+        let base = trialSelectionTranslator(
+            response: selectionBatchResponse(translations),
+            generation: generation,
+            refresh: refresh,
+            receipts: receipts
+        )
+        XCTAssertFalse(base.allowsAutomaticLineFallback)
+        let progress = TranslationProgress(timeoutSeconds: 12)
+        defer { progress.cancel() }
+        progress.start(
+            translator: FormatPreservingTranslator(base: base, prepared: prepared),
+            originals: [source],
+            target: .chinese
+        )
+
+        for _ in 0..<500 {
+            if case .success = progress.state, await refresh.started { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        guard case .success(let pairs) = progress.state else {
+            return XCTFail("A multi-segment selection must show its translation before the account refresh finishes, got \(progress.state)")
+        }
+        XCTAssertEqual(pairs.map(\.translated), [expected])
+        let refreshGeneration = await refresh.generation
+        let refreshFinished = await refresh.finished
+        XCTAssertEqual(refreshGeneration, generation)
+        XCTAssertFalse(refreshFinished)
+        let requests = TranslationURLProtocol.requests()
+        XCTAssertEqual(requests.count, 1)
+        XCTAssertEqual(requests.first?.url?.path, "/v1/chat/completions")
+        let header = try XCTUnwrap(requests.first?.value(forHTTPHeaderField: TrialHeaders.source))
+        XCTAssertEqual(String(data: try XCTUnwrap(Data(base64Encoded: header)), encoding: .utf8),
+                       prepared.segmentsToTranslate.joined(separator: "\n"))
+        let settlements = await receipts.values
+        XCTAssertEqual(settlements.map(\.chargedMicroYuan), [0])
+        await refresh.release()
+        for _ in 0..<500 {
+            if await refresh.finished { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let awaitedAssertion1 = await refresh.finished
+        XCTAssertTrue(awaitedAssertion1)
+    }
+
+    func testSelectionLineBatchShowsTranslationBeforeTrialAccountRefresh() async throws {
+        let generation = UUID()
+        let refresh = TrialStreamGate()
+        let receipts = SettlementCollector()
+        defer { Task { await refresh.release() } }
+        let base = trialSelectionTranslator(
+            response: selectionBatchResponse(["你好", "世界"]),
+            generation: generation,
+            refresh: refresh,
+            receipts: receipts
+        )
+        let progress = TranslationProgress(timeoutSeconds: 12)
+        defer { progress.cancel() }
+        // Line-count fallback calls translate() with one item per line. Official trial turns that
+        // fallback off; this still locks the call it would make, and any direct multi-line batch.
+        progress.start(
+            translator: FormatPreservingTranslator(base: base, prepared: SelectionFormatPipeline.prepare("Hello")),
+            originals: ["Hello", "World"],
+            target: .chinese
+        )
+
+        for _ in 0..<500 {
+            if case .success = progress.state, await refresh.started { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        guard case .success(let pairs) = progress.state else {
+            return XCTFail("A line batch must show its translation before the account refresh finishes, got \(progress.state)")
+        }
+        XCTAssertEqual(pairs.map(\.translated), ["你好", "世界"])
+        let awaitedAssertion2 = await refresh.generation
+        XCTAssertEqual(awaitedAssertion2, generation)
+        let awaitedAssertion3 = await refresh.finished
+        XCTAssertFalse(awaitedAssertion3)
+        XCTAssertEqual(TranslationURLProtocol.requests().count, 1)
+        let awaitedAssertion4 = await receipts.values.map(\.chargedMicroYuan)
+        XCTAssertEqual(awaitedAssertion4, [0])
+    }
+
+    func testEditedSelectionRetranslateShowsTranslationBeforeTrialAccountRefresh() async throws {
+        let source = "Run `hello world` now."
+        let options = SelectionFormatOptions(smartPurify: false, preserveMarkdown: true)
+        let prepared = SelectionFormatPipeline.prepare(source, options: options)
+        XCTAssertEqual(prepared.segmentsToTranslate, ["Run", "now.", "hello world"])
+        let expected = prepared.restore(translatedSegments: ["运行", "现在", "你好世界"])
+        let generation = UUID()
+        let refresh = TrialStreamGate()
+        let receipts = SettlementCollector()
+        defer { Task { await refresh.release() } }
+        let base = trialSelectionTranslator(
+            response: selectionBatchResponse(["运行", "现在", "你好世界"]),
+            generation: generation,
+            refresh: refresh,
+            receipts: receipts
+        )
+        let progress = TranslationProgress(timeoutSeconds: 12)
+        defer { progress.cancel() }
+        progress.prepareRetry = { _ in
+            .ready(.init(translator: base, explainer: FailingTermExplainer(message: "unused")))
+        }
+        progress.start(translator: FixedTranslator(), originals: ["Previous"], target: .chinese)
+        for _ in 0..<100 {
+            if case .success = progress.state { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        guard case .success(let setup) = progress.state else {
+            return XCTFail("Expected the previous translation before editing, got \(progress.state)")
+        }
+        XCTAssertEqual(setup.first?.translated, "你好")
+        let awaitedAssertion5 = await refresh.started
+        XCTAssertFalse(awaitedAssertion5)
+        progress.editSource(source)
+        progress.retry()
+
+        for _ in 0..<500 {
+            if case .success(let pairs) = progress.state, pairs.first?.translated == expected, await refresh.started {
+                break
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        guard case .success(let pairs) = progress.state else {
+            return XCTFail("Editing the source and retranslating must show the new translation before the account refresh finishes, got \(progress.state)")
+        }
+        XCTAssertEqual(pairs.map(\.translated), [expected])
+        let awaitedAssertion6 = await refresh.generation
+        XCTAssertEqual(awaitedAssertion6, generation)
+        let awaitedAssertion7 = await refresh.finished
+        XCTAssertFalse(awaitedAssertion7)
+        let requests = TranslationURLProtocol.requests()
+        XCTAssertEqual(requests.count, 1)
+        XCTAssertEqual(requests.first?.url?.path, "/v1/chat/completions")
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(requests.first?.httpBody)) as? [String: Any])
+        XCTAssertNil(body["stream"])
+    }
+
+    func testFailedSelectionTranslationDoesNotWaitForTrialAccountRefresh() async throws {
+        let generation = UUID()
+        let refresh = TrialStreamGate()
+        let receipts = SettlementCollector()
+        defer { Task { await refresh.release() } }
+        let translator = trialSelectionTranslator(
+            response: .init(status: 500, body: #"{"error":{"message":"upstream"}}"#),
+            generation: generation,
+            refresh: refresh,
+            receipts: receipts
+        )
+        let progress = TranslationProgress(timeoutSeconds: 12)
+        defer { progress.cancel() }
+        progress.start(translator: translator, originals: ["Hello"], target: .chinese)
+
+        for _ in 0..<500 {
+            if case .failed = progress.state, await refresh.started { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        guard case .failed = progress.state else {
+            return XCTFail("A failed selection translation must surface without waiting for the account refresh, got \(progress.state)")
+        }
+        let awaitedAssertion8 = await refresh.generation
+        XCTAssertEqual(awaitedAssertion8, generation)
+        let awaitedAssertion9 = await refresh.finished
+        XCTAssertFalse(awaitedAssertion9)
+        XCTAssertEqual(TranslationURLProtocol.requests().count, 1)
+        let awaitedAssertion10 = await receipts.values.isEmpty
+        XCTAssertTrue(awaitedAssertion10)
+        await refresh.release()
+        for _ in 0..<500 {
+            if await refresh.finished { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let awaitedAssertion11 = await refresh.finished
+        XCTAssertTrue(awaitedAssertion11)
+    }
+
     func testTrialStreamFailureDoesNotWaitForSlowBalanceRefresh() async {
         let settlement = TrialStreamGate()
         let refresh = TrialStreamGate()
@@ -1336,6 +1593,34 @@ final class TranslationReliabilityTests: XCTestCase {
         "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n" +
         "data: {\"choices\":[],\"translatehud_trial\":{\"costMicroYuan\":10,\"chargedMicroYuan\":0,\"balanceMicroYuan\":100}}\n\n" +
         "data: [DONE]\n\n"
+    }
+
+    private func selectionBatchResponse(_ translations: [String]) -> TranslationURLProtocol.Response {
+        let results = translations.enumerated().map { ["i": $0.offset, "t": $0.element] }
+        let content = String(decoding: try! JSONSerialization.data(withJSONObject: ["results": results]), as: UTF8.self)
+        var response = TranslationURLProtocol.Response.batch(content)
+        response.headers = ["X-Trial-Cost-Micro-Yuan": "10", "X-Trial-Charged-Micro-Yuan": "0",
+                            "X-Trial-Balance-Micro-Yuan": "100"]
+        return response
+    }
+
+    private func trialSelectionTranslator(
+        response: TranslationURLProtocol.Response,
+        generation: UUID,
+        refresh: TrialStreamGate,
+        receipts: SettlementCollector
+    ) -> TrialProxyTranslator {
+        TranslationURLProtocol.reset([response])
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [TranslationURLProtocol.self]
+        let account = TrialStreamingAccount(
+            accessToken: { TrialActor.Credential(token: "unit-test-token", generation: generation) },
+            applySettlement: { receipt, _ in await receipts.add(receipt) },
+            refreshBalance: { generation in await refresh.wait(generation: generation) }
+        )
+        return TrialProxyTranslator(proxyBaseURL: "https://example.com/v1",
+                                    session: URLSession(configuration: configuration),
+                                    streamingAccount: account)
     }
 
     private func trialStreamTranslator(body: String, generation: UUID, settlement: TrialStreamGate,
@@ -2065,6 +2350,92 @@ extension TranslationReliabilityTests {
             XCTAssertEqual(warning.sourceItems, plan.sourceTexts)
             XCTAssertEqual(warning.providerCandidates, outputs)
             XCTAssertEqual(warning.outputs, ["| 产品 | 数量 | 单位 |\n| --- | --- | --- |\n| 奶茶 | 37 | oz |\n| 咖啡 | 32 |  |"])
+        }
+        XCTAssertEqual(TranslationURLProtocol.requests().count, 1)
+    }
+
+    func testSettledEnglishTableKeepsMappedTranslationsWhenFourCellsEcho() async throws {
+        let plan = ScreenshotTranslationPlan(blocks: [.table(rows: [
+            ["季度报告", "CX7 Pro", "CX7 Max", "计划完成数量"],
+            ["客户增长", "12", "32", "44"],
+            ["现场服务", "16", "20", "36"],
+            ["渠道推广", "18", "22", "40"],
+            ["人员培训", "13", "14", "27"],
+            ["预算分配", "东部门店 12", "西部门店", ""],
+        ])])
+        let outputs = [
+            "Quarterly report", "CX7 Pro", "CX7 Max", "Planned number to complete",
+            "Customer growth", "12", "32", "44",
+            "On-site services", "16", "20", "36",
+            "Channel marketing", "18", "22", "40",
+            "Staff training", "13", "14", "27",
+            "Budget allocation", "东部门店 13", "西部门店",
+        ]
+        let retainedCells = [1, 2, 21, 22]
+        XCTAssertTrue(TranslationValidator.isUntranslatedHanTableCell(input: plan.sourceTexts[21], output: outputs[21]))
+
+        func response(for outputs: [String]) throws -> TranslationURLProtocol.Response {
+            let content = try JSONSerialization.data(withJSONObject: ["results": outputs.enumerated().map {
+                ["i": $0.offset, "t": $0.element, "boldRanges": []] as [String: Any]
+            }])
+            var response = TranslationURLProtocol.Response.batch(String(decoding: content, as: UTF8.self))
+            response.headers = ["X-Trial-Cost-Micro-Yuan": "10", "X-Trial-Charged-Micro-Yuan": "10",
+                                "X-Trial-Balance-Micro-Yuan": "100"]
+            return response
+        }
+
+        let client = mockTranslator(responses: [try response(for: outputs)], trial: true)
+        let translator = ScreenshotPlanTranslator(base: ScreenshotTrialHTTPClient(client: client), plan: plan)
+        do {
+            _ = try await translator.translate([plan.originalMarkdown], to: .english, context: nil)
+            XCTFail("Expected the complete table with a warning")
+        } catch let warning as TranslationSoftWarning {
+            XCTAssertTrue(warning.hasOnlySoftFailures)
+            XCTAssertEqual(warning.settled, true)
+            XCTAssertEqual(warning.itemFailures.indices.filter { !warning.itemFailures[$0].isEmpty }, retainedCells)
+            XCTAssertEqual(warning.providerCandidates, outputs)
+            var displayed = outputs
+            displayed[21] = plan.sourceTexts[21]
+            XCTAssertEqual(warning.outputs, [try plan.render(displayed.map { .init(text: $0, boldRanges: []) })])
+            XCTAssertTrue(warning.outputs[0].contains("| Budget allocation | 东部门店 12 | 西部门店 |  |"))
+        }
+        XCTAssertEqual(TranslationURLProtocol.requests().count, 1)
+
+        var mostlyUntranslated = outputs
+        for i in [0, 3, 4, 8] { mostlyUntranslated[i] = plan.sourceTexts[i] }
+        let rejectionClient = mockTranslator(responses: [try response(for: mostlyUntranslated)], trial: true)
+        do {
+            _ = try await ScreenshotPlanTranslator(base: ScreenshotTrialHTTPClient(client: rejectionClient), plan: plan)
+                .translate([plan.originalMarkdown], to: .english, context: nil)
+            XCTFail("Unchanged numeric cells cannot make a mostly untranslated table readable")
+        } catch let failure as ScreenshotSettledFailure {
+            XCTAssertEqual(failure.stage, .quality)
+        }
+        XCTAssertEqual(TranslationURLProtocol.requests().count, 1)
+    }
+
+    func testSettledChineseTableKeepsOriginalTechnicalLabelsWithWarning() async throws {
+        let plan = ScreenshotTranslationPlan(blocks: [.table(rows: [
+            ["Material", "Test method", "Dimensions"],
+            ["Tempered glass", "DIN 52328", "20 x 10°"],
+            ["Steel plate", "DIN 53482", ""],
+        ])])
+        let outputs = ["材料", "测试方法", "尺寸", "钢化玻璃", "DIN 52328", "20 x 10°", "钢板", "DIN 53482"]
+        let content = try JSONSerialization.data(withJSONObject: ["results": outputs.enumerated().map {
+            ["i": $0.offset, "t": $0.element, "boldRanges": []] as [String: Any]
+        }])
+        var response = TranslationURLProtocol.Response.batch(String(decoding: content, as: UTF8.self))
+        response.headers = ["X-Trial-Cost-Micro-Yuan": "10", "X-Trial-Charged-Micro-Yuan": "10",
+                            "X-Trial-Balance-Micro-Yuan": "100"]
+        let client = mockTranslator(responses: [response], trial: true)
+        do {
+            _ = try await ScreenshotPlanTranslator(base: ScreenshotTrialHTTPClient(client: client), plan: plan)
+                .translate([plan.originalMarkdown], to: .chinese, context: nil)
+            XCTFail("Expected the mapped table with a warning")
+        } catch let warning as TranslationSoftWarning {
+            XCTAssertEqual(warning.settled, true)
+            XCTAssertEqual(warning.itemFailures.indices.filter { !warning.itemFailures[$0].isEmpty }, [4, 5, 7])
+            XCTAssertEqual(warning.outputs, [try plan.render(outputs.map { .init(text: $0, boldRanges: []) })])
         }
         XCTAssertEqual(TranslationURLProtocol.requests().count, 1)
     }

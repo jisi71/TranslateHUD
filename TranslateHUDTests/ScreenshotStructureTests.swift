@@ -213,7 +213,10 @@ final class ScreenshotStructureTests: XCTestCase {
             .text(runs: [.init(text: "*Required* [label](https://example.com)", isStrong: false)], heading: nil)
         ])
         XCTAssertEqual(plan.sourceForQuota, "*Required* [label](https://example.com)")
-        XCTAssertEqual(plan.originalMarkdown, "\\*Required\\* \\[label\\]\\(https://example\\.com\\)")
+        XCTAssertTrue(plan.sourceIsRepresentable)
+        let rendered = MarkdownDisplay.parse(plan.originalMarkdown)
+        XCTAssertEqual(String(rendered.characters), plan.sourceForQuota)
+        XCTAssertTrue(rendered.runs.allSatisfy { $0.link == nil && $0.inlinePresentationIntent == nil })
     }
 
     func testAdjacentBoldRangesAndSpacesRoundTripInFoundationMarkdown() throws {
@@ -281,6 +284,44 @@ final class ScreenshotStructureTests: XCTestCase {
         } catch { XCTAssertFalse(error.localizedDescription.contains("已结算")) }
         let callsAfterPreflight = await counter.calls
         XCTAssertEqual(callsAfterPreflight, 3)
+    }
+
+    func testScreenshotURLsKeepExactVisibleAndCopiedText() throws {
+        let samples = [
+            "https://a-b.example.com/ — 1. Navigate to https://a-b.example.com/ .",
+            "Open (https://a-b.example.com/path_(x)?q=a%20b&n=2#part).",
+            "HTTPS://a-b.example.com/search?q=&amp; and http://a-b.example.com:8080/a_b.",
+            "参考 https://a-b.example.com/path?value=1&name=two，接着看下一句。",
+            #"Use C:\Users beside https://a-b.example.com/ and keep **literal**."#
+        ]
+        for sample in samples {
+            let plan = ScreenshotTranslationPlan(blocks: [
+                .text(runs: [.init(text: sample, isStrong: false)], heading: nil)
+            ])
+            XCTAssertTrue(plan.supportsStreaming)
+            XCTAssertTrue(plan.sourceIsRepresentable, sample)
+            let markdown = try plan.render(plan.sourceItems)
+            XCTAssertEqual(MarkdownDisplay.plainText(from: markdown), sample)
+            XCTAssertEqual(ScreenshotTranslationPlan.plainClipboardText(markdown), sample)
+        }
+    }
+
+    func testScreenshotURLInsideTableAndBoldKeepsStructure() throws {
+        let url = "https://a-b.example.com/path_(x)?q=one&n=2"
+        let plan = ScreenshotTranslationPlan(blocks: [
+            .table(rows: [["Link", "Count"], [url, "2"]], cellRuns: [
+                [[.init(text: "Link", isStrong: false)], [.init(text: "Count", isStrong: false)]],
+                [[.init(text: url, isStrong: true)], [.init(text: "2", isStrong: false)]]
+            ])
+        ])
+        XCTAssertFalse(plan.supportsStreaming)
+        let rendered = try plan.render(plan.sourceItems)
+        guard case .table(let rows) = MarkdownDisplay.prosePieces(from: rendered).first else {
+            return XCTFail("Expected a table")
+        }
+        XCTAssertEqual(rows.map { $0.map { MarkdownDisplay.plainText(from: $0) } }, [["Link", "Count"], [url, "2"]])
+        let styled = MarkdownDisplay.parse(rows[1][0])
+        XCTAssertTrue(styled.runs.allSatisfy { $0.inlinePresentationIntent?.contains(.stronglyEmphasized) == true })
     }
 
     func testMarkdownBoldBoundaryThatCannotRenderIsRejectedWithoutLosingText() {

@@ -27,3 +27,7 @@
 ## 本地验证
 
 从仓库根目录运行 `node --test backend/test/*.test.js`。将 `TRIAL_SPEED_TEST_ROOT` 和 `TRIAL_RETRY_TEST_ROOT` 都指向待验收翻译候选的 `src/`，运行 `backend/test/translationSpeed.test.js` 与 `backend/test/retryWaiver.test.js`。加入 `TRIAL_SPEED_BASELINE_ROOT` 可对照同一 4B 候选在加入打点后、优化前的数据。队列验证使用 `TRIAL_RETRY_QUEUE_ROOT` 指向解包目录，运行 `backend/deployment-tests/quality-retry-queue.test.js`。
+
+## 客户端网络诊断
+
+客户端为每次官方翻译 HTTP 请求生成独立的 `X-TranslateHUD-Trace-Id`。将最新的 `translationTiming.js` 和调用方变更应用到实际处理翻译的函数，并保持计时开关开启，以便在云函数日志按 `traceId` 对照。旧客户端无需提供此字段。云端失败报告入口同时更新 `errorLog.js` 和其依赖的 `translationTiming.js`，以保存可选的 `network` 技术字段。诊断编号与扣费重试凭证独立。先对照当前线上包，历史补丁仅用于其注明的基线。

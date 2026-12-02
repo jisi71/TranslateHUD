@@ -62,6 +62,11 @@ struct FormatPreservingTranslator: Translator, @unchecked Sendable {
                             case .delta(let partial):
                                 lastPartial = partial
                                 continuation.yield(.delta(prepared.restore(translatedSegments: [partial])))
+                            case .validated(let value):
+                                lastPartial = value
+                                if let restored = try? checkedRestored([value], target: target) {
+                                    continuation.yield(.validated(restored))
+                                }
                             case .reset(let reason):
                                 lastPartial = ""
                                 continuation.yield(.reset(reason: reason))

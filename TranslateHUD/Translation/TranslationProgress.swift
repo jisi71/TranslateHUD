@@ -22,6 +22,7 @@ final class TranslationProgress: ObservableObject {
 
     @Published private(set) var state: State = .loading
     @Published private(set) var elapsedSeconds: Int = 0
+    @Published private(set) var streamContentComplete = false
     @Published private(set) var targetLanguage: TargetLanguage?
     @Published private(set) var retryReason: String?
     @Published private(set) var timeoutMessage = ""
@@ -225,6 +226,12 @@ final class TranslationProgress: ObservableObject {
                                 if partial != lastPartial { await activity.touch() }
                                 lastPartial = partial
                                 await self?.setStreamingPartial(partial, requestID: currentID)
+                            case .validated(let value):
+                                if value != lastPartial { await activity.touch() }
+                                lastPartial = value
+                                let breaks = original.filter { $0 == "\n" }.count
+                                let matchesLayout = breaks < 2 || value.filter { $0 == "\n" }.count == breaks
+                                await self?.setStreamingPartial(value, requestID: currentID, complete: matchesLayout)
                             case .reset(let reason):
                                 AppLog.info("Stream reset: \(reason)")
                                 lastPartial = ""
@@ -287,7 +294,7 @@ final class TranslationProgress: ObservableObject {
                     self.displayError = error
                     self.timeoutMessage = ServiceErrorMessage.timeout(error, operation: "翻译")
                     AppLog.info(self.timeoutMessage)
-                    self.state = .timedOut
+                    if !self.keepValidatedStream(original: original) { self.state = .timedOut }
                     FailureReporter.report(error, surface: self.failureSurface)
                     self.stopElapsedTimer()
                     self.task = nil
@@ -300,7 +307,7 @@ final class TranslationProgress: ObservableObject {
                     self.displayError = error
                     let message = ServiceErrorMessage.describe(error)
                     AppLog.error("流式翻译失败：\(message)")
-                    self.state = .failed(message)
+                    if !self.keepValidatedStream(original: original) { self.state = .failed(message) }
                     FailureReporter.report(error, surface: self.failureSurface)
                     self.stopElapsedTimer()
                     self.task = nil
@@ -371,6 +378,7 @@ final class TranslationProgress: ObservableObject {
         requestID = UUID()
         task?.cancel()
         task = nil
+        streamContentComplete = false
         stopElapsedTimer()
     }
 
@@ -397,15 +405,24 @@ final class TranslationProgress: ObservableObject {
         elapsedTimer = nil
     }
 
-    private func setStreamingPartial(_ partial: String, requestID: UUID) {
+    private func keepValidatedStream(original: String) -> Bool {
+        guard streamContentComplete, case .streaming(let text) = state else { return false }
+        state = .success(pairs: [Pair(original: original, translated: text)])
+        return true
+    }
+
+    private func setStreamingPartial(_ partial: String, requestID: UUID, complete: Bool = false) {
         guard self.requestID == requestID else { return }
         retryReason = nil
+        let contentComplete = complete || (streamContentComplete && displayedTranslation == partial)
         state = .streaming(partial: partial)
+        if streamContentComplete != contentComplete { streamContentComplete = contentComplete }
     }
 
     private func resetToLoading(requestID: UUID, reason: String) {
         guard self.requestID == requestID else { return }
         retryReason = reason
+        streamContentComplete = false
         state = .loading
     }
 }

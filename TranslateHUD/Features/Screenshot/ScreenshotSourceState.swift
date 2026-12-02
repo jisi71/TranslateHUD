@@ -17,7 +17,9 @@ final class ScreenshotSourceState: ObservableObject {
     var canTranslate: Bool { !isRecognizing && !isCancelled && !plan.sourceItems.isEmpty }
     var isQRCodeOnly: Bool { !isRecognizing && !codes.isEmpty && plan.sourceItems.isEmpty }
     var resultText: String {
-        (codes.map(\.displayText) + [progress.displayedTranslation]).filter { !$0.isEmpty }.joined(separator: "\n\n")
+        let rendered = progress.displayedTranslation
+        let translation = plan.supportsStreaming ? ScreenshotTranslationPlan.plainClipboardText(rendered) : rendered
+        return (codes.map(\.displayText) + [translation]).filter { !$0.isEmpty }.joined(separator: "\n\n")
     }
 
     private let prepare: @MainActor (String) -> TranslationSession.Outcome

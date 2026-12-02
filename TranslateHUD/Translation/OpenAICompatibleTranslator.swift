@@ -155,7 +155,14 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
         let req = try makeRequest(url: endpoint, timeout: 60, accept: nil, body: body, attemptHeaders: attemptHeaders)
 
         let started = DispatchTime.now().uptimeNanoseconds
-        let (data, response) = try await session.data(for: req)
+        let transport = TranslationTransportDiagnostics(request: req)
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(for: req, delegate: transport)
+        } catch {
+            throw transport.annotate(error)
+        }
         let received = DispatchTime.now().uptimeNanoseconds
         defer {
             if screenshotDiagnostics {
@@ -291,16 +298,22 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
         let outputs = results.map(\.text)
         let failures = batchValidate(originals: originals, translations: outputs, target: target, screenshotItems: items)
         let batchUnder = TranslationValidator.isBatchUnderTranslated(originals: originals, translations: outputs, target: target)
-        let warningFlags = batchUnder
-            ? failures.warningFailures
+        let (warningFlags, retainedCells) = batchUnder
+            ? (failures.warningFailures, [])
             : failures.warningFlagsForTable(items: items, outputs: outputs, target: target)
+        var displayResults = results
+        for i in retainedCells { displayResults[i] = items[i] }
         if let warning = TranslationSoftWarning.make(sources: originals, candidates: outputs, target: target,
             failures: warningFlags, additional: batchUnder ? [.underTranslated] : [], model: config.model,
-            origin: "provider.styledBatch", styled: results) {
+            origin: "provider.styledBatch", styled: displayResults) {
             throw warning
         }
-        if !failures.applied.flatMap({ $0 }).isEmpty || batchUnder {
-            if screenshotDiagnostics { throw ScreenshotFailureStage.quality }
+        let flaggedCount = failures.applied.filter { !$0.isEmpty }.count
+        if flaggedCount > 0 || batchUnder {
+            if screenshotDiagnostics {
+                AppLog.notice("screenshot_batch_quality target=\(target.rawValue) items=\(items.count) flagged=\(flaggedCount) aggregate_undertranslated=\(batchUnder)")
+                throw ScreenshotFailureStage.quality
+            }
             throw TranslationError.quality("译文未通过质量检查，请重试。")
         }
         return results
@@ -317,21 +330,36 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
 
         func warningFlagsForTable(
             items: [ScreenshotStyledText], outputs: [String], target: TargetLanguage
-        ) -> [[TranslationValidator.Failure]] {
+        ) -> (flags: [[TranslationValidator.Failure]], retainedCells: [Int]) {
             var flags = warningFailures
-            let missingLanguage = flags.indices.filter { flags[$0].contains(.missingTargetLanguageContent) }
-            guard target == .chinese, missingLanguage.count == 1, let cell = missingLanguage.first,
-                  items[cell].isTableCell, applied[cell] == [.missingTargetLanguageContent],
-                  flags[cell] == [.missingTargetLanguageContent] else { return flags }
-            let translatedCells = zip(items, outputs).filter { item, output in
-                item.isTableCell && !TranslationValidator.containsHan(item.text)
-                    && TranslationValidator.containsHan(output)
-            }
-            guard translatedCells.count >= 2 else { return flags }
+            guard target == .english || target == .chinese else { return (flags, []) }
+            let issue: TranslationValidator.Failure = target == .english ? .echoedInput : .missingTargetLanguageContent
+            let languageFailures: Set<TranslationValidator.Failure> = [.echoedInput, .underTranslated, .missingTargetLanguageContent]
+            let suspect = flags.indices.filter { flags[$0].contains(issue) }
+            guard !suspect.isEmpty, suspect.allSatisfy({ i in
+                guard items[i].isTableCell, applied[i].contains(issue),
+                      flags[i].allSatisfy(languageFailures.contains) else { return false }
+                if items[i].text.utf8.elementsEqual(outputs[i].utf8) { return true }
+                if target == .english { return TranslationValidator.containsHan(items[i].text) }
+                return suspect.count == 1 && flags[i] == [.missingTargetLanguageContent]
+            }) else { return (flags, []) }
 
-            // A complete table can show one untranslated cell alongside its translated neighbors.
-            flags[cell] = [.underTranslated]
-            return flags
+            let translated = flags.indices.compactMap { i -> String? in
+                guard items[i].isTableCell, flags[i].isEmpty else { return nil }
+                let sourceHasHan = TranslationValidator.containsHan(items[i].text)
+                let outputHasHan = TranslationValidator.containsHan(outputs[i])
+                if target == .chinese { return !sourceHasHan && outputHasHan ? outputs[i] : nil }
+                let hasLatin = outputs[i].unicodeScalars.contains { $0.isASCII && CharacterSet.letters.contains($0) }
+                return sourceHasHan && !outputHasHan && hasLatin ? outputs[i] : nil
+            }
+            guard translated.count >= 2, translated.count > suspect.count else { return (flags, []) }
+            if target == .english,
+               !TranslationValidator.isAlreadyInTarget(text: translated.joined(separator: "\n"), target: target) {
+                return (flags, [])
+            }
+            // Keep the source cell if the model has not produced a reliable translation for it.
+            for i in suspect { flags[i] = [.underTranslated] }
+            return (flags, suspect)
         }
     }
 
@@ -488,8 +516,11 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
         let req = try makeRequest(url: endpoint, timeout: 60, accept: "text/event-stream", body: body, attemptHeaders: attemptHeaders)
 
         var accumulated = ""
+        var receivedHeaders = false
+        let transport = TranslationTransportDiagnostics(request: req)
         do {
-            let (bytes, response) = try await session.bytes(for: req)
+            let (bytes, response) = try await session.bytes(for: req, delegate: transport)
+            receivedHeaders = response is HTTPURLResponse
             let http = response as? HTTPURLResponse
             guard let code = http?.statusCode, (200..<300).contains(code) else {
                 var err = ""
@@ -505,6 +536,20 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
             var eventCount = 0
             var contentChunkCount = 0
             var earlyEcho = false
+            var validatedOutput: String?
+
+            func validateOutput() throws {
+                var failures = TranslationValidator.validate(input: text, output: accumulated, target: target)
+                if billing != nil {
+                    let lines = text.filter { $0 == "\n" }.count
+                    if lines >= 2 && lines != accumulated.filter({ $0 == "\n" }).count {
+                        failures.append(.lineStructureChanged)
+                    }
+                }
+                if !failures.isEmpty {
+                    throw QualityRejected(failures: failures, output: accumulated, complete: true)
+                }
+            }
 
             // 处理一个完整的 SSE event（多个 data: 行用 "\n" 拼接成 payload）。
             // Own-key streams can stop at the final choice; trial streams must also
@@ -537,8 +582,9 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
                     throw TranslationError.parse("服务响应不符合流式翻译接口格式，请确认接口兼容性或更换服务。")
                 }
                 guard let first = choices.first else { return false }
+                let finishReason = first["finish_reason"] as? String
                 var stopHere = false
-                if let reason = first["finish_reason"] as? String {
+                if let reason = finishReason {
                     guard reason == "stop" else {
                         throw TranslationError.parse(ServiceErrorMessage.incompleteOutput(reason: reason))
                     }
@@ -546,20 +592,24 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
                     stopHere = onTrialSettlement == nil
                 }
                 let dlt = first["delta"] as? [String: Any] ?? first["message"] as? [String: Any]
-                guard let chunk = dlt?["content"] as? String, !chunk.isEmpty else { return stopHere }
+                if let chunk = dlt?["content"] as? String, !chunk.isEmpty {
+                    contentChunkCount += 1
+                    accumulated += chunk
 
-                contentChunkCount += 1
-                accumulated += chunk
-
-                // 早期 echo 检测：仅 strict=false 时启用
-                if !strict, !earlyEcho,
-                   TranslationValidator.looksLikeEarlyEcho(accumulated: accumulated, fullInput: text, target: target) {
-                    AppLog.info("流式早期检测到原文回吐（累积 \(accumulated.count) 字符匹配原文前缀），中断重试")
-                    if billing == nil { throw QualityRejected(failures: [.echoedInput], output: accumulated) }
-                    earlyEcho = true
+                    if !strict, !earlyEcho,
+                       TranslationValidator.looksLikeEarlyEcho(accumulated: accumulated, fullInput: text, target: target) {
+                        AppLog.info("流式早期检测到原文回吐（累积 \(accumulated.count) 字符匹配原文前缀），中断重试")
+                        if billing == nil { throw QualityRejected(failures: [.echoedInput], output: accumulated) }
+                        earlyEcho = true
+                    }
+                    if !earlyEcho { continuation.yield(.delta(accumulated)) }
                 }
-
-                if !earlyEcho { continuation.yield(.delta(accumulated)) }
+                // Report a validated final choice, then keep reading the trial receipt.
+                if billing != nil, finishReason == "stop", contentChunkCount > 0,
+                   (try? validateOutput()) != nil {
+                    validatedOutput = accumulated
+                    continuation.yield(.validated(accumulated))
+                }
                 return stopHere
             }
 
@@ -600,31 +650,19 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
 
             AppLog.info("流式完结(strict=\(strict)): events=\(eventCount) contentChunks=\(contentChunkCount) outLen=\(accumulated.count)")
 
-            // A successful HTTP status alone does not guarantee a usable translation stream.
-            if contentChunkCount == 0 {
-                AppLog.error("服务未输出任何译文，请重试或更换模型。")
+            guard contentChunkCount > 0 else {
                 throw TranslationError.parse("服务未输出任何译文，请重试或更换模型。")
             }
             guard completed else { throw TranslationError.parse("连接在译文完成前结束，结果不完整。请检查网络或代理后重试。") }
-
-            var failures = TranslationValidator.validate(input: text, output: accumulated, target: target)
-            if billing != nil {
-                let lines = text.filter { $0 == "\n" }.count
-                if lines >= 2 && lines != accumulated.filter({ $0 == "\n" }).count {
-                    failures.append(.lineStructureChanged)
-                }
-            }
-            if !failures.isEmpty {
-                AppLog.info("流式第 \(strict ? 2 : 1) 轮终末校验失败 \(failures)")
-                throw QualityRejected(failures: failures, output: accumulated, complete: true)
-            }
-            if earlyEcho { continuation.yield(.delta(accumulated)) }
+            if validatedOutput != accumulated { try validateOutput() }
+            if earlyEcho && validatedOutput != accumulated { continuation.yield(.delta(accumulated)) }
             return accumulated
         } catch {
+            let diagnosed = transport.annotate(error, receivedHeaders: receivedHeaders, receivedTranslation: !accumulated.isEmpty)
             if TranslationAttemptPolicy.isTransientTLSFailure(error, hasOutput: !accumulated.isEmpty) {
-                throw ConnectionInterrupted(underlying: error)
+                throw ConnectionInterrupted(underlying: diagnosed)
             }
-            throw error
+            throw diagnosed
         }
     }
 
@@ -676,6 +714,9 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
             req.setValue(value, forHTTPHeaderField: field)
         }
         for (field, value) in attemptHeaders { req.setValue(value, forHTTPHeaderField: field) }
+        if onTrialSettlement != nil {
+            req.setValue(UUID().uuidString.lowercased(), forHTTPHeaderField: TranslationTransportDiagnostics.header)
+        }
         var payload = body
         if attemptHeaders["X-TranslateHUD-Retry-Of"] != nil {
             // Older workers reject this field before billing if a rollout removes retry support.
@@ -704,5 +745,52 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
             t = String(t.dropLast(3))
         }
         return t.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+
+final class TranslationTransportDiagnostics: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    static let header = "X-TranslateHUD-Trace-Id"
+    static let errorInfoKey = "TranslateHUD.TranslationTransport"
+    private let traceId: String?
+    private let lock = NSLock()
+    private var requestSent: Bool?
+    private var receivedResponseHeaders = false
+
+    init(request: URLRequest) {
+        traceId = request.value(forHTTPHeaderField: Self.header)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+        lock.withLock {
+            let transactions = metrics.transactionMetrics.filter { $0.resourceFetchType == .networkLoad }
+            if !transactions.isEmpty {
+                if transactions.contains(where: { $0.countOfRequestHeaderBytesSent > 0 || $0.countOfRequestBodyBytesSent > 0 }) {
+                    requestSent = true
+                } else if transactions.allSatisfy({ $0.requestStartDate == nil }) {
+                    requestSent = false
+                }
+            }
+            receivedResponseHeaders = metrics.transactionMetrics.contains { $0.response is HTTPURLResponse }
+        }
+    }
+
+    func annotate(_ error: Error, receivedHeaders: Bool = false, receivedTranslation: Bool = false) -> Error {
+        let nsError = error as NSError
+        guard nsError.domain == NSURLErrorDomain, nsError.code != URLError.cancelled.rawValue else { return error }
+        let fields = lock.withLock {
+            FailureEvent.NetworkDiagnostics(
+                urlErrorCode: nsError.code,
+                requestSent: receivedHeaders || receivedResponseHeaders ? true : requestSent,
+                responseHeadersReceived: receivedHeaders || receivedResponseHeaders,
+                translationReceived: receivedTranslation,
+                traceId: traceId
+            )
+        }
+        let sent = fields.requestSent.map { String($0) } ?? "unknown"
+        AppLog.notice("translation_transport_failure code=\(fields.urlErrorCode) request_sent=\(sent) response_headers=\(fields.responseHeadersReceived) translation_received=\(fields.translationReceived) trace_id=\(fields.traceId ?? "none")")
+        var userInfo = nsError.userInfo
+        userInfo[Self.errorInfoKey] = fields
+        return NSError(domain: nsError.domain, code: nsError.code, userInfo: userInfo)
     }
 }

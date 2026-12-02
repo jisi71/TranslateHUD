@@ -1,5 +1,7 @@
 # TranslateHUD
 
+[English](README.en.md) | 简体中文
+
 > by [@jisi71](https://github.com/jisi71)
 
 一款 macOS 菜单栏翻译工具。选中文字或框选屏幕区域，按下快捷键，即可在浮窗中查看译文；支持流式输出、原文与译文朗读，以及按需生成中文术语解释。

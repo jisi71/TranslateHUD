@@ -96,31 +96,28 @@
 
 本地预览官网：`cd website && python3 -m http.server 8080`，打开 <http://127.0.0.1:8080>。GitHub Pages 或 Vercel 要把站点根目录指到 `website/`，不要指到 `docs/`。细节见 [website/README.md](website/README.md)。
 
-> 从源码构建的开发者仍可使用 `scripts/install-local.sh` 的本地签名，或 `scripts/build-release.sh` 的本地 ad-hoc 签名。这两种都留在本机开发使用，在线更新保持关闭，本机安装会保持原样。它们的签名和公证版不是同一支，盖到「应用程序」里的公证版上时，辅助功能和屏幕录制可能要重新点一次。发公证包的步骤见 [docs/updates.md](docs/updates.md)。
+> 安装到用户电脑的测试版统一使用正式 Developer ID 签名。`scripts/install-local.sh` 会检查签名及与已安装版本的兼容性，关闭在线更新，保留旧应用备份，不重置隐私权限。签名不可用就停止，不改用本地证书。测试安装和正式公证发布的区别见 [docs/updates.md](docs/updates.md)。
 
 ## 自己编译
 
 ```bash
-# 1. 一次性配置：生成本地代码签名证书
-#    （防止每次重编后 macOS TCC 系统视为新 App，吊销已授予的权限）
-bash scripts/setup-signing.sh
-
-# 2. 安装 xcodegen（一次性）
+# 1. 安装 xcodegen（一次性）；宿主钥匙串需有正式 Developer ID 签名身份
 brew install xcodegen
 
-# 3. 生成 Xcode 工程
+# 2. 生成 Xcode 工程
 cd /path/to/TranslateHUD
 xcodegen generate
 
-# 4. 构建、固定安装并启动稳定签名版本
-./scripts/install-local.sh
+# 3. 退出已安装的 TranslateHUD，再构建、签名、安装测试版
+DEVELOPER_ID_APP="Developer ID Application: yahao qi (T3G57RCDLQ)" \
+bash scripts/install-local.sh
 ```
 
 `TranslateHUD.xcodeproj` 不入库，由 `xcodegen` 生成。改过 `project.yml` 里的 `CLOUDBASE_ENV_ID` 之后，必须再执行 `xcodegen generate`，或者直接跑 `./scripts/install-local.sh`（它会重新生成工程）。如果 yml 已经是新环境、工程文件还是上一次生成的，编出来的 App 仍会登录到旧环境，体验余额会对不上。
 
-也可以 `open TranslateHUD.xcodeproj` 在 Xcode 里 ⌘R 跑。请先确认工程是改完环境 ID 之后重新生成的。
+如用 Xcode 运行测试版，也必须配置同一正式 Developer ID 签名；不要用工程默认的本地签名启动与正式应用相同包标识的副本。工程需在修改环境 ID 后重新生成。
 
-打本地 ad-hoc 包（仅供开发自用）：
+打 ad-hoc 包仅用于构建诊断，不可安装到用户电脑或启动同包标识的测试副本：
 
 ```bash
 bash scripts/build-release.sh
@@ -132,7 +129,7 @@ bash scripts/build-release.sh
 1. **授权权限**
    - 启动后：菜单栏 📖 → 「检查权限…」
    - 系统设置 → 隐私与安全性：把 TranslateHUD 在「辅助功能」和「屏幕录制」里都打开。公证包通过 Gatekeeper 后，这两项仍要手动打开；从旧的 ad-hoc 安装换过来时，可能需要重新授权
-   - 自己编译并通过 `scripts/install-local.sh` 固定安装时使用稳定本地签名，后续重编不会反复丢权限。本地 ad-hoc 包用 `scripts/build-release.sh`
+   - 测试安装使用 `scripts/install-local.sh` 的正式 Developer ID 签名及兼容性检查，避免混用本地签名导致旧授权不匹配
 2. **先试用，或配置自己的 LLM**
    - 还没有 API Key：菜单栏 📖 → 「打开设置…」→ 账户。用手机号或邮箱验证码登录后可使用每日免费额度，也可凭邀请码领取 ¥2 体验余额。详见[登录与额度](#登录与额度)
    - 已经有 API Key：选预设服务商（自动填好 baseURL + 推荐 model），填写 **API Key**（存于 macOS Keychain），再点「发送测试翻译」
@@ -190,7 +187,7 @@ backend/                # 体验额度账本和翻译代理，部署说明见 ba
 ## 关键设计决策
 
 - **路由策略**：`HotkeyManager` 注册两个 `KeyboardShortcuts.Name`，共用同一组合时 handler 会双触发；`HotkeyManager` 用 100ms debounce 合并，再交给 `ModeRouter` 按 AX 选区状态判路由。
-- **稳定签名**：默认 ad-hoc 签名 (`-`) 每次重编 cdhash 变化，TCC 视为新 App，已授予的 AX/屏幕录制权限失效。`scripts/setup-signing.sh` 在 keychain 里建一份自签名 code-signing 证书，DR 改为 `cert leaf hash` 维度，重编不变。
+- **安装签名一致**：用户电脑上的测试版及正式版保持同一 Developer ID 团队、包标识和兼容的指定要求。测试安装脚本不再生成本地自签名证书，也不会重置 TCC 权限。
 - **OpenAI 兼容协议**：填了自己的 API Key，或地址指向本机时，直接请求这个接口（含本地 Ollama）。没填 Key 时，体验翻译改走 `backend/` 里的代理，由服务端拿着密钥去请求同一个协议。没单独写 Anthropic / Gemini 协议族。
 - **AX 优先 + Cmd+C 补读**。`SelectionFetcher.fetch()` 先尝试 AX，再用 Cmd+C 补读并优先使用剪贴板中的富文本。剪贴板变化时，写回原内容并附加临时标记。
 

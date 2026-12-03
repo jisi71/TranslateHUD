@@ -1,6 +1,6 @@
 # 在线更新
 
-公证过的 TranslateHUD 可以在软件里更新。本机用 `scripts/install-local.sh` 或 `scripts/build-release.sh` 装上的版本不会去网上替换自己。
+公证过的 TranslateHUD 可以在软件里更新。`scripts/install-local.sh` 安装的 Developer ID 测试版关闭在线更新，`scripts/build-release.sh` 生成的 ad-hoc 包也关闭在线更新。
 
 普通用户首次安装下载 DMG，打开后把 TranslateHUD 拖到「应用程序」。自动更新仍用 zip，由 Sparkle 2.10.1 负责下载、校验和安装。订阅地址写在工程设置里，以后改到官网不用改更新代码。
 
@@ -23,7 +23,7 @@
 
 ## 更新后不用重新授权
 
-在线更新之后，用户不用重新打开「辅助功能」和「屏幕录制」。
+正常在线更新保留兼容的签名要求时，通常无需重新打开「辅助功能」和「屏幕录制」。
 
 系统认的是这三件事，不是版本号：
 
@@ -31,16 +31,35 @@
 - 签名一直是同一支 Developer ID Application（同一个 Team ID）
 - Sparkle 原地替换「应用程序」里的 `TranslateHUD.app`，不另外装一个新名字的 App
 
-第一次打开公证版时，这两项权限仍要手动开一次。那是第一次安装，不是后来的更新。从旧的 ad-hoc 包换成公证版，也要重新授权一次。换完之后，同一支公证身份的更新不用再授权。
+首次使用时仍需要用户授权。从旧的 ad-hoc 或本地自签名包换成 Developer ID 包，旧授权可能不兼容，需要重新授权；正常更新应保持新旧指定要求相互兼容。
 
 下面几种情况会让系统把它当成新 App，用户必须重新授权。发版脚本会挡住前两种：
 
 - 换了 Apple Team ID
 - 改了包标识
 - 更新包改用 ad-hoc，或改用 `TranslateHUD Local Sign`
-- 用 `scripts/install-local.sh` 盖掉已经装好的公证版。本机证书和公证证书不是同一支签名，脚本还会在签名要求变化时清掉这两项旧授权
+- 用旧的自签名安装脚本或手动重签覆盖正式版；当前 `scripts/install-local.sh` 已改为只接受正式 Developer ID 签名，不再重置权限
 
 Team ID 写在 `Config/DeveloperTeamID`。第一次带更新功能的公证前填上并提交。填的必须是现在公测公证包上的那一个 Team ID，不要新开一支 Developer ID。以后 `scripts/developer-id-release.sh` 发现签名不是这一支、包标识变了，或证书变成 ad-hoc / `TranslateHUD Local Sign`，就停止，不会把那样的包写进订阅。
+
+## 安装到用户电脑的测试版
+
+测试版统一使用正式 Developer ID Application 签名，Team 为 `T3G57RCDLQ`，包标识为 `com.qi.TranslateHUD`。保留 `/Applications/TranslateHUD.app` 这一安装位置，不使用自签名或 ad-hoc 包覆盖它，也不运行相同包标识的旧测试副本。
+
+在已完成测试的源码目录执行（下列命令会构建并安装，不只是检查）：
+
+```bash
+DEVELOPER_ID_APP="Developer ID Application: yahao qi (T3G57RCDLQ)" \
+bash scripts/install-local.sh
+```
+
+脚本使用 Release 配置和硬化运行时，关闭在线更新；安装前核验正式签名及新旧指定要求的双向兼容性。需先退出已安装的应用；替换前保留旧应用 zip 备份，配置及隐私授权不重置。签名不可用或校验失败就停止，不回退到本地证书。该步骤不提交公证、不发布版本；正式发布仍走下方公证流程。
+
+只校验已有候选包的签名及与当前安装版本的兼容性，不构建、不安装：
+
+```bash
+bash scripts/install-local.sh --verify-only /path/to/TranslateHUD.app
+```
 
 ## 第一次必须手动装一次
 
@@ -151,7 +170,7 @@ python3 scripts/check-release-consistency.py
 - Info.plist 里有公钥，订阅地址是 https
 - 签名是 Apple Developer ID Application，不是 “TranslateHUD Local Sign”，也不是 ad-hoc
 
-`install-local.sh` 和 `build-release.sh` 都会把开关设为 NO。就算开关被误打开，签名对不上也不会下载公证版来覆盖本机安装。
+`install-local.sh` 和 `build-release.sh` 都会把开关设为 NO。Developer ID 测试版通过关闭该开关留在本机；ad-hoc 包还会被运行时签名检查拦住。
 
 ## 和 Sparkle 文档的对应关系
 

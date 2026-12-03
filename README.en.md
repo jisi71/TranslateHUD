@@ -6,7 +6,7 @@ English | [简体中文](README.md)
 
 A macOS menu bar translation app. Select text, or capture a region of the screen, then press a shortcut to see the translation in a floating panel. TranslateHUD can stream the translation as it arrives, read the source or the translation aloud, and look up names and abbreviations on request.
 
-[What's new in v0.4.12](docs/releases/v0.4.12.md) · [Website](https://translatehud.com) · [English walkthrough](https://translatehud.com/assets/intro-walkthrough-en.mp4) · [Website files](website/README.md)
+[What's new in v0.4.13](docs/releases/v0.4.13.md) · [Website](https://translatehud.com) · [English walkthrough](https://translatehud.com/assets/intro-walkthrough-en.mp4) · [Website files](website/README.md)
 
 For everyday use, install the Developer ID notarized build from the website or GitHub Releases, and follow [Install](#install) below.
 
@@ -27,15 +27,14 @@ These screenshots use simulated error responses to show how the prompts are laid
 
 </details>
 
-## What's new in v0.4.12
+## What's new in v0.4.13
 
-The current notarized release is **v0.4.12** (build 22). Highlights from the [release notes](docs/releases/v0.4.12.md):
+The current notarized release is **v0.4.13** (build 23). Highlights from the [release notes](docs/releases/v0.4.13.md):
 
-- Formatted selection translations and term explanations appear first; the account allowance refreshes in the background.
-- When a streamed translation is complete and has passed checks, the panel shows “Translation complete” right away, while the client finishes processing the billing receipt.
-- Fixed a case where URLs in a screenshot could fail the layout check. URLs in ordinary text captures are shown and copied as recognized.
-- If a table’s structure is intact and only a few cells look under-translated, the translation and the matching source are kept, with a way to send feedback.
-- Network failure records now include a macOS error code, the request stage, and a correlation id. Diagnostic records do not include source or translated text.
+- Upgraded batch and streaming translation prompts across all 11 supported target languages, eliminating Chinese leakage during strict retries for non-Chinese targets.
+- Improved translation coverage for mixed Chinese-English sentences, ALL-CAPS ordinary words, code identifiers, and everyday measurement units (such as `350mm` and `400ml`) while keeping URLs, emails, file paths, hashes, and random tokens verbatim.
+- Refined the client translation quality validator to reduce false warnings on industrial standard codes (such as `DIN 52328`), pure numeric expressions (`20 x 10°`), multi-token protected cells, and Chinese sentences containing filenames.
+- Standardized local test builds on official Developer ID signing and added a four-layer pre-release testing baseline with an automated regression script.
 
 ## Features
 
@@ -57,9 +56,9 @@ The current notarized release is **v0.4.12** (build 22). Highlights from the [re
 
 ## Install
 
-Install the **Developer ID notarized** package. The current source and notarized version is **0.4.12** (build 22). The website download button points to the published notarized disk image.
+Install the **Developer ID notarized** package. The current source and notarized version is **0.4.13** (build 23). The website download button points to the published notarized disk image.
 
-1. Download the notarized [`TranslateHUD-0.4.12.dmg`](https://github.com/jisi71/TranslateHUD/releases/download/v0.4.12/TranslateHUD-0.4.12.dmg) from the website or GitHub Releases, open it, and drag `TranslateHUD.app` into Applications. Then open it from Applications. Gatekeeper should accept this package.
+1. Download the notarized [`TranslateHUD-0.4.13.dmg`](https://github.com/jisi71/TranslateHUD/releases/download/v0.4.13/TranslateHUD-0.4.13.dmg) from the website or GitHub Releases, open it, and drag `TranslateHUD.app` into Applications. Then open it from Applications. Gatekeeper should accept this package.
 2. Open **System Settings → Privacy & Security → Accessibility** and allow TranslateHUD. This is required to read selected text in other apps. Without it, selection translation cannot run, and the shortcut asks you to turn it on.
 3. Open **System Settings → Privacy & Security → Screen & System Audio Recording** and allow TranslateHUD to capture the region you select. If you still cannot take a screenshot after granting access, quit and reopen TranslateHUD.
 4. Choose a translation service, as described in [Sign-in and allowance](#sign-in-and-allowance).

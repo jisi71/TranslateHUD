@@ -6,18 +6,18 @@
   <title data-title-zh="更新说明 — TranslateHUD" data-title-en="Release notes — TranslateHUD">更新说明 — TranslateHUD</title>
   <meta
     name="description"
-    data-desc-zh="TranslateHUD 最新版本 v0.4.12 的更新说明。"
-    data-desc-en="Release notes for TranslateHUD v0.4.12."
-    content="TranslateHUD 最新版本 v0.4.12 的更新说明。">
+    data-desc-zh="TranslateHUD 最新版本 v0.4.13 的更新说明。"
+    data-desc-en="Release notes for TranslateHUD v0.4.13."
+    content="TranslateHUD 最新版本 v0.4.13 的更新说明。">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="TranslateHUD">
   <meta property="og:title" content="更新说明 — TranslateHUD">
-  <meta property="og:description" content="TranslateHUD 最新版本 v0.4.12 的更新说明。">
+  <meta property="og:description" content="TranslateHUD 最新版本 v0.4.13 的更新说明。">
   <meta property="og:url" content="https://translatehud.com/changelog/">
   <meta property="og:image" content="https://translatehud.com/assets/intro-poster.jpg">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="更新说明 — TranslateHUD">
-  <meta name="twitter:description" content="TranslateHUD 最新版本 v0.4.12 的更新说明。">
+  <meta name="twitter:description" content="TranslateHUD 最新版本 v0.4.13 的更新说明。">
   <meta name="twitter:image" content="https://translatehud.com/assets/intro-poster.jpg">
   <link rel="icon" href="../assets/icon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="../assets/icon-180.png">
@@ -55,7 +55,7 @@
         </button>
         <span class="download-slot" data-download-slot>
           <span class="btn-glow">
-            <a class="button" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.12/TranslateHUD-0.4.12.dmg">
+            <a class="button" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.13/TranslateHUD-0.4.13.dmg">
               <span class="lang-zh">下载</span>
               <span class="lang-en">Download</span>
             </a>
@@ -73,10 +73,28 @@
           <span class="lang-en">Release notes</span>
         </h1>
         <p>
-          <span class="lang-zh">最新版本 v0.4.12 · 构建 22</span>
-          <span class="lang-en">Latest version v0.4.12 · Build 22</span>
+          <span class="lang-zh">最新版本 v0.4.13 · 构建 23</span>
+          <span class="lang-en">Latest version v0.4.13 · Build 23</span>
         </p>
       </div>
+
+      <article class="release" id="v0.4.13">
+        <header class="release-head">
+          <div>
+            <p class="release-version">v0.4.13</p>
+            <h2>TranslateHUD 0.4.13</h2>
+          </div>
+        </header>
+        <ul>
+          <li><span class="lang-zh">升级批量与流式翻译提示词，支持全部 11 种目标语言参数化，修复非中文目标语严格重试时偶发串语输出中文的问题。</span><span class="lang-en">Upgraded batch and streaming translation prompts across all 11 target languages, eliminating Chinese leakage during strict retries for non-Chinese targets.</span></li>
+          <li><span class="lang-zh">提升中英混合句子、全大写普通词、代码标识符与常见日常度量单位（如 350mm、400ml）的翻译覆盖率，同时严格保留网址、邮箱、文件路径、哈希与随机字串。</span><span class="lang-en">Improved translation of mixed Chinese-English sentences, ALL-CAPS ordinary words, code identifiers, and everyday measurement units while keeping URLs, emails, paths, hashes, and random tokens verbatim.</span></li>
+          <li><span class="lang-zh">优化客户端翻译质量校验器，减少工业标准编号（如 DIN 52328）、纯数字乘号表达式（如 20 x 10°）、多保护项同格与含文件名的中文句误报。</span><span class="lang-en">Refined quality validation to reduce false warnings on industrial standard codes, pure numeric expressions, multi-token protected cells, and Chinese sentences containing filenames.</span></li>
+          <li><span class="lang-zh">规范本机测试版 Developer ID 签名安装流程，并固化上线前四层测试门禁与自动化回归脚本。</span><span class="lang-en">Standardized local test builds on official Developer ID signing and added a four-layer pre-release testing baseline with automated regression checks.</span></li>
+        </ul>
+        <p class="release-actions"><span class="download-slot" id="release-download" data-download-slot data-invite="inline">
+          <a class="button" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.13/TranslateHUD-0.4.13.dmg"><span class="lang-zh">下载 v0.4.13</span><span class="lang-en">Download v0.4.13</span></a>
+        </span></p>
+      </article>
 
       <article class="release" id="v0.4.12">
         <header class="release-head">
@@ -91,9 +109,6 @@
           <li><span class="lang-zh">修复截图含网址时可能无法翻译的问题。表格只有少数单元格疑似漏译时，保留其余译文并提供反馈入口。</span><span class="lang-en">Fixed an error with URLs in screenshots. When only a few table cells may be untranslated, the panel shows the rest of the translation and offers feedback.</span></li>
           <li><span class="lang-zh">网络失败记录增加错误码、请求阶段和关联编号，便于排查断线。</span><span class="lang-en">Connection failure diagnostics include an error code, request stage, and correlation ID.</span></li>
         </ul>
-        <p class="release-actions"><span class="download-slot" id="release-download" data-download-slot data-invite="inline">
-          <a class="button" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.12/TranslateHUD-0.4.12.dmg"><span class="lang-zh">下载 v0.4.12</span><span class="lang-en">Download v0.4.12</span></a>
-        </span></p>
       </article>
 
       <article class="release" id="v0.4.11">
@@ -268,7 +283,7 @@
       </a>
       <span class="download-slot" data-download-slot>
         <span class="btn-glow">
-          <a class="button" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.12/TranslateHUD-0.4.12.dmg">
+          <a class="button" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.13/TranslateHUD-0.4.13.dmg">
             <span class="lang-zh">下载 macOS 版</span>
             <span class="lang-en">Download for macOS</span>
           </a>
@@ -284,6 +299,6 @@
     </div>
   </footer>
   <script src="../js/lang.js"></script>
-  <script src="../js/download.js?v=0.4.12"></script>
+  <script src="../js/download.js?v=0.4.13"></script>
 </body>
 </html>

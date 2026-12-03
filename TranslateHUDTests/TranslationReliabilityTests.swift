@@ -2414,7 +2414,7 @@ extension TranslationReliabilityTests {
         XCTAssertEqual(TranslationURLProtocol.requests().count, 1)
     }
 
-    func testSettledChineseTableKeepsOriginalTechnicalLabelsWithWarning() async throws {
+    func testSettledChineseTableStandardCodesAndNumericExpressionsPassWithoutWarning() async throws {
         let plan = ScreenshotTranslationPlan(blocks: [.table(rows: [
             ["Material", "Test method", "Dimensions"],
             ["Tempered glass", "DIN 52328", "20 x 10°"],
@@ -2428,13 +2428,33 @@ extension TranslationReliabilityTests {
         response.headers = ["X-Trial-Cost-Micro-Yuan": "10", "X-Trial-Charged-Micro-Yuan": "10",
                             "X-Trial-Balance-Micro-Yuan": "100"]
         let client = mockTranslator(responses: [response], trial: true)
+        let translated = try await ScreenshotPlanTranslator(base: ScreenshotTrialHTTPClient(client: client), plan: plan)
+            .translate([plan.originalMarkdown], to: .chinese, context: nil)
+        XCTAssertEqual(translated, [try plan.render(outputs.map { .init(text: $0, boldRanges: []) })])
+        XCTAssertEqual(TranslationURLProtocol.requests().count, 1)
+    }
+
+    func testSettledChineseTableKeepsOriginalTechnicalLabelsWithWarning() async throws {
+        let plan = ScreenshotTranslationPlan(blocks: [.table(rows: [
+            ["Protocol", "OS Support", "Board"],
+            ["NFS、CIFS、HTTP", "Microsoft Windows/Linux/MacOS", "Mini ITX/ATX"],
+            ["Management", "Web UI", ""],
+        ])])
+        let outputs = ["协议", "系统支持", "主板", "NFS、CIFS、HTTP", "Microsoft Windows/Linux/MacOS", "Mini ITX/ATX", "管理", "网页界面"]
+        let content = try JSONSerialization.data(withJSONObject: ["results": outputs.enumerated().map {
+            ["i": $0.offset, "t": $0.element, "boldRanges": []] as [String: Any]
+        }])
+        var response = TranslationURLProtocol.Response.batch(String(decoding: content, as: UTF8.self))
+        response.headers = ["X-Trial-Cost-Micro-Yuan": "10", "X-Trial-Charged-Micro-Yuan": "10",
+                            "X-Trial-Balance-Micro-Yuan": "100"]
+        let client = mockTranslator(responses: [response], trial: true)
         do {
             _ = try await ScreenshotPlanTranslator(base: ScreenshotTrialHTTPClient(client: client), plan: plan)
                 .translate([plan.originalMarkdown], to: .chinese, context: nil)
             XCTFail("Expected the mapped table with a warning")
         } catch let warning as TranslationSoftWarning {
             XCTAssertEqual(warning.settled, true)
-            XCTAssertEqual(warning.itemFailures.indices.filter { !warning.itemFailures[$0].isEmpty }, [4, 5, 7])
+            XCTAssertEqual(warning.itemFailures.indices.filter { !warning.itemFailures[$0].isEmpty }, [3, 4, 5])
             XCTAssertEqual(warning.outputs, [try plan.render(outputs.map { .init(text: $0, boldRanges: []) })])
         }
         XCTAssertEqual(TranslationURLProtocol.requests().count, 1)

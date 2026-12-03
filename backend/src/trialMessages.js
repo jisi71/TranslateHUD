@@ -358,7 +358,7 @@ const TERMS_BODY = [
 
 function batchExample(language) {
   if (language === 'Simplified Chinese (简体中文)') {
-    return 'Examples: `在 LOLLIPOP 里的例子` → `在棒棒糖里的例子`; `PageHeader MessageInput` → `页面头部 消息输入`; `useAudioCapture` → `使用音频捕获`; `See https://example.invalid/a?b=2 for qZk7mX91V` → `查看 https://example.invalid/a?b=2 了解 qZk7mX91V`.'
+    return 'Examples: `在 LOLLIPOP 里的例子` → `在棒棒糖里的例子`; `PageHeader MessageInput` → `页面头部 消息输入`; `useAudioCapture` → `使用音频捕获`; `350mm` → `350毫米`; `See https://example.invalid/a?b=2 for qZk7mX91V` → `查看 https://example.invalid/a?b=2 了解 qZk7mX91V`.'
   }
   if (language === 'English') {
     return 'Examples: `CLTC续航（km）` → `CLTC Range (km)`; `73.6kWh 弗迪刀片电池` → `73.6kWh FinDreams Blade Battery`; `查看 https://example.invalid/a?b=2 了解 qZk7mX91V` → `See https://example.invalid/a?b=2 for qZk7mX91V`.'

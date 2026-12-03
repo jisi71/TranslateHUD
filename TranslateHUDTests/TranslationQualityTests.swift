@@ -338,4 +338,46 @@ extension TranslationQualityTests {
         XCTAssertFalse(mapped.replacingOutputs(mapped.outputs, displaySources: []).hasOnlySoftFailures)
         XCTAssertFalse(mapped.replacingOutputs(mapped.outputs, additional: [.refusalDetected]).hasOnlySoftFailures)
     }
+
+    func testMultiTokenProtectedLiteralsAndStandardCodesMayRemainUnchanged() {
+        for literal in [
+            "ops@example.invalid /var/log/app.log",
+            "2026-05-12 v1.2.0",
+            "https://example.invalid/a?b=2 qZk7mX91V",
+            "DIN 52328",
+            "DIN 53482",
+            "20 x 10°"
+        ] {
+            XCTAssertEqual(
+                TranslationValidator.validate(input: literal, output: literal, target: .chinese),
+                [],
+                literal
+            )
+        }
+    }
+
+    func testEverydayMeasurementUnitsAreNotExemptedAsPureNumericExpressions() {
+        XCTAssertTrue(
+            TranslationValidator.validate(
+                input: "255 x 580 x 685mm",
+                output: "255 x 580 x 685mm",
+                target: .chinese
+            ).contains(.missingTargetLanguageContent)
+        )
+    }
+
+    func testChineseSentenceWithOnlyProtectedFilenameAndShortAcronymMayRemainUnchanged() {
+        let input = "管「页面布局 + URL 映射」……page.tsx……"
+        XCTAssertEqual(
+            TranslationValidator.validate(input: input, output: input, target: .chinese),
+            []
+        )
+    }
+
+    func testChineseSentenceWithUntranslatedAllCapsWordStillFailsEcho() {
+        let input = "在 LOLLIPOP 里的例子"
+        XCTAssertTrue(
+            TranslationValidator.validate(input: input, output: input, target: .chinese).contains(.echoedInput)
+        )
+    }
 }

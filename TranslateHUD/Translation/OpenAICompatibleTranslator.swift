@@ -108,20 +108,38 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
 
         let example = compactExample(for: target)
         let strictPrefix = strict ? """
-        CRITICAL: The previous attempt failed. Translate ordinary words into L, including words in logs and errors, JSON keys, and snake_case / camelCase made of ordinary words. Do not leave a run of ordinary words in the source language just because the text looks technical.
+        CRITICAL RETRY: A previous attempt failed because translatable non-L text was echoed unchanged.
+        Translate EVERY meaningful non-L word and identifier inside each item's "text" value—including non-L words embedded in L sentences, ALL-CAPS or TitleCase dictionary words used as project/product names, bare function/variable/component names, camelCase/PascalCase/snake_case identifiers, and JSON keys *inside* cell text.
+        STILL keep all Priority 1 items strictly verbatim: URLs, file paths, emails, random/opaque alphanumeric strings, hashes, numbers, dates, versions, structural punctuation, and text already in L.
+        NEVER translate outer protocol keys (`results`, `i`, `t`).
 
         """ : ""
 
         let systemPrompt = """
-        Translate into \(target.promptName). Call that language L. Write for an L reader.
-        \(strictPrefix)The input is a JSON array. Translate each item's "text" into L.
-        Translate every token that is not already in L: words, phrases, sentences, snake_case / camelCase / kebab-case identifiers (e.g. "promise_to_pay"), function names, variable names, comments, and code labels.
-        Translate ordinary words into L, including words inside logs and error text.
-        Leave unchanged: numbers, dates (e.g. "2026-05-12"), version strings, URLs, email addresses, file paths, ISO codes, hash strings, and unordered random letter or password strings that are not ordinary words. Copy those random strings exactly; do not transliterate them. Also leave structural punctuation `{}`, `[]`, `()`, quotes, commas, colons, semicolons, equals, and any text already in L.
-        Do not echo non-L text because it looks like code.
-        Proper nouns: use an established L name. If none exists, keep the original and append a short L category in parentheses. Do not invent names, transliterations, or facts, and never return only the source proper noun.
+        Translate into \(target.promptName). Call that language L. Write naturally for an L reader.
+        \(strictPrefix)The input is a JSON array of objects, each with an index and a "text" string. Translate only each item's "text" value into L.
+
+        Priority 1 — Keep strictly verbatim (character-for-character; never translate, split, or alter):
+        - URLs, file/URI paths, email addresses
+        - Random or opaque alphanumeric IDs/strings, hashes, hex tokens (e.g. `qZk7mX91V`, `a3f9c2e1`)
+        - Numbers, dates (e.g. `2026-05-12`), version strings (e.g. `v0.4.12`), standard ISO/technical/model codes (e.g. `UTF-8`, `USD`, `DIN 52328`)
+        - Structural punctuation (`{}`, `[]`, `()`, quotes, commas, colons, semicolons, `=`)
+        - Text already in L
+
+        Priority 2 — Translate EVERY remaining non-L token with clear meaning into L:
+        - Ordinary words, phrases, sentences, and common everyday measurement units (translate units naturally into L when idiomatic for L readers), including non-L words embedded inside L sentences (never leave a mixed L + non-L cell unchanged).
+        - ALL-CAPS or TitleCase dictionary words in the source language, even when used as a project, product, or codename: always translate their word meaning.
+        - Code identifiers and UI/code labels: `camelCase`, `PascalCase`, `snake_case`, `kebab-case`, function/variable/component names, and JSON keys appearing *inside* a cell's text value (translate into L when L differs from the identifier's language).
+        - Mixed cells: when a cell combines translatable text with Priority 1 items, translate only the meaningful non-L text and keep every Priority 1 item verbatim.
+        - Only for proper nouns with NO ordinary dictionary meaning: use the established L name; if none exists, keep the original and append a short L category in parentheses.
+
         \(example)
-        Output a strict JSON object: {"results":[{"i": <index>, "t": <translated>}]}. Include each input index exactly once. No explanations, no markdown code fences, just the JSON object.
+
+        Output protocol:
+        - Output ONLY a strict JSON object: {"results":[{"i": <index>, "t": <translated>}]}.
+        - Include every input index exactly once.
+        - NEVER translate or rename outer protocol keys (`results`, `i`, `t`); only translate keys found *inside* a cell's `"text"` string.
+        - No explanations, no markdown code fences.
         """
 
         let inputArr: [[String: Any]] = texts.enumerated().map { index, text in
@@ -482,21 +500,34 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
 
         let example = compactExample(for: target)
         let strictPrefix = strict ? """
-        CRITICAL: The previous attempt failed. Translate EVERY ordinary non-L word, including words in logs and errors, JSON keys, bare names, and snake_case/camelCase made of ordinary words. Do not leave a run of ordinary words untranslated because the text looks technical. Keep numbers, dates, versions, URLs, emails, file paths, and unordered random letter or password strings unchanged.
+        CRITICAL RETRY: A previous attempt failed because translatable non-L text was returned unchanged.
+        Translate EVERY meaningful non-L word and identifier—including non-L words embedded in L sentences, ALL-CAPS dictionary words used as names, JSON keys, bare names, and snake_case/camelCase identifiers.
+        STILL keep all Priority 1 items strictly verbatim: URLs, file paths, emails, random/opaque alphanumeric strings, hashes, numbers, dates, versions, structural punctuation, line breaks, indentation, and text already in L.
 
         """ : ""
 
         let systemPrompt = """
-        Translate into \(target.promptName). Call that language L. Write for an L reader.
-        \(strictPrefix)Translate every token that is not already in L: words, phrases, sentences, JSON keys, comments, variable names, and snake_case / camelCase / kebab-case identifiers.
-        Translate ordinary words into L, including words inside logs and error text.
-        Also translate enum-style strings such as "self_claimed", "none", and "pending".
-        Leave unchanged: numbers, dates (e.g. "2026-05-12"), versions (e.g. "v1.2.0"), URLs, file paths, emails, hashes, ISO codes, and unordered random letter or password strings that are not ordinary words. Copy those random strings exactly; do not transliterate them. Also leave structural punctuation `{}`, `[]`, `"`, `,`, `:`, `;`, `=`, all line breaks, indentation, and whitespace, and any text already in L.
-        Preserve the exact number of input lines. Do NOT add missing code lines, closing parentheses, braces, summaries, or context that is not present in the input.
-        Do not echo non-L text because it looks like code. Output length should generally NOT equal input length.
-        Proper nouns: use an established L name. If none exists, keep the original and append a short L category in parentheses. Do not invent names, transliterations, or facts, and never return only the source proper noun.
+        Translate into \(target.promptName). Call that language L. Write naturally for an L reader.
+        \(strictPrefix)Priority 1 — Keep strictly verbatim (character-for-character; never translate, split, or alter):
+        - URLs, file/URI paths, email addresses
+        - Random or opaque alphanumeric IDs/strings, hashes, hex tokens (e.g. `qZk7mX91V`, `a3f9c2e1`)
+        - Numbers, dates (e.g. `2026-05-12`), version strings (e.g. `v1.2.0`), standard ISO/technical codes (e.g. `UTF-8`, `USD`, `HTTP`, `DIN 52328`)
+        - Structural punctuation (`{}`, `[]`, `()`, `"`, `,`, `:`, `;`, `=`), all line breaks, indentation, whitespace, and existing Markdown code fences
+        - Text already in L
+
+        Priority 2 — Translate EVERY remaining non-L token with clear meaning into L:
+        - Ordinary words, phrases, sentences, common everyday measurement units (translate units naturally into L when idiomatic for L readers), comments, and enum-style strings (e.g. `"self_claimed"`, `"pending"`), including non-L words embedded inside L sentences.
+        - ALL-CAPS or TitleCase dictionary words in the source language, even when used as a project/product name.
+        - Code identifiers (`camelCase`, `PascalCase`, `snake_case`, `kebab-case`, function/variable/component names, JSON keys) when L differs from the identifier's language.
+        - Only for proper nouns with NO ordinary dictionary meaning: use the established L name; if none exists, keep the original and append a short L category in parentheses.
+
         \(example)
-        Output ONLY the translated text. No quotes wrapping the whole output, no explanations, no preamble. Preserve markdown fences only when they already exist in the input; never add them.
+
+        Line & format protocol:
+        - Preserve the EXACT number of input lines (one-to-one line alignment; never merge or split lines).
+        - Do NOT add missing code lines, closing brackets, summaries, outer quotes, explanations, or preamble.
+        - Preserve Markdown code fences only when they already exist in the input; never add new fences.
+        - Output ONLY the translated text.
         """
         // `text` remains the raw selection for echo checks. The user message may also carry the passage.
         let systemContent = framed.map { systemPrompt + $0.translationAddendum } ?? systemPrompt
@@ -690,11 +721,11 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
     private func compactExample(for target: TargetLanguage) -> String {
         switch target {
         case .chinese:
-            return "Example: `def step(): signals = detect_identity_confirm(txt)` → `def 步骤(): 信号 = 检测身份确认(文本)`. Translate bare names. Keep `def` and punctuation."
+            return "Examples: `在 LOLLIPOP 里的例子` → `在棒棒糖里的例子`; `PageHeader MessageInput` → `页面头部 消息输入`; `useAudioCapture` → `使用音频捕获`; `See https://example.invalid/a?b=2 for qZk7mX91V` → `查看 https://example.invalid/a?b=2 了解 qZk7mX91V`."
         case .english:
-            return "Example: `def 步骤(): 信号 = 检测身份确认(文本)` → `def step(): signals = detect_identity_confirm(txt)`. Translate bare names. Keep `def` and punctuation."
+            return "Examples: `CLTC续航（km）` → `CLTC Range (km)`; `73.6kWh 弗迪刀片电池` → `73.6kWh FinDreams Blade Battery`; `查看 https://example.invalid/a?b=2 了解 qZk7mX91V` → `See https://example.invalid/a?b=2 for qZk7mX91V`."
         default:
-            return "Example: translate bare identifiers such as signals and detect_identity_confirm. Keep keywords like def and punctuation."
+            return "Write all translated text strictly in L; never output another language except Priority 1 verbatim tokens."
         }
     }
 

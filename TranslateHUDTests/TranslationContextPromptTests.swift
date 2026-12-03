@@ -189,8 +189,8 @@ final class TranslationContextPromptTests: XCTestCase {
         XCTAssertEqual(request.object.keys.sorted(), ["messages", "model", "stream", "temperature"])
         XCTAssertEqual(request.object["stream"] as? Bool, true)
         XCTAssertEqual(request.object["model"] as? String, "test")
-        XCTAssertTrue(request.system.contains("Preserve the exact number of input lines. Do NOT add missing code lines"))
-        XCTAssertTrue(request.system.contains("snake_case / camelCase / kebab-case identifiers."))
+        XCTAssertTrue(request.system.contains("Preserve the EXACT number of input lines"))
+        XCTAssertTrue(request.system.contains("`camelCase`, `PascalCase`, `snake_case`, `kebab-case`"))
         XCTAssertTrue(request.system.contains("Output ONLY the translated text."))
         XCTAssertFalse(request.system.contains("REFERENCE PASSAGE:"))
         XCTAssertFalse(request.user.contains("reference_passage"))
@@ -209,8 +209,8 @@ final class TranslationContextPromptTests: XCTestCase {
         XCTAssertEqual(wrapped.system, plain.system + frame.translationAddendum)
         XCTAssertEqual(plain.user, text)
         XCTAssertFalse(plain.system.contains("REFERENCE PASSAGE:"))
-        XCTAssertTrue(wrapped.system.contains("Preserve the exact number of input lines. Do NOT add missing code lines"))
-        XCTAssertTrue(wrapped.system.contains("snake_case / camelCase / kebab-case identifiers."))
+        XCTAssertTrue(wrapped.system.contains("Preserve the EXACT number of input lines"))
+        XCTAssertTrue(wrapped.system.contains("`camelCase`, `PascalCase`, `snake_case`, `kebab-case`"))
         XCTAssertFalse(wrapped.system.contains("The river"))
         XCTAssertEqual(plain.object.keys.sorted(), wrapped.object.keys.sorted())
         XCTAssertEqual(plain.object["temperature"] as? NSNumber, wrapped.object["temperature"] as? NSNumber)
@@ -264,8 +264,8 @@ final class TranslationContextPromptTests: XCTestCase {
         XCTAssertTrue(second.system.contains("REFERENCE PASSAGE:"))
         XCTAssertTrue(second.system.contains("CRITICAL"))
         XCTAssertFalse(first.system.contains("CRITICAL"))
-        XCTAssertTrue(first.system.contains("Preserve the exact number of input lines. Do NOT add missing code lines"))
-        XCTAssertTrue(second.system.contains("Preserve the exact number of input lines. Do NOT add missing code lines"))
+        XCTAssertTrue(first.system.contains("Preserve the EXACT number of input lines"))
+        XCTAssertTrue(second.system.contains("Preserve the EXACT number of input lines"))
     }
 
     func testBatchRequestWithoutContextIsTheJSONArrayOnly() async throws {
@@ -304,7 +304,7 @@ final class TranslationContextPromptTests: XCTestCase {
         XCTAssertFalse(request.user.contains("<<<"))
         XCTAssertFalse(request.system.contains("REFERENCE PASSAGE:"))
         XCTAssertTrue(request.system.contains("{\"results\":"))
-        XCTAssertTrue(request.system.contains("snake_case / camelCase / kebab-case identifiers (e.g. \"promise_to_pay\")"))
+        XCTAssertTrue(request.system.contains("`camelCase`, `PascalCase`, `snake_case`, `kebab-case`"))
         XCTAssertEqual(request.object.keys.sorted(), ["messages", "model", "temperature"])
         XCTAssertNil(request.object["stream"])
     }

@@ -264,3 +264,37 @@ test('term explanations preserve each supported translation target in normal and
     }
   }
 })
+
+test('non-Chinese strict batch and stream prompts contain no Chinese examples and preserve Priority 1 rules', () => {
+  const nonChineseTargets = ['German', 'Japanese', 'Korean', 'Arabic', 'French', 'Spanish', 'Russian', 'Portuguese', 'Italian']
+  for (const language of nonChineseTargets) {
+    const batchPrepared = prepare({
+      model: 'trial',
+      messages: [
+        { role: 'system', content: `previous attempt failed. Translate into ${language}.` },
+        { role: 'user', content: JSON.stringify([{ i: 0, text: 'hello' }]) }
+      ]
+    }, 'hello')
+    const batchSys = systemContent(batchPrepared)
+    assert.match(batchSys, new RegExp(`into ${language}`))
+    assert.match(batchSys, /CRITICAL RETRY/)
+    assert.match(batchSys, /Priority 1/)
+    assert.match(batchSys, /NEVER translate outer protocol keys/)
+    assert.equal(/[\u4E00-\u9FFF]/.test(batchSys), false, `batch ${language} leaked Chinese characters`)
+
+    const streamPrepared = prepare({
+      model: 'trial',
+      stream: true,
+      messages: [
+        { role: 'system', content: `previous attempt failed. Translate into ${language}.` },
+        { role: 'user', content: 'hello' }
+      ]
+    }, 'hello')
+    const streamSys = systemContent(streamPrepared)
+    assert.match(streamSys, new RegExp(`into ${language}`))
+    assert.match(streamSys, /CRITICAL RETRY/)
+    assert.match(streamSys, /Priority 1/)
+    assert.match(streamSys, /Preserve the EXACT number of input lines/)
+    assert.equal(/[\u4E00-\u9FFF]/.test(streamSys), false, `stream ${language} leaked Chinese characters`)
+  }
+})

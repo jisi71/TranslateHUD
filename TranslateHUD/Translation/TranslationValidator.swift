@@ -235,9 +235,9 @@ enum TranslationValidator {
         return tokens
     }
 
-    // 邮箱、网址、路径、版本号可以原样留下，不拿来衡量译文质量。
+    // 邮箱、网址、路径、日期、版本号、工业标准号、带常见后缀的文件名可以原样留下，不拿来衡量译文质量。
     private static let protectedSpans = try! NSRegularExpression(
-        pattern: #"https?://[^\s<>"']+|[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}|(?:^|\s)(?:~/|/)[^\s]+|[A-Za-z]:\\[^\s]+|(?:^|\s)(?:[\w.-]+/){2,}[\w.-]+|(?:^|\s)[\w.-]+/[\w.-]+\.[A-Za-z0-9]{1,8}|\bv?\d+(?:\.\d+){1,}(?:[-+][0-9A-Za-z.]+)?\b"#,
+        pattern: #"https?://[^\s<>"']+|[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}|(?:^|\s)(?:~/|/)[^\s]+|[A-Za-z]:\\[^\s]+|(?:^|\s)(?:[\w.-]+/){2,}[\w.-]+|(?:^|\s)[\w.-]+/[\w.-]+\.[A-Za-z0-9]{1,8}|\b\d{4}[-/]\d{1,2}[-/]\d{1,2}\b|\bv?\d+(?:\.\d+){1,}(?:[-+][0-9A-Za-z.]+)?\b|\b(?:ISO|DIN|EN|IEC|ASTM|ANSI|IEEE|GB(?:/T)?)\s+\d+(?:[-.:]\d+)*\b|\b[A-Za-z0-9_-]+\.(?:tsx?|jsx?|mjs|cjs|py|swift|json|ya?ml|log|md|html?|css|scss|env|sh|go|rs|java|kt|rb|php|sql|xml|toml|ini|csv|txt|png|jpe?g|webp|svg|pdf|zip|dmg|app)\b"#,
         options: [.caseInsensitive]
     )
 
@@ -614,7 +614,52 @@ enum TranslationValidator {
         if trimmed.count >= 8, trimmed.allSatisfy({ $0.isHexDigit }) { return true }
         if isStandalonePath(trimmed) { return true }
         if isOpaqueSecret(trimmed) { return true }
+        if isPureNumericExpression(trimmed) { return true }
+        if isOnlyProtectedContent(trimmed) { return true }
         return false
+    }
+
+    /// 纯数字与乘号表达式（如 `20 x 10°`、`10 x 20 x 30`）：含数字，且唯一出现的字母仅为独立乘号 `x`/`X`。
+    private static func isPureNumericExpression(_ text: String) -> Bool {
+        guard text.contains(where: \.isNumber) else { return false }
+        let delimiters = CharacterSet.whitespacesAndNewlines
+            .union(.punctuationCharacters)
+            .union(.symbols)
+        let tokens = text.components(separatedBy: delimiters).filter { !$0.isEmpty }
+        var sawLetter = false
+        for token in tokens {
+            let hasLetter = token.unicodeScalars.contains { CharacterSet.letters.contains($0) }
+            if !hasLetter { continue }
+            if token == "x" || token == "X" {
+                sawLetter = true
+                continue
+            }
+            return false
+        }
+        return sawLetter
+    }
+
+    /// 整格仅由多个受保护项（如邮箱+路径、日期+版本、网址+随机串、工业标准号）及标点/数字组成时，允许原样保留。
+    private static func isOnlyProtectedContent(_ text: String) -> Bool {
+        guard !text.isEmpty, !containsHan(text) else { return false }
+        let range = NSRange(text.startIndex..<text.endIndex, in: text)
+        let hasProtectedSpan = protectedSpans.firstMatch(in: text, range: range) != nil
+        let stripped = protectedSpans.stringByReplacingMatches(in: text, range: range, withTemplate: " ")
+        let delimiters = CharacterSet.whitespacesAndNewlines
+            .union(.punctuationCharacters)
+            .union(.symbols)
+        let tokens = stripped.components(separatedBy: delimiters).filter { !$0.isEmpty }
+        var hasOpaqueOrHex = false
+        for token in tokens {
+            let hasLetter = token.unicodeScalars.contains { CharacterSet.letters.contains($0) }
+            if !hasLetter { continue }
+            if isOpaqueSecret(token) || (token.count >= 8 && token.allSatisfy({ $0.isHexDigit })) {
+                hasOpaqueOrHex = true
+                continue
+            }
+            return false
+        }
+        return hasProtectedSpan || hasOpaqueOrHex
     }
 
     private static func isStandalonePath(_ text: String) -> Bool {
@@ -655,6 +700,11 @@ enum TranslationValidator {
         // 必须有足够字母才考虑「该被翻译」——纯数字 / 纯标点 / 版本号 / 仅剩代码结构原样返回是正常的
         let letterCount = lexical.unicodeScalars.filter { CharacterSet.letters.contains($0) }.count
         guard letterCount >= 3 else { return false }
+        if target == .chinese,
+           targetScriptCount(in: lexical, target: .chinese) < 16,
+           !extractIdentifierTokens(from: lexical).filter({ !isOpaqueSecret($0) }).isEmpty {
+            return true
+        }
         if isAlreadyInTarget(text: lexical, target: target) { return false }
         // 短中文说明 + 大量被抹掉的代码时，NL 可能不稳；目标文字密度够高也不当回吐
         let script = targetScriptCount(in: lexical, target: target)

@@ -84,6 +84,19 @@ button { cursor: pointer; }
 .footer-bar { flex-wrap: wrap; gap: 12px 24px; min-height: 100px; padding-block: 24px; }
 .footer-bar .brand { margin-right: auto; }
 .footer-bar .download-slot { order: 1; }
+.footer-listing { padding-bottom: 24px; line-height: 0; }
+.footer-listing a {
+  display: inline-block;
+  max-width: 100%;
+  line-height: 0;
+  text-decoration: none;
+}
+.footer-listing img {
+  display: block;
+  width: 212px;
+  max-width: 100%;
+  height: auto;
+}
 .document-page { background: var(--soft); }
 .document-page main .wrap { max-width: 840px; padding: 64px 0 76px; }
 .page-intro { margin-bottom: 40px; }

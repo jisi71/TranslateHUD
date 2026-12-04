@@ -340,6 +340,26 @@ final class HTMLToMarkdownConverterTests: XCTestCase {
                        "| \\*Header\\* | Code |\n| --- | --- |\n| a\\|b | `*x*` |")
     }
 
+    func testPasteboardImageOnlyAndEmptyLinkHTMLDoNotBecomeReadableText() {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+
+        pasteboard.declareTypes([.html], owner: nil)
+        pasteboard.setString(#"<img src="https://sf3-cn.feishucdn.com/obj/ee-infra-public/example.png">"#, forType: .html)
+        XCTAssertNil(PasteboardRichTextReader.preferredReadableText(from: pasteboard))
+        XCTAssertEqual(PasteboardRichTextReader.reading(from: pasteboard), .image)
+
+        pasteboard.declareTypes([.html], owner: nil)
+        pasteboard.setString(#"<a href="https://example.com"><img src="https://example.com/pic.png"></a>"#, forType: .html)
+        XCTAssertNil(PasteboardRichTextReader.preferredReadableText(from: pasteboard))
+        XCTAssertEqual(PasteboardRichTextReader.reading(from: pasteboard), .image)
+
+        pasteboard.declareTypes([.html], owner: nil)
+        pasteboard.setString(#"<a href="https://example.com"></a>"#, forType: .html)
+        XCTAssertNil(PasteboardRichTextReader.preferredReadableText(from: pasteboard))
+        XCTAssertEqual(PasteboardRichTextReader.reading(from: pasteboard), .noReadableText)
+    }
+
     private static func loadFixture(_ name: String) throws -> String {
         let url = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

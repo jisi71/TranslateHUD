@@ -602,7 +602,7 @@ enum TranslationValidator {
         text.unicodeScalars.contains(where: isHanScalar)
     }
 
-    private static func isProtectedLiteral(_ text: String) -> Bool {
+    static func isProtectedLiteral(_ text: String) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let lower = trimmed.lowercased()
         if (lower.hasPrefix("http://") || lower.hasPrefix("https://")),

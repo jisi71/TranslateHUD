@@ -73,6 +73,8 @@ struct SelectionFetchCoordinator {
     var pasteboardTimeoutNanoseconds: UInt64 = 600_000_000
     /// Shorter pasteboard wait when AX already hit — still prefer HTML clipboard over AX flat text.
     var pasteboardTimeoutWhenAXHitNanoseconds: UInt64 = 200_000_000
+    var acceptsPasteboardFallbackAfterConfirmedEmptyAX: (String) -> Bool =
+        PasteboardContentClassifier.acceptsPasteboardFallbackAfterConfirmedEmptyAX
 
     func fetch(expectedApplicationPID: pid_t?) async -> SelectionFetchResult {
         guard applicationStillMatches(expectedApplicationPID) else { return .applicationChanged }
@@ -117,6 +119,21 @@ struct SelectionFetchCoordinator {
         )
         // 剪贴板命中（含 HTML→Markdown）优先于 AX 扁文。
         if case .found(let selection) = pasteboardResult {
+            // 策略 A 门禁：当可靠 AX 角色已明确报告「无选区」，Cmd+C 仅兜底捞回非正文内容
+            // （如纯图片 Markdown、空链接或孤立网址/路径）时，不误当成文字选区打开翻译浮窗。
+            if axSelection == nil, confirmedEmptyProbeCount > 0, !sawUnavailableProbe,
+               !acceptsPasteboardFallbackAfterConfirmedEmptyAX(selection.text) {
+                guard !Task.isCancelled else { return .cancelled }
+                guard applicationStillMatches(expectedApplicationPID) else { return .applicationChanged }
+                noteAX(provider.probeAX())
+                if let axSelection {
+                    return .found(axSelection)
+                }
+                if sawPermissionDenied { return .permissionDenied }
+                if !sawUnavailableProbe {
+                    return .noReadableText(SelectionFetchResult.noReadableTextMessage)
+                }
+            }
             return .found(selection)
         }
         if case .applicationChanged = pasteboardResult {

@@ -15,14 +15,40 @@ enum PasteboardRichTextReader {
         return types.filter { seen.insert($0.rawValue).inserted }
     }()
 
+    /// 统一判定剪贴板读取结果：HTML→Markdown 优先（但过滤纯图/空链接占位），否则纯文本或图片类型。
+    static func reading(from pasteboard: NSPasteboard, typeIdentifiers: [String]? = nil) -> PasteboardContentClassifier.Reading {
+        let resolvedTypes = typeIdentifiers ?? self.typeIdentifiers(on: pasteboard)
+        let htmlMarkdown = htmlString(from: pasteboard).flatMap(HTMLToMarkdownConverter.convert)
+        return PasteboardContentClassifier.classify(
+            plainString: pasteboard.string(forType: .string),
+            htmlMarkdown: htmlMarkdown,
+            typeIdentifiers: resolvedTypes
+        )
+    }
+
+    static func typeIdentifiers(on pasteboard: NSPasteboard) -> [String] {
+        var seen = Set<String>()
+        var ordered: [String] = []
+        func append(_ types: [NSPasteboard.PasteboardType]) {
+            for type in types where seen.insert(type.rawValue).inserted {
+                ordered.append(type.rawValue)
+            }
+        }
+        append(pasteboard.types ?? [])
+        // `types` is the first item. A multi-item copy can put the picture on a later item.
+        // `NSPasteboardItem.types` does not load the item's data.
+        for item in pasteboard.pasteboardItems ?? [] {
+            append(item.types)
+        }
+        return ordered
+    }
+
     /// 可读文字：HTML→Markdown 优先，否则 `public.utf8-plain-text` / `.string`。
     static func preferredReadableText(from pasteboard: NSPasteboard) -> String? {
-        if let html = htmlString(from: pasteboard),
-           let markdown = HTMLToMarkdownConverter.convert(html),
-           let text = PasteboardContentClassifier.readableText(in: markdown) {
+        if case .readableText(let text) = reading(from: pasteboard) {
             return text
         }
-        return PasteboardContentClassifier.readableText(in: pasteboard.string(forType: .string))
+        return nil
     }
 
     /// 读取剪贴板中的 HTML 字符串（若有）。

@@ -226,6 +226,52 @@ final class SelectionFetchCoordinatorTests: XCTestCase {
         XCTAssertEqual(result, .timedOut)
         XCTAssertEqual(provider.lastPasteboardTimeoutNanoseconds, 600_000_000)
     }
+
+    func testConfirmedEmptyAXRejectsNonTranslatablePasteboardFallbackToNoReadableText() async {
+        for raw in [
+            "https://sf3-cn.feishucdn.com/obj/ee-infra-public/example/long-url-272-chars?signature=abc",
+            "![](https://example.com/image.png)",
+            "[官方仓库](https://example.com/docs)",
+            "[图片]",
+            "（图片）",
+            "[Image]"
+        ] {
+            let selection = SelectionFetcher.Selection(text: raw, screenRectTopLeft: nil)
+            let provider = FakeSelectionProbeProvider(
+                axResults: [.empty, .empty, .empty],
+                pasteboardResult: .found(selection)
+            )
+            let result = await coordinator(provider).fetch(expectedApplicationPID: provider.pid)
+
+            XCTAssertEqual(result, .noReadableText(SelectionFetchResult.noReadableTextMessage), raw)
+            XCTAssertEqual(provider.axProbeCount, 3, raw)
+            XCTAssertTrue(ModeRouter.routesToScreenshot(result, whenNoSelection: true), raw)
+        }
+    }
+
+    func testConfirmedEmptyAXStillAcceptsTranslatableTextFromPasteboardFallback() async {
+        for raw in ["Hello world", "`archive-assistant`"] {
+            let selection = SelectionFetcher.Selection(text: raw, screenRectTopLeft: nil)
+            let provider = FakeSelectionProbeProvider(
+                axResults: [.empty, .empty, .empty],
+                pasteboardResult: .found(selection)
+            )
+            let result = await coordinator(provider).fetch(expectedApplicationPID: provider.pid)
+
+            XCTAssertEqual(result, .found(selection), raw)
+        }
+    }
+
+    func testUnavailableAXKeepsVisibleLinkFromPasteboardFallback() async {
+        let selection = SelectionFetcher.Selection(text: "[官方仓库](https://example.com/docs)", screenRectTopLeft: nil)
+        let provider = FakeSelectionProbeProvider(
+            axResults: [.unavailable, .unavailable, .unavailable],
+            pasteboardResult: .found(selection)
+        )
+        let result = await coordinator(provider).fetch(expectedApplicationPID: provider.pid)
+
+        XCTAssertEqual(result, .found(selection))
+    }
 }
 
 @MainActor

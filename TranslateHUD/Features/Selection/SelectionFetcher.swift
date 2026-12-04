@@ -230,7 +230,7 @@ private final class SystemSelectionProbeProvider: SelectionProbeProviding {
             AppLog.info("AX 选区不可用: app=\(app) role=\(role) err=\(error.rawValue)")
             return .unavailable
         }
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        guard !PasteboardContentClassifier.isPureInvisibleOrControlText(text) else {
             let reliableEmptyRoles: Set<String> = [
                 kAXTextAreaRole as String,
                 kAXTextFieldRole as String
@@ -311,30 +311,7 @@ private final class SystemSelectionProbeProvider: SelectionProbeProviding {
 
     /// Prefer HTML→Markdown when present; image bytes are never read.
     private func readPasteboard(_ pasteboard: NSPasteboard) -> PasteboardContentClassifier.Reading {
-        if let preferred = PasteboardRichTextReader.preferredReadableText(from: pasteboard) {
-            return .readableText(preferred)
-        }
-        return PasteboardContentClassifier.classify(
-            string: nil,
-            typeIdentifiers: Self.typeIdentifiers(on: pasteboard)
-        )
-    }
-
-    private static func typeIdentifiers(on pasteboard: NSPasteboard) -> [String] {
-        var seen = Set<String>()
-        var ordered: [String] = []
-        func append(_ types: [NSPasteboard.PasteboardType]) {
-            for type in types where seen.insert(type.rawValue).inserted {
-                ordered.append(type.rawValue)
-            }
-        }
-        append(pasteboard.types ?? [])
-        // `types` is the first item. A multi-item copy can put the picture on a later item.
-        // `NSPasteboardItem.types` does not load the item's data.
-        for item in pasteboard.pasteboardItems ?? [] {
-            append(item.types)
-        }
-        return ordered
+        PasteboardRichTextReader.reading(from: pasteboard)
     }
 
     private func finishFound(

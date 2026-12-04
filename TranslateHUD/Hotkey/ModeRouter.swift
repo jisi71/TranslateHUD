@@ -46,6 +46,14 @@ enum ModeRouter {
 
         switch result {
         case .found(let selection):
+            guard PasteboardContentClassifier.hasVisibleText(in: selection.text) else {
+                handleSelectionResult(
+                    .noReadableText(SelectionFetchResult.noReadableTextMessage),
+                    context: context,
+                    screenshotWhenConfirmedEmpty: screenshotWhenConfirmedEmpty
+                )
+                return
+            }
             AppLog.info("路由：选区命中 → 翻译选中")
             SelectionFlow.start(selection: selection, context: context)
         case .confirmedEmpty:

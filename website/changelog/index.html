@@ -19,6 +19,7 @@
   <meta name="twitter:title" content="更新说明 — TranslateHUD">
   <meta name="twitter:description" content="TranslateHUD 最新版本 v0.4.13 的更新说明。">
   <meta name="twitter:image" content="https://translatehud.com/assets/intro-poster.jpg">
+  <link rel="canonical" href="https://translatehud.com/changelog/">
   <link rel="icon" href="../assets/icon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="../assets/icon-180.png">
   <style>
@@ -27,10 +28,22 @@
   </style>
   <script>
     try {
-      var savedLang = localStorage.getItem("translatehud.lang");
-      if (savedLang === "en" || savedLang === "zh") {
-        document.documentElement.setAttribute("data-lang", savedLang);
-        document.documentElement.lang = savedLang === "en" ? "en" : "zh-CN";
+      var initialLang = null;
+      var qLang = new URLSearchParams(window.location.search).get("lang");
+      if (qLang === "en" || qLang === "zh") {
+        initialLang = qLang;
+      } else {
+        var savedLang = localStorage.getItem("translatehud.lang");
+        if (savedLang === "en" || savedLang === "zh") {
+          initialLang = savedLang;
+        } else {
+          var navLang = String((navigator.languages && navigator.languages[0]) || navigator.language || "").toLowerCase();
+          if (navLang && navLang.indexOf("zh") !== 0) initialLang = "en";
+        }
+      }
+      if (initialLang === "en" || initialLang === "zh") {
+        document.documentElement.setAttribute("data-lang", initialLang);
+        document.documentElement.lang = initialLang === "en" ? "en" : "zh-CN";
       }
     } catch (error) {}
   </script>
@@ -299,7 +312,8 @@
       <a href="mailto:translatehud@agent.qq.com"><span class="lang-zh">反馈</span><span class="lang-en">Feedback</span></a>
     </div>
   </footer>
-  <script src="../js/lang.js"></script>
+  <script src="../js/lang.js?v=0.4.13"></script>
+  <script src="../js/analytics.js?v=0.4.13"></script>
   <script src="../js/download.js?v=0.4.13"></script>
 </body>
 </html>

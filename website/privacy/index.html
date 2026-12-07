@@ -19,6 +19,7 @@
   <meta name="twitter:title" content="隐私声明 — TranslateHUD">
   <meta name="twitter:description" content="TranslateHUD 的内容处理与隐私声明。">
   <meta name="twitter:image" content="https://translatehud.com/assets/intro-poster.jpg">
+  <link rel="canonical" href="https://translatehud.com/privacy/">
   <link rel="icon" href="../assets/icon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="../assets/icon-180.png">
   <style>
@@ -27,10 +28,22 @@
   </style>
   <script>
     try {
-      var savedLang = localStorage.getItem("translatehud.lang");
-      if (savedLang === "en" || savedLang === "zh") {
-        document.documentElement.setAttribute("data-lang", savedLang);
-        document.documentElement.lang = savedLang === "en" ? "en" : "zh-CN";
+      var initialLang = null;
+      var qLang = new URLSearchParams(window.location.search).get("lang");
+      if (qLang === "en" || qLang === "zh") {
+        initialLang = qLang;
+      } else {
+        var savedLang = localStorage.getItem("translatehud.lang");
+        if (savedLang === "en" || savedLang === "zh") {
+          initialLang = savedLang;
+        } else {
+          var navLang = String((navigator.languages && navigator.languages[0]) || navigator.language || "").toLowerCase();
+          if (navLang && navLang.indexOf("zh") !== 0) initialLang = "en";
+        }
+      }
+      if (initialLang === "en" || initialLang === "zh") {
+        document.documentElement.setAttribute("data-lang", initialLang);
+        document.documentElement.lang = initialLang === "en" ? "en" : "zh-CN";
       }
     } catch (error) {}
   </script>
@@ -93,8 +106,8 @@
             <span class="lang-en">Region translate: text is recognized on device first, then sent for translation; the normal flow does not upload the full screenshot.</span>
           </li>
           <li>
-            <span class="lang-zh">我们没有接入第三方崩溃或统计 SDK；失败时可能记录不含正文的短日志。自愿提交的问题反馈另当别论。</span>
-            <span class="lang-en">We do not integrate third-party crash or analytics SDKs; on failure we may record short logs that omit the text body. Voluntary problem reports are a separate case.</span>
+            <span class="lang-zh">我们没有接入第三方崩溃或统计 SDK；客户端失败时可能记录不含正文的短日志。官网使用自托管无 Cookie 计数（仅记录页面路径、来源域名或 UTM、设备与系统类型、界面语言及下载/播放/复制邀请码等按钮事件，不保存 IP 或个人身份信息）。自愿提交的问题反馈另当别论。</span>
+            <span class="lang-en">We do not integrate third-party crash or analytics SDKs; on failure the app may record short logs that omit the text body. The website uses self-hosted, cookie-free event counts (page path, referrer host or UTM tags, device/OS type, language, and download/video/invite-copy clicks; no IP address or personal identifiers are stored). Voluntary problem reports are a separate case.</span>
           </li>
           <li>
             <span class="lang-zh">翻译质量反馈：仅在你点击反馈并确认预览后，上传当次原文、模型候选译文、显示内容、目标语言、质量标记、版本、入口、模型名称及提交账号标识，用于排查漏译。不会包含截图、密钥、登录凭证、其他剪贴板内容或后续编辑，也不会自动上传或重试。整条反馈保留 30 天，到期由每小时运行的任务删除；执行周期或待处理数量可能使清理延后。</span>
@@ -164,7 +177,8 @@
       <a href="mailto:translatehud@agent.qq.com"><span class="lang-zh">反馈</span><span class="lang-en">Feedback</span></a>
     </div>
   </footer>
-  <script src="../js/lang.js"></script>
+  <script src="../js/lang.js?v=0.4.13"></script>
+  <script src="../js/analytics.js?v=0.4.13"></script>
   <script src="../js/download.js?v=0.4.13"></script>
 </body>
 </html>

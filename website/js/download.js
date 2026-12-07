@@ -1,6 +1,8 @@
 (function () {
   // Notarized 0.4.13 / build 23 DMG for macOS 14+, Apple silicon and Intel.
   var DOWNLOAD_URL = "https://github.com/jisi71/TranslateHUD/releases/download/v0.4.13/TranslateHUD-0.4.13.dmg";
+  // CloudBase China direct mirror (verified HTTP 200, 4,350,832 bytes, matches notarized v0.4.13 DMG).
+  var CN_DOWNLOAD_URL = "https://7472-translatehud-d4gl951eo8bef4702-1445578102.tcb.qcloud.la/releases/v0.4.13/TranslateHUD-0.4.13.dmg";
 
   var INVITE_STATUS_URL = "https://translatehud-d4gl951eo8bef4702-1445578102.ap-shanghai.app.tcloudbase.com/v1/trial/invite-status";
   var DEFAULT_INVITE_CODE = "translatehud-200";
@@ -144,13 +146,52 @@
     );
   }
 
+  function activeDownloadUrl() {
+    if (CN_DOWNLOAD_URL && language() === "zh") return CN_DOWNLOAD_URL;
+    return DOWNLOAD_URL;
+  }
+
+  function activeDownloadChannel() {
+    return CN_DOWNLOAD_URL && language() === "zh" ? "cn" : "github";
+  }
+
+  function inferDownloadSlot(link) {
+    if (!link) return "other";
+    if (link.closest("#hero-download")) return "hero";
+    if (link.closest(".site-header")) return "header";
+    if (link.closest(".site-footer")) return "footer";
+    if (link.closest("#release-download")) return "changelog";
+    if (link.closest(".invite-follow")) return "invite_again";
+    return "other";
+  }
+
+  function syncDownloadLinks() {
+    var url = activeDownloadUrl();
+    var channel = activeDownloadChannel();
+    document.querySelectorAll("[data-download]").forEach(function (link) {
+      link.setAttribute("href", url);
+      link.setAttribute("data-download-channel", channel);
+    });
+  }
+
+  function trackDownload(link, channelOverride) {
+    if (!window.TranslateHUDAnalytics || !window.TranslateHUDAnalytics.track) return;
+    window.TranslateHUDAnalytics.track("download_click", {
+      channel: channelOverride || activeDownloadChannel(),
+      slot: inferDownloadSlot(link)
+    });
+  }
+
   function followMarkup(slotId) {
+    var altMirror = CN_DOWNLOAD_URL
+      ? ' <span class="lang-zh">· <a data-download-alt="github" href="' + DOWNLOAD_URL + '">GitHub 备用下载</a></span>'
+      : "";
     return (
       '<div class="invite-follow" data-invite-for="' + escapeHtml(slotId) + '">' +
       noteMarkup() +
-      '<p class="invite-again"><a data-download href="' + DOWNLOAD_URL + '">' +
+      '<p class="invite-again"><a data-download href="' + activeDownloadUrl() + '">' +
       '<span class="lang-zh">重新下载</span><span class="lang-en">Download again</span>' +
-      "</a></p></div>"
+      "</a>" + altMirror + "</p></div>"
     );
   }
 
@@ -330,9 +371,7 @@
     return fallbackCopy(text);
   }
 
-  document.querySelectorAll("[data-download]").forEach(function (link) {
-    link.setAttribute("href", DOWNLOAD_URL);
-  });
+  syncDownloadLinks();
 
   document.addEventListener("click", function (event) {
     if (event.target.closest("[data-invite-close]")) {
@@ -352,9 +391,15 @@
       });
       return;
     }
+    var altLink = event.target.closest("[data-download-alt]");
+    if (altLink) {
+      trackDownload(altLink, altLink.getAttribute("data-download-alt") || "github");
+      return;
+    }
     var link = event.target.closest("[data-download]");
     if (link) {
-      link.setAttribute("href", DOWNLOAD_URL);
+      link.setAttribute("href", activeDownloadUrl());
+      trackDownload(link);
       remember();
       var slot = link.closest("[data-download-slot]");
       if (!slot) {
@@ -384,7 +429,10 @@
   });
 
   if (window.MutationObserver) {
-    new MutationObserver(renderInvite).observe(document.documentElement, {
+    new MutationObserver(function () {
+      syncDownloadLinks();
+      renderInvite();
+    }).observe(document.documentElement, {
       attributes: true,
       attributeFilter: ["data-lang"]
     });

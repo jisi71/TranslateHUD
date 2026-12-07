@@ -27,13 +27,25 @@
     });
   }
 
-  function readSaved() {
+  function detectInitialLang() {
+    try {
+      var params = new URLSearchParams(window.location.search);
+      var queryLang = (params.get("lang") || "").toLowerCase();
+      if (queryLang === "en" || queryLang === "zh") return queryLang;
+    } catch (error) {}
     try {
       var value = localStorage.getItem(KEY);
       if (value === "en" || value === "zh") return value;
-    } catch (error) {
-      return "zh";
-    }
+    } catch (error) {}
+    try {
+      var langs = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language];
+      for (var i = 0; i < langs.length; i++) {
+        var code = String(langs[i] || "").toLowerCase();
+        if (!code) continue;
+        if (code.indexOf("zh") === 0) return "zh";
+        return "en";
+      }
+    } catch (error) {}
     return "zh";
   }
 
@@ -84,5 +96,5 @@
     apply(current === "en" ? "zh" : "en");
   });
 
-  apply(readSaved());
+  apply(detectInitialLang());
 })();

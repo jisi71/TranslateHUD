@@ -19,18 +19,53 @@
   <meta name="twitter:title" content="TranslateHUD — macOS 菜单栏翻译">
   <meta name="twitter:description" content="TranslateHUD 是 macOS 菜单栏翻译工具。选中文字或框选屏幕，在浮窗里看译文。浮窗内可直接编辑原文和译文，支持倾斜截图校正与二维码识别。手机号或邮箱账号可用邀请码领取一次体验额度。支持 OpenAI 兼容接口（如 DeepSeek、OpenAI；也可接本地 Ollama）。">
   <meta name="twitter:image" content="https://translatehud.com/assets/intro-poster.jpg">
+  <link rel="canonical" href="https://translatehud.com/">
+  <link rel="alternate" hreflang="zh-Hans" href="https://translatehud.com/">
+  <link rel="alternate" hreflang="en" href="https://translatehud.com/en/">
+  <link rel="alternate" hreflang="x-default" href="https://translatehud.com/">
   <link rel="icon" href="assets/icon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="assets/icon-180.png">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "TranslateHUD",
+    "applicationCategory": "UtilitiesApplication",
+    "operatingSystem": "macOS 14.0+",
+    "softwareVersion": "0.4.13",
+    "url": "https://translatehud.com/",
+    "downloadUrl": "https://github.com/jisi71/TranslateHUD/releases/download/v0.4.13/TranslateHUD-0.4.13.dmg",
+    "screenshot": "https://translatehud.com/assets/intro-poster.jpg",
+    "description": "macOS menu-bar translator for selected text, screen captures, table layout preservation, tilted text deskew, and QR codes. Supports free daily allowance, OpenAI-compatible APIs, and local Ollama.",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    }
+  }
+  </script>
   <style>
     html[data-lang="zh"] .lang-en { display: none !important; }
     html[data-lang="en"] .lang-zh { display: none !important; }
   </style>
   <script>
     try {
-      var savedLang = localStorage.getItem("translatehud.lang");
-      if (savedLang === "en" || savedLang === "zh") {
-        document.documentElement.setAttribute("data-lang", savedLang);
-        document.documentElement.lang = savedLang === "en" ? "en" : "zh-CN";
+      var initialLang = null;
+      var qLang = new URLSearchParams(window.location.search).get("lang");
+      if (qLang === "en" || qLang === "zh") {
+        initialLang = qLang;
+      } else {
+        var savedLang = localStorage.getItem("translatehud.lang");
+        if (savedLang === "en" || savedLang === "zh") {
+          initialLang = savedLang;
+        } else {
+          var navLang = String((navigator.languages && navigator.languages[0]) || navigator.language || "").toLowerCase();
+          if (navLang && navLang.indexOf("zh") !== 0) initialLang = "en";
+        }
+      }
+      if (initialLang === "en" || initialLang === "zh") {
+        document.documentElement.setAttribute("data-lang", initialLang);
+        document.documentElement.lang = initialLang === "en" ? "en" : "zh-CN";
       }
     } catch (error) {}
   </script>
@@ -841,7 +876,8 @@
       <a href="https://macnative.io/apps/translatehud?utm_source=macnative-badge&utm_medium=referral" target="_blank" rel="noopener"><img src="https://macnative.io/badge?kind=listed&theme=default&slug=translatehud" alt="Listed on MacNative" width="212" height="58" /></a>
     </div>
   </footer>
-  <script src="js/lang.js?v=groove-20261118"></script>
+  <script src="js/lang.js?v=0.4.13"></script>
+  <script src="js/analytics.js?v=0.4.13"></script>
   <script src="js/download.js?v=0.4.13"></script>
   <script src="js/showcase.js?v=cursor-demos"></script>
 </body>

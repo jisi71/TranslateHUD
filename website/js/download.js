@@ -146,13 +146,32 @@
     );
   }
 
+  var CN_TIMEZONES = {
+    "Asia/Shanghai": true,
+    "Asia/Chongqing": true,
+    "Asia/Chungking": true,
+    "Asia/Harbin": true,
+    "Asia/Urumqi": true,
+    "Asia/Kashgar": true,
+    "PRC": true
+  };
+
+  function isMainlandChinaTimezone() {
+    try {
+      var tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (tz && CN_TIMEZONES[tz]) return true;
+      if (tz) return false;
+    } catch (error) {}
+    return language() === "zh";
+  }
+
   function activeDownloadUrl() {
-    if (CN_DOWNLOAD_URL && language() === "zh") return CN_DOWNLOAD_URL;
+    if (CN_DOWNLOAD_URL && isMainlandChinaTimezone()) return CN_DOWNLOAD_URL;
     return DOWNLOAD_URL;
   }
 
   function activeDownloadChannel() {
-    return CN_DOWNLOAD_URL && language() === "zh" ? "cn" : "github";
+    return CN_DOWNLOAD_URL && isMainlandChinaTimezone() ? "cn" : "github";
   }
 
   function inferDownloadSlot(link) {
@@ -183,9 +202,18 @@
   }
 
   function followMarkup(slotId) {
-    var altMirror = CN_DOWNLOAD_URL
-      ? ' <span class="lang-zh">· <a data-download-alt="github" href="' + DOWNLOAD_URL + '">GitHub 备用下载</a></span>'
-      : "";
+    var altMirror = "";
+    if (CN_DOWNLOAD_URL) {
+      if (isMainlandChinaTimezone()) {
+        altMirror =
+          ' · <a data-download-alt="github" href="' + DOWNLOAD_URL + '">' +
+          '<span class="lang-zh">GitHub 备用下载</span><span class="lang-en">GitHub mirror</span></a>';
+      } else {
+        altMirror =
+          ' · <a data-download-alt="cn" href="' + CN_DOWNLOAD_URL + '">' +
+          '<span class="lang-zh">中国大陆镜像</span><span class="lang-en">China mirror</span></a>';
+      }
+    }
     return (
       '<div class="invite-follow" data-invite-for="' + escapeHtml(slotId) + '">' +
       noteMarkup() +

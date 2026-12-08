@@ -2555,3 +2555,134 @@ extension TranslationReliabilityTests {
         progress.cancel()
     }
 }
+
+extension TranslationReliabilityTests {
+    private func alreadyChineseLayerRows() -> [[String]] {
+        [
+            ["层级", "功能·管什么", "在 LOLLIPOP 里的例子"],
+            ["L1·最外页面 Page", "管页面布局和网址映射。代码里是一个 page.tsx 文件，框架会自动连上。", "/jobs /resume /interview /history /report"],
+            ["L2 组件 Component", "管界面上可以单独看成一块的东西，按钮、对话框和卡片都能做成组件。", "PageHeader MessageInput ChatBubble Modal Toast"],
+            ["L3 钩子 Hook（逻辑）", "管一种可复用的能力，录音、自动保存和流式输出写一次就能调用。", "useAudioCapture useResumeAutoSave useStreamingMessage useScrollLock"],
+            ["L4 状态仓库 Store", "管全局共享的记忆仓库，组件都能读写，刷新之后数据就没了。", "assistantStore interviewStore"],
+            ["L5·最里工具库 lib", "管全局通用的小工具，违禁词检测和日期格式化都集中在这里。", "utils.ts storage.ts track.ts companyLogo.ts"],
+        ]
+    }
+
+    private func settledStyledBatch(_ texts: [String]) throws -> TranslationURLProtocol.Response {
+        let content = try JSONSerialization.data(withJSONObject: ["results": texts.enumerated().map {
+            ["i": $0.offset, "t": $0.element, "boldRanges": []] as [String: Any]
+        }])
+        var response = TranslationURLProtocol.Response.batch(String(decoding: content, as: UTF8.self))
+        response.headers = ["X-Trial-Cost-Micro-Yuan": "10", "X-Trial-Charged-Micro-Yuan": "10",
+                            "X-Trial-Balance-Micro-Yuan": "100"]
+        return response
+    }
+
+    func testSettledAlreadyChineseTableKeepsCodeCellsInsteadOfDiscarding() async throws {
+        let plan = ScreenshotTranslationPlan(blocks: [.table(rows: alreadyChineseLayerRows())])
+        for cell in plan.sourceTexts {
+            XCTAssertEqual(TranslationValidator.validate(input: cell, output: cell, target: .chinese), [], cell)
+        }
+        XCTAssertFalse(
+            TranslationValidator.isBatchUnderTranslated(originals: plan.sourceTexts, translations: plan.sourceTexts, target: .chinese),
+            "already-Chinese cells and code names must not become an aggregate 漏译"
+        )
+        let client = mockTranslator(responses: [try settledStyledBatch(plan.sourceTexts)], trial: true)
+        let translated = try await ScreenshotPlanTranslator(base: ScreenshotTrialHTTPClient(client: client), plan: plan)
+            .translate([plan.originalMarkdown], to: .chinese, context: nil)
+        let markdown = try XCTUnwrap(translated.first)
+        XCTAssertTrue(markdown.contains("层级"))
+        XCTAssertTrue(markdown.contains("PageHeader"))
+        XCTAssertTrue(markdown.contains("useAudioCapture"))
+        XCTAssertTrue(markdown.contains("assistantStore"))
+        XCTAssertTrue(markdown.contains("companyLogo"))
+        XCTAssertTrue(markdown.contains("storage"))
+        XCTAssertTrue(markdown.contains("/jobs"))
+        XCTAssertFalse(markdown.contains("可能存在漏译"))
+        XCTAssertEqual(TranslationURLProtocol.requests().count, 1)
+    }
+
+    func testSettledAlreadyChineseTableSoftKeepsOneOrdinaryMiss() async throws {
+        for suspect in ["Please restart the background service today", "FOLDERS"] {
+            var rows = alreadyChineseLayerRows()
+            rows[1][1] = suspect
+            let plan = ScreenshotTranslationPlan(blocks: [.table(rows: rows)])
+            let index = try XCTUnwrap(plan.sourceTexts.firstIndex(of: suspect))
+            let failures = TranslationValidator.validate(input: suspect, output: suspect, target: .chinese)
+            XCTAssertTrue(failures.contains(.echoedInput) || failures.contains(.missingTargetLanguageContent), "\(failures)")
+            XCTAssertFalse(TranslationSoftWarning.isOnlyUnderTranslated(failures), "the cell itself is still a hard language miss")
+            if suspect.contains(" ") {
+                XCTAssertTrue(
+                    TranslationValidator.isBatchUnderTranslated(originals: plan.sourceTexts, translations: plan.sourceTexts, target: .chinese),
+                    "aggregate 漏译 must not skip the table soft-keep"
+                )
+            }
+            let client = mockTranslator(responses: [try settledStyledBatch(plan.sourceTexts)], trial: true)
+            do {
+                _ = try await ScreenshotPlanTranslator(base: ScreenshotTrialHTTPClient(client: client), plan: plan)
+                    .translate([plan.originalMarkdown], to: .chinese, context: nil)
+                XCTFail("\(suspect) should surface as a soft warning, not a clean pass")
+            } catch let warning as TranslationSoftWarning {
+                XCTAssertEqual(warning.settled, true)
+                XCTAssertTrue(warning.hasOnlySoftFailures)
+                XCTAssertEqual(warning.itemFailures[index], [.underTranslated])
+                XCTAssertTrue(warning.itemFailures.enumerated().allSatisfy { $0.offset == index || $0.element.isEmpty })
+                XCTAssertTrue(warning.outputs[0].contains(suspect))
+                XCTAssertTrue(warning.outputs[0].contains("PageHeader"))
+                XCTAssertTrue(warning.outputs[0].contains("层级"))
+            } catch {
+                XCTFail("\(suspect) was discarded: \(error)")
+            }
+            XCTAssertEqual(TranslationURLProtocol.requests().count, 1, suspect)
+        }
+    }
+
+    func testSettledFullEnglishEchoStillHardFails() async throws {
+        let plan = ScreenshotTranslationPlan(blocks: [.table(rows: [
+            ["Please restart the background service", "Open the settings panel again"],
+            ["Invalid credentials were rejected", "Read the guide before continuing"],
+        ])])
+        XCTAssertTrue(
+            TranslationValidator.isBatchUnderTranslated(originals: plan.sourceTexts, translations: plan.sourceTexts, target: .chinese),
+            "a fully echoed English table is still an aggregate miss"
+        )
+        let client = mockTranslator(responses: [try settledStyledBatch(plan.sourceTexts), try settledStyledBatch(plan.sourceTexts)], trial: true)
+        do {
+            _ = try await ScreenshotPlanTranslator(base: ScreenshotTrialHTTPClient(client: client), plan: plan)
+                .translate([plan.originalMarkdown], to: .chinese, context: nil)
+            XCTFail("A fully echoed English table must stay a settled quality failure")
+        } catch let failure as ScreenshotSettledFailure {
+            XCTAssertEqual(failure.stage, .quality)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+        XCTAssertEqual(TranslationURLProtocol.requests().count, 1)
+    }
+
+    func testStreamKeepsChineseLabelPathAndSuspectedEnglishInsteadOfBlanking() async throws {
+        let source = "desktop welcome: Web RPC failed while the session was loading credentials. 诊断报告： /var/log/DeepSeekHarness/crash-2026-11-16T02-31-11-720Z-main.log"
+        XCTAssertGreaterThan(source.count, 120, "stay outside the early-echo window when the whole chunk arrives at once")
+        XCTAssertFalse(TranslationValidator.looksLikeEarlyEcho(accumulated: source, fullInput: source, target: .chinese))
+        let translated = "桌面欢迎：Web 远程调用失败，会话加载凭据时出错。诊断报告： /var/log/DeepSeekHarness/crash-2026-11-16T02-31-11-720Z-main.log"
+        XCTAssertEqual(TranslationValidator.validate(input: source, output: translated, target: .chinese), [])
+        let kept = mockTranslator(responses: [streamResult(translated)])
+        let shown = try await collect(kept, source: source)
+        XCTAssertEqual(shown, translated)
+        XCTAssertEqual(TranslationURLProtocol.requests().count, 1)
+
+        let unchanged = TranslationValidator.validate(input: source, output: source, target: .chinese)
+        XCTAssertEqual(unchanged, [.underTranslated], "\(unchanged)")
+        let echoed = mockTranslator(responses: [streamResult(source)])
+        do {
+            _ = try await collect(echoed, source: source)
+            XCTFail("Suspected missing translation must stay visible with warning metadata")
+        } catch let warning as TranslationSoftWarning {
+            XCTAssertEqual(warning.outputs, [source])
+            XCTAssertTrue(warning.hasOnlySoftFailures)
+            XCTAssertEqual(warning.itemFailures, [[.underTranslated]])
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+        XCTAssertEqual(TranslationURLProtocol.requests().count, 1)
+    }
+}

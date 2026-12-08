@@ -100,8 +100,10 @@ enum TranslationValidator {
 
     /// 「翻了一半」：大量像普通英文词的片段原样留在译文里，而且几乎没有目标语言。
     /// 不靠词表。不算进去的：围栏代码（``` / ~~~）、行内代码（`…`）、Markdown 结构占位符
-    /// （⟦MD:fence|icode|link|table|bound|pipe:N⟧）、邮箱、网址、路径、版本号，以及无序字母串、密码类随机串。
+    /// （⟦MD:fence|icode|link|table|bound|pipe:N⟧）、邮箱、网址、路径、版本号、文件名、
+    /// 驼峰/蛇形代码标识符，以及无序字母串、密码类随机串。
     /// 「原名（中文）」或「中文（原名）」算这个词已经翻译。
+    /// 原文里已经有汉字时，零星英文词不再单独凑成「翻了一半」。
     static func isUnderTranslated(input: String, output: String, target: TargetLanguage,
                                   observe: ((Observation.Event) throws -> Void)? = nil) -> Bool {
         var measuredScript: Int? = nil
@@ -116,7 +118,10 @@ enum TranslationValidator {
         guard !isProtectedLiteral(input) else { return finish(false, "wholeInputProtected") }
 
         let counts = unresolvedOrdinaryWords(input: input, output: output, target: target)
-        guard counts.total >= 3 else { return finish(false, "insufficientTokens", counts) }
+        // 已是中文的句子里夹一两个专名，不当作整段没翻。
+        // 原文没有目标文字时，代码名已经被剔除，剩下的普通词即使只有一个也算没译。
+        let minimumTokens = containsHan(input) ? 3 : 1
+        guard counts.total >= minimumTokens else { return finish(false, "insufficientTokens", counts) }
         guard Double(counts.unresolved) / Double(counts.total) >= 0.7 else { return finish(false, "belowUnresolvedFraction", counts) }
         // 主体已经是目标语言时，不把这轮判成没翻。要抓的是普通词大多没动、几乎没有中文。
         let script = targetScriptCount(in: output, target: target)
@@ -167,17 +172,22 @@ enum TranslationValidator {
         return script * 1000 + output.count
     }
 
-    /// 批量级别的「翻了一半」检测：把所有输入合并成一段、所有输出合并成一段再判。
-    /// 用途：截图 OCR 把代码切成多行，每行只有 1 个 identifier，单条阈值（3）打不住，
-    /// 整体合一起就能看出大部分 identifier 都没被翻译。
+    /// 批量级别的「翻了一半」检测：把仍不是目标语言的格子拼成一段再判。
+    /// 用途：截图 OCR 把普通英文切成多行，每行单独看不够，合起来能看出大部分词没译。
+    /// 原文和译文都已经有汉字的格子不参加拼接。否则「在 LOLLIPOP 里的例子」
+    /// 「L2 组件 Component」和代码名格子各自都通过，拼在一起却会被 Modal / Page 这类词判成整表漏译。
     static func isBatchUnderTranslated(originals: [String], translations: [String], target: TargetLanguage) -> Bool {
         let nonLatinTargets: Set<TargetLanguage> = [.chinese, .japanese, .korean, .russian, .arabic]
-        guard nonLatinTargets.contains(target) else { return false }
-        guard !originals.isEmpty else { return false }
-
-        let allInput  = originals.joined(separator: "\n")
-        let allOutput = translations.joined(separator: "\n")
-        return isUnderTranslated(input: allInput, output: allOutput, target: target)
+        guard nonLatinTargets.contains(target), !originals.isEmpty, originals.count == translations.count else { return false }
+        var inputs: [String] = []
+        var outputs: [String] = []
+        for (input, output) in zip(originals, translations) {
+            if target == .chinese, containsHan(input), containsHan(output) { continue }
+            inputs.append(input)
+            outputs.append(output)
+        }
+        guard !inputs.isEmpty else { return false }
+        return isUnderTranslated(input: inputs.joined(separator: "\n"), output: outputs.joined(separator: "\n"), target: target)
     }
 
     private static let englishTableBrands: Set<String> = ["icloud", "onedrive"]
@@ -341,7 +351,7 @@ enum TranslationValidator {
         output: String,
         target: TargetLanguage
     ) -> (unresolved: Int, total: Int) {
-        let tokens = extractIdentifierTokens(from: input).filter { !isOpaqueSecret($0) }
+        let tokens = extractIdentifierTokens(from: input).filter { !isOpaqueSecret($0) && !isRetainedCodeToken($0) }
         guard !tokens.isEmpty else { return (0, 0) }
         // 输出侧同样先抹代码/占位/URL 等，再抹「中文（原名）」括注，再查 identifier 是否仍在正文。
         let searchable = maskingResolvedSpans(maskingLexicalProtection(output), target: target)
@@ -372,7 +382,7 @@ enum TranslationValidator {
         return mixedCase || lettersAndDigits || vowelless
     }
 
-    /// 普通英文词，或由普通英文词拼成的 snake_case / camelCase。这些必须翻译。
+    /// 外形像普通词，所以不能当成随机密码。代码标识符是否允许原样留下，另见 isRetainedCodeToken。
     private static func isWordIdentifier(_ token: String) -> Bool {
         if isOrdinaryWord(token) { return true }
         if token.contains("_") {
@@ -412,6 +422,76 @@ enum TranslationValidator {
         }
         if !current.isEmpty { parts.append(current) }
         return parts
+    }
+
+    /// 代码标识符外形，不使用词表。
+    /// 要有真正的驼峰边界（小写字母后面又出现大写），并且整词够长，或能拆出两段不少于 4 个字母的部分。
+    /// 蛇形要至少两段，且有一段不少于 4 个字母。连字符标识符同样处理。
+    /// `PageHeader`、`useAudioCapture`、`assistantStore`、`detect_identity_confirm`、`archive-assistant` 算。
+    /// 短品牌或单个普通词不算：`OpenAI`、`iPhone`、`GitHub`、`Component`、`LOLLIPOP`、`password`、`Error`。
+    private static func isRetainedCodeToken(_ token: String) -> Bool {
+        if token.contains("_") || token.contains("-") {
+            let parts = token.split { $0 == "_" || $0 == "-" }.map(String.init).filter { !$0.isEmpty }
+            guard parts.count >= 2, parts.contains(where: { $0.count >= 4 }) else { return false }
+            return parts.allSatisfy { part in
+                part.unicodeScalars.allSatisfy { CharacterSet.alphanumerics.contains($0) }
+            }
+        }
+        guard token.unicodeScalars.allSatisfy({ CharacterSet.alphanumerics.contains($0) }) else { return false }
+        var sawLower = false
+        var sawBoundary = false
+        for character in token {
+            if character.isUppercase && sawLower { sawBoundary = true }
+            if character.isLowercase { sawLower = true }
+        }
+        guard sawBoundary else { return false }
+        if token.count >= 8 { return true }
+        let parts = camelParts(token)
+        guard token.count >= 6, parts.count >= 2, parts.contains(where: { $0.count >= 4 }) else { return false }
+        // 末尾或开头只有一两个字母时，更像 OpenAI / MacOS / iPhone，不像 PageHeader / onClick。
+        if let last = parts.last, last.count <= 2 { return false }
+        if let first = parts.first, first.count <= 1 { return false }
+        return true
+    }
+
+    /// 跟在代码标识符旁边、本身不像一句小写散文的短标签。`Modal`、`Toast`、`HTTP` 算，`password` 不算。
+    private static func isShortIdentifierCompanion(_ token: String) -> Bool {
+        guard (2...12).contains(token.count), token.allSatisfy(\.isLetter) else { return false }
+        if token.allSatisfy(\.isLowercase) { return false }
+        if token.allSatisfy(\.isUppercase) { return true }
+        return token.first?.isUppercase == true && token.dropFirst().allSatisfy(\.isLowercase)
+    }
+
+    /// 整段只有代码标识符、已被保护规则抹掉的文件名/路径，以及紧挨着的短标签。
+    /// `PageHeader MessageInput ChatBubble Modal Toast` 算故意保留。
+    /// `invalid password or missing credentials` 里是小写普通词，必须继续翻译。
+    private static func isOnlyRetainedIdentifierText(_ text: String) -> Bool {
+        guard !text.isEmpty, !containsHan(text) else { return false }
+        let range = NSRange(text.startIndex..<text.endIndex, in: text)
+        let stripped = protectedSpans.stringByReplacingMatches(in: text, range: range, withTemplate: " ")
+        var token = ""
+        var sawCode = false
+        var rejected = false
+        func flush() {
+            let piece = token
+            token = ""
+            guard !piece.isEmpty, piece.contains(where: \.isLetter) else { return }
+            if isRetainedCodeToken(piece) || isOpaqueSecret(piece) {
+                sawCode = true
+                return
+            }
+            if isShortIdentifierCompanion(piece) { return }
+            rejected = true
+        }
+        for character in stripped {
+            if character.isLetter || character.isNumber || character == "_" || character == "-" {
+                token.append(character)
+            } else {
+                flush()
+            }
+        }
+        flush()
+        return sawCode && !rejected
     }
 
     private static func letterRuns(in text: String) -> [String] {
@@ -519,7 +599,7 @@ enum TranslationValidator {
             if added <= max(24, source.count / 3) { return true }
         }
 
-        let tokens = extractIdentifierTokens(from: source)
+        let tokens = extractIdentifierTokens(from: source).filter { !isOpaqueSecret($0) && !isRetainedCodeToken($0) }
         guard tokens.count >= 3 else { return false }
         let searchable = maskingLexicalProtection(rendered)
         let kept = tokens.filter { containsIdentifier($0, in: searchable) }.count
@@ -616,6 +696,7 @@ enum TranslationValidator {
         if isOpaqueSecret(trimmed) { return true }
         if isPureNumericExpression(trimmed) { return true }
         if isOnlyProtectedContent(trimmed) { return true }
+        if isOnlyRetainedIdentifierText(trimmed) { return true }
         return false
     }
 
@@ -690,7 +771,7 @@ enum TranslationValidator {
             let ns = lexical as NSString
             for match in regex.matches(in: lexical, range: NSRange(location: 0, length: ns.length)).reversed() {
                 let token = ns.substring(with: match.range)
-                if isOpaqueSecret(token), let range = Range(match.range, in: lexical) {
+                if (isOpaqueSecret(token) || isRetainedCodeToken(token)), let range = Range(match.range, in: lexical) {
                     lexical.replaceSubrange(range, with: String(repeating: " ", count: token.count))
                 }
             }
@@ -700,9 +781,14 @@ enum TranslationValidator {
         // 必须有足够字母才考虑「该被翻译」——纯数字 / 纯标点 / 版本号 / 仅剩代码结构原样返回是正常的
         let letterCount = lexical.unicodeScalars.filter { CharacterSet.letters.contains($0) }.count
         guard letterCount >= 3 else { return false }
+        // 已经有汉字，就不是「模型把一段非目标语言原文原样吐回来」。
+        // 短中文标题里留下 Page / Component / LOLLIPOP，按保留处理，不能升级成整段回吐。
+        if target == .chinese, containsHan(lexical) {
+            return false
+        }
         if target == .chinese,
            targetScriptCount(in: lexical, target: .chinese) < 16,
-           !extractIdentifierTokens(from: lexical).filter({ !isOpaqueSecret($0) }).isEmpty {
+           !extractIdentifierTokens(from: lexical).filter({ !isOpaqueSecret($0) && !isRetainedCodeToken($0) }).isEmpty {
             return true
         }
         if isAlreadyInTarget(text: lexical, target: target) { return false }

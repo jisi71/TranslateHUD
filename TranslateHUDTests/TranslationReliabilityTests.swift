@@ -2583,6 +2583,10 @@ extension TranslationReliabilityTests {
         for cell in plan.sourceTexts {
             XCTAssertEqual(TranslationValidator.validate(input: cell, output: cell, target: .chinese), [], cell)
         }
+        XCTAssertFalse(
+            TranslationValidator.isBatchUnderTranslated(originals: plan.sourceTexts, translations: plan.sourceTexts, target: .chinese),
+            "already-Chinese cells and code names must not become an aggregate 漏译"
+        )
         let client = mockTranslator(responses: [try settledStyledBatch(plan.sourceTexts)], trial: true)
         let translated = try await ScreenshotPlanTranslator(base: ScreenshotTrialHTTPClient(client: client), plan: plan)
             .translate([plan.originalMarkdown], to: .chinese, context: nil)
@@ -2605,8 +2609,14 @@ extension TranslationReliabilityTests {
             let plan = ScreenshotTranslationPlan(blocks: [.table(rows: rows)])
             let index = try XCTUnwrap(plan.sourceTexts.firstIndex(of: suspect))
             let failures = TranslationValidator.validate(input: suspect, output: suspect, target: .chinese)
-            XCTAssertTrue(failures.contains(.echoedInput) || failures.contains(.missingTargetLanguageContent), failures.description)
+            XCTAssertTrue(failures.contains(.echoedInput) || failures.contains(.missingTargetLanguageContent), "\(failures)")
             XCTAssertFalse(TranslationSoftWarning.isOnlyUnderTranslated(failures), "the cell itself is still a hard language miss")
+            if suspect.contains(" ") {
+                XCTAssertTrue(
+                    TranslationValidator.isBatchUnderTranslated(originals: plan.sourceTexts, translations: plan.sourceTexts, target: .chinese),
+                    "aggregate 漏译 must not skip the table soft-keep"
+                )
+            }
             let client = mockTranslator(responses: [try settledStyledBatch(plan.sourceTexts)], trial: true)
             do {
                 _ = try await ScreenshotPlanTranslator(base: ScreenshotTrialHTTPClient(client: client), plan: plan)
@@ -2632,6 +2642,10 @@ extension TranslationReliabilityTests {
             ["Please restart the background service", "Open the settings panel again"],
             ["Invalid credentials were rejected", "Read the guide before continuing"],
         ])])
+        XCTAssertTrue(
+            TranslationValidator.isBatchUnderTranslated(originals: plan.sourceTexts, translations: plan.sourceTexts, target: .chinese),
+            "a fully echoed English table is still an aggregate miss"
+        )
         let client = mockTranslator(responses: [try settledStyledBatch(plan.sourceTexts), try settledStyledBatch(plan.sourceTexts)], trial: true)
         do {
             _ = try await ScreenshotPlanTranslator(base: ScreenshotTrialHTTPClient(client: client), plan: plan)

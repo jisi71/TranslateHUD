@@ -495,6 +495,30 @@ extension TranslationQualityTests {
         XCTAssertEqual(TranslationValidator.validate(input: english, output: translated, target: .chinese), [])
     }
 
+    func testBatchAggregateSkipsCellsThatAreAlreadyChinese() {
+        let kept = [
+            "层级",
+            "在 LOLLIPOP 里的例子",
+            "L2 组件 Component",
+            "PageHeader MessageInput ChatBubble Modal Toast",
+            "/jobs /resume /interview /history /report",
+            "utils.ts storage.ts track.ts companyLogo.ts",
+        ]
+        XCTAssertFalse(TranslationValidator.isBatchUnderTranslated(originals: kept, translations: kept, target: .chinese))
+        let echoed = [
+            "Please restart the background service",
+            "Open the settings panel again",
+            "Invalid credentials were rejected",
+            "Read the guide before continuing",
+        ]
+        XCTAssertTrue(TranslationValidator.isBatchUnderTranslated(originals: echoed, translations: echoed, target: .chinese))
+        let mixed = kept + ["Please restart the background service today"]
+        XCTAssertTrue(
+            TranslationValidator.isBatchUnderTranslated(originals: mixed, translations: mixed, target: .chinese),
+            "one ordinary English cell must stay visible to the aggregate; the table policy softens it"
+        )
+    }
+
     func testScreenshotStylePathAndChineseLabelAreNotFullEcho() {
         let input = "desktop welcome: Web RPC failed 诊断报告： /var/log/app.log"
         let translated = "桌面欢迎：Web 远程调用失败。诊断报告： /var/log/app.log"

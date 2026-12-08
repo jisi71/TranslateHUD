@@ -172,17 +172,22 @@ enum TranslationValidator {
         return script * 1000 + output.count
     }
 
-    /// 批量级别的「翻了一半」检测：把所有输入合并成一段、所有输出合并成一段再判。
-    /// 用途：截图 OCR 把代码切成多行，每行只有 1 个 identifier，单条阈值（3）打不住，
-    /// 整体合一起就能看出大部分 identifier 都没被翻译。
+    /// 批量级别的「翻了一半」检测：把仍不是目标语言的格子拼成一段再判。
+    /// 用途：截图 OCR 把普通英文切成多行，每行单独看不够，合起来能看出大部分词没译。
+    /// 原文和译文都已经有汉字的格子不参加拼接。否则「在 LOLLIPOP 里的例子」
+    /// 「L2 组件 Component」和代码名格子各自都通过，拼在一起却会被 Modal / Page 这类词判成整表漏译。
     static func isBatchUnderTranslated(originals: [String], translations: [String], target: TargetLanguage) -> Bool {
         let nonLatinTargets: Set<TargetLanguage> = [.chinese, .japanese, .korean, .russian, .arabic]
-        guard nonLatinTargets.contains(target) else { return false }
-        guard !originals.isEmpty else { return false }
-
-        let allInput  = originals.joined(separator: "\n")
-        let allOutput = translations.joined(separator: "\n")
-        return isUnderTranslated(input: allInput, output: allOutput, target: target)
+        guard nonLatinTargets.contains(target), !originals.isEmpty, originals.count == translations.count else { return false }
+        var inputs: [String] = []
+        var outputs: [String] = []
+        for (input, output) in zip(originals, translations) {
+            if target == .chinese, containsHan(input), containsHan(output) { continue }
+            inputs.append(input)
+            outputs.append(output)
+        }
+        guard !inputs.isEmpty else { return false }
+        return isUnderTranslated(input: inputs.joined(separator: "\n"), output: outputs.joined(separator: "\n"), target: target)
     }
 
     private static let englishTableBrands: Set<String> = ["icloud", "onedrive"]

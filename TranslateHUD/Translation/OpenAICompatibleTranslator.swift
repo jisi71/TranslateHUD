@@ -316,18 +316,23 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
         let outputs = results.map(\.text)
         let failures = batchValidate(originals: originals, translations: outputs, target: target, screenshotItems: items)
         let batchUnder = TranslationValidator.isBatchUnderTranslated(originals: originals, translations: outputs, target: target)
-        let (warningFlags, retainedCells) = batchUnder
-            ? (failures.warningFailures, [])
-            : failures.warningFlagsForTable(items: items, outputs: outputs, target: target)
+        // Aggregate 漏译 used to replace the table policy. A readable Chinese table then
+        // either gained a warning with no bad cell, or kept one cell's echo / missing-target
+        // flag and the settled result was discarded. The table policy runs first. Aggregate
+        // only adds a soft flag when some cell is still marked, and only if that mark is
+        // already 漏译. Hard flags that the table policy keeps still fail below.
+        let (warningFlags, retainedCells) = failures.warningFlagsForTable(items: items, outputs: outputs, target: target)
         var displayResults = results
         for i in retainedCells { displayResults[i] = items[i] }
+        let cellFlags = warningFlags.flatMap { $0 }
+        let aggregateSoft = batchUnder && !cellFlags.isEmpty && cellFlags.allSatisfy { $0 == .underTranslated }
         if let warning = TranslationSoftWarning.make(sources: originals, candidates: outputs, target: target,
-            failures: warningFlags, additional: batchUnder ? [.underTranslated] : [], model: config.model,
+            failures: warningFlags, additional: aggregateSoft ? [.underTranslated] : [], model: config.model,
             origin: "provider.styledBatch", styled: displayResults) {
             throw warning
         }
         let flaggedCount = failures.applied.filter { !$0.isEmpty }.count
-        if flaggedCount > 0 || batchUnder {
+        if flaggedCount > 0 || aggregateSoft {
             if screenshotDiagnostics {
                 AppLog.notice("screenshot_batch_quality target=\(target.rawValue) items=\(items.count) flagged=\(flaggedCount) aggregate_undertranslated=\(batchUnder)")
                 throw ScreenshotFailureStage.quality

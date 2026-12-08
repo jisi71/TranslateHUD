@@ -6,18 +6,18 @@
   <title data-title-zh="更新说明 — TranslateHUD" data-title-en="Release notes — TranslateHUD">更新说明 — TranslateHUD</title>
   <meta
     name="description"
-    data-desc-zh="TranslateHUD 最新版本 v0.4.13 的更新说明。"
-    data-desc-en="Release notes for TranslateHUD v0.4.13."
-    content="TranslateHUD 最新版本 v0.4.13 的更新说明。">
+    data-desc-zh="TranslateHUD 最新版本 v0.4.14 的更新说明。"
+    data-desc-en="Release notes for TranslateHUD v0.4.14."
+    content="TranslateHUD 最新版本 v0.4.14 的更新说明。">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="TranslateHUD">
   <meta property="og:title" content="更新说明 — TranslateHUD">
-  <meta property="og:description" content="TranslateHUD 最新版本 v0.4.13 的更新说明。">
+  <meta property="og:description" content="TranslateHUD 最新版本 v0.4.14 的更新说明。">
   <meta property="og:url" content="https://translatehud.com/changelog/">
   <meta property="og:image" content="https://translatehud.com/assets/intro-poster.jpg">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="更新说明 — TranslateHUD">
-  <meta name="twitter:description" content="TranslateHUD 最新版本 v0.4.13 的更新说明。">
+  <meta name="twitter:description" content="TranslateHUD 最新版本 v0.4.14 的更新说明。">
   <meta name="twitter:image" content="https://translatehud.com/assets/intro-poster.jpg">
   <link rel="canonical" href="https://translatehud.com/changelog/">
   <link rel="icon" href="../assets/icon-32.png" type="image/png" sizes="32x32">
@@ -68,7 +68,7 @@
         </button>
         <span class="download-slot" data-download-slot>
           <span class="btn-glow">
-            <a class="button" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.13/TranslateHUD-0.4.13.dmg">
+            <a class="button" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.14/TranslateHUD-0.4.14.dmg">
               <span class="lang-zh">下载</span>
               <span class="lang-en">Download</span>
             </a>
@@ -86,10 +86,27 @@
           <span class="lang-en">Release notes</span>
         </h1>
         <p>
-          <span class="lang-zh">最新版本 v0.4.13 · 构建 23</span>
-          <span class="lang-en">Latest version v0.4.13 · Build 23</span>
+          <span class="lang-zh">最新版本 v0.4.14 · 构建 24</span>
+          <span class="lang-en">Latest version v0.4.14 · Build 24</span>
         </p>
       </div>
+
+      <article class="release" id="v0.4.14">
+        <header class="release-head">
+          <div>
+            <p class="release-version">v0.4.14</p>
+            <h2>TranslateHUD 0.4.14</h2>
+          </div>
+        </header>
+        <ul>
+          <li><span class="lang-zh">修好译文质检误杀：疑似漏译时改为照常显示译文，并用灰色提示说明，不再整段红条丢掉译文。</span><span class="lang-en">Fixed quality-check false rejects: a suspected missing translation is still shown, with a gray note, instead of being discarded behind a full red banner.</span></li>
+          <li><span class="lang-zh">代码名、标识符等有意保留的英文，不再被当成漏译误杀。</span><span class="lang-en">Code names, identifiers, and other English kept on purpose are no longer treated as missing translations.</span></li>
+          <li><span class="lang-zh">真正空译文、整段英文回吐、拒绝回答、网络失败、结构损坏等仍会硬拦。</span><span class="lang-en">Truly empty translations, a full English echo of the source, refusals, network failures, and broken structure are still hard-blocked.</span></li>
+        </ul>
+        <p class="release-actions"><span class="download-slot" id="release-download" data-download-slot data-invite="inline">
+          <a class="button" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.14/TranslateHUD-0.4.14.dmg"><span class="lang-zh">下载 v0.4.14</span><span class="lang-en">Download v0.4.14</span></a>
+        </span></p>
+      </article>
 
       <article class="release" id="v0.4.13">
         <header class="release-head">
@@ -105,8 +122,8 @@
           <li><span class="lang-zh">修复飞书文档等应用在无文本选区或查看大图时按同键 Option+W 误弹空白或“[图片]”翻译浮窗的问题，改为正确唤起截图。</span><span class="lang-en">Fixed same-hotkey Option+W in apps like Feishu opening blank or placeholder popovers instead of screenshot capture when no text is selected or an image is focused.</span></li>
           <li><span class="lang-zh">规范本机测试版 Developer ID 签名安装流程，并固化上线前四层测试门禁与自动化回归脚本。</span><span class="lang-en">Standardized local test builds on official Developer ID signing and added a four-layer pre-release testing baseline with automated regression checks.</span></li>
         </ul>
-        <p class="release-actions"><span class="download-slot" id="release-download" data-download-slot data-invite="inline">
-          <a class="button" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.13/TranslateHUD-0.4.13.dmg"><span class="lang-zh">下载 v0.4.13</span><span class="lang-en">Download v0.4.13</span></a>
+        <p class="release-actions"><span class="download-slot" id="release-download-v0413">
+          <a class="button" href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.13/TranslateHUD-0.4.13.dmg"><span class="lang-zh">下载 v0.4.13</span><span class="lang-en">Download v0.4.13</span></a>
         </span></p>
       </article>
 
@@ -297,7 +314,7 @@
       </a>
       <span class="download-slot" data-download-slot>
         <span class="btn-glow">
-          <a class="button" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.13/TranslateHUD-0.4.13.dmg">
+          <a class="button" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.14/TranslateHUD-0.4.14.dmg">
             <span class="lang-zh">下载 macOS 版</span>
             <span class="lang-en">Download for macOS</span>
           </a>
@@ -312,8 +329,8 @@
       <a href="mailto:translatehud@agent.qq.com"><span class="lang-zh">反馈</span><span class="lang-en">Feedback</span></a>
     </div>
   </footer>
-  <script src="../js/lang.js?v=0.4.13"></script>
-  <script src="../js/analytics.js?v=0.4.13"></script>
-  <script src="../js/download.js?v=0.4.13"></script>
+  <script src="../js/lang.js?v=0.4.14"></script>
+  <script src="../js/analytics.js?v=0.4.14"></script>
+  <script src="../js/download.js?v=0.4.14"></script>
 </body>
 </html>

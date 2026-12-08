@@ -374,10 +374,133 @@ extension TranslationQualityTests {
         )
     }
 
-    func testChineseSentenceWithUntranslatedAllCapsWordStillFailsEcho() {
+    func testAlreadyChineseCaptionWithOneAllCapsWordIsNotFullEcho() {
         let input = "在 LOLLIPOP 里的例子"
-        XCTAssertTrue(
-            TranslationValidator.validate(input: input, output: input, target: .chinese).contains(.echoedInput)
+        let failures = TranslationValidator.validate(input: input, output: input, target: .chinese)
+        XCTAssertFalse(failures.contains(.echoedInput), "already-Chinese caption is not a full echo: \(failures)")
+        XCTAssertFalse(failures.contains(.missingTargetLanguageContent), "\(failures)")
+        XCTAssertFalse(failures.contains(.underTranslated), "one embedded name is not majority 漏译: \(failures)")
+    }
+}
+
+extension TranslationQualityTests {
+    func testCodeIdentifiersFileNamesAndShortLabelsAreNotUnderTranslation() {
+        let kept = [
+            "PageHeader MessageInput ChatBubble Modal Toast",
+            "useAudioCapture useResumeAutoSave useStreamingMessage useScrollLock",
+            "assistantStore interviewStore",
+            "utils.ts storage.ts track.ts companyLogo.ts",
+            "/jobs /resume /interview /history /report",
+            "archive-assistant",
+            "detect_identity_confirm(anger_count)",
+            "kQmNpLxRwTzY",
+            "L1·最外页面 Page",
+            "L2 组件 Component",
+            "L3 钩子 Hook（逻辑）",
+            "L5·最里工具库 lib",
+        ]
+        for text in kept {
+            XCTAssertEqual(
+                TranslationValidator.validate(input: text, output: text, target: .chinese),
+                [],
+                text
+            )
+        }
+    }
+
+    func testOrdinaryProseStillFailsWhenCodeIdentifiersAreKept() {
+        XCTAssertTrue(TranslationValidator.validate(
+            input: "signals = detect_identity_confirm(anger_count)",
+            output: "信号 = detect_identity_confirm(anger_count) signals",
+            target: .chinese
+        ).contains(.underTranslated), "the ordinary word signals must still fail")
+        XCTAssertEqual(TranslationValidator.validate(
+            input: "signals = detect_identity_confirm(anger_count)",
+            output: "信号 = detect_identity_confirm(anger_count)",
+            target: .chinese
+        ), [], "translating the ordinary word and keeping the code identifier is valid")
+        XCTAssertTrue(TranslationValidator.validate(
+            input: "invalid password or missing credentials",
+            output: "invalid password or missing credentials",
+            target: .chinese
+        ).contains(.echoedInput))
+        XCTAssertTrue(TranslationValidator.validate(
+            input: "PageHeader please translate this label",
+            output: "PageHeader please translate this label",
+            target: .chinese
+        ).contains(.echoedInput), "ordinary words beside a code identifier still fail")
+        XCTAssertTrue(TranslationValidator.validate(
+            input: "OpenAI",
+            output: "OpenAI",
+            target: .chinese
+        ).contains(.echoedInput), "a short internal-cap brand is not a code identifier")
+        XCTAssertTrue(TranslationValidator.validate(
+            input: "iPhone",
+            output: "iPhone",
+            target: .chinese
+        ).contains(.missingTargetLanguageContent))
+    }
+
+    func testTranslatedTerminalTextMayKeepPathAndPasswordLikeToken() {
+        let input = "Error: HTTP status code: 401. Invalid credentials. Read /var/log/app.log and enter kQmNpLxRwTzY."
+        let output = "错误：HTTP 状态码 401。凭据无效。请阅读 /var/log/app.log，并输入 kQmNpLxRwTzY。"
+        XCTAssertEqual(TranslationValidator.validate(input: input, output: output, target: .chinese), [])
+        XCTAssertTrue(TranslationValidator.validate(input: input, output: input, target: .chinese).contains(.echoedInput))
+        XCTAssertTrue(TranslationValidator.validate(input: input, output: "   ", target: .chinese).contains(.emptyOutput))
+    }
+
+    func testShortUILabelsShowWhenTranslatedAndStillFailWhenFullyEchoed() {
+        let input = "FOLDERS\nMAC\nON THIS"
+        XCTAssertEqual(
+            TranslationValidator.validate(input: input, output: "文件夹\nMAC\n在这台", target: .chinese),
+            []
         )
+        let echoed = TranslationValidator.validate(input: input, output: input, target: .chinese)
+        XCTAssertTrue(echoed.contains(.echoedInput), "\(echoed)")
+        XCTAssertFalse(TranslationSoftWarning.isOnlyUnderTranslated(echoed))
+    }
+
+    func testCodeFenceURLAndInlineIdentifierDoNotFalseFail() {
+        let input = """
+        七、代码
+        行内：`archive-assistant`
+        详见 https://example.com/docs/archive-assistant
+        ```swift
+        func hello() {
+            print("Hello, TranslateHUD")
+        }
+        ```
+        """
+        XCTAssertEqual(TranslationValidator.validate(input: input, output: input, target: .chinese), [])
+        let translated = """
+        代码示例
+        行内：`archive-assistant`
+        详见 https://example.com/docs/archive-assistant
+        ```swift
+        func hello() {
+            print("Hello, TranslateHUD")
+        }
+        ```
+        """
+        let english = """
+        Code samples
+        Inline: `archive-assistant`
+        See https://example.com/docs/archive-assistant
+        ```swift
+        func hello() {
+            print("Hello, TranslateHUD")
+        }
+        ```
+        """
+        XCTAssertEqual(TranslationValidator.validate(input: english, output: translated, target: .chinese), [])
+    }
+
+    func testScreenshotStylePathAndChineseLabelAreNotFullEcho() {
+        let input = "desktop welcome: Web RPC failed 诊断报告： /var/log/app.log"
+        let translated = "桌面欢迎：Web 远程调用失败。诊断报告： /var/log/app.log"
+        XCTAssertEqual(TranslationValidator.validate(input: input, output: translated, target: .chinese), [])
+        let unchanged = TranslationValidator.validate(input: input, output: input, target: .chinese)
+        XCTAssertEqual(unchanged, [.underTranslated], "Chinese label plus an untranslated sentence is 漏译, not a hard echo: \(unchanged)")
+        XCTAssertTrue(TranslationSoftWarning.isOnlyUnderTranslated(unchanged))
     }
 }

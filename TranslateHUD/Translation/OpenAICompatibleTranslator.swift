@@ -366,7 +366,9 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
                 guard items[i].isTableCell, flags[i].isEmpty else { return nil }
                 let sourceHasHan = TranslationValidator.containsHan(items[i].text)
                 let outputHasHan = TranslationValidator.containsHan(outputs[i])
-                if target == .chinese { return !sourceHasHan && outputHasHan ? outputs[i] : nil }
+                // 已是中文的格子也算「这张表已经能读」。只统计「原文没汉字、译文新出现汉字」
+                // 会让整表本来就是中文时，软保留条件永远凑不齐，最后整表打成已结算硬失败。
+                if target == .chinese { return outputHasHan ? outputs[i] : nil }
                 let hasLatin = outputs[i].unicodeScalars.contains { $0.isASCII && CharacterSet.letters.contains($0) }
                 return sourceHasHan && !outputHasHan && hasLatin ? outputs[i] : nil
             }

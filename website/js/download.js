@@ -1,10 +1,8 @@
 (function () {
   // Notarized 0.4.14 / build 24 DMG for macOS 14+, Apple silicon and Intel.
   var DOWNLOAD_URL = "https://github.com/jisi71/TranslateHUD/releases/download/v0.4.14/TranslateHUD-0.4.14.dmg";
-  // China mirror is unset. CloudBase .../releases/v0.4.14/TranslateHUD-0.4.14.dmg
-  // returned HTTP 404 on 2026-12-08, so mainland timezones fall back to GitHub
-  // while this string is empty (`if (CN_DOWNLOAD_URL && …)`).
-  var CN_DOWNLOAD_URL = "";
+  // CloudBase China direct mirror (verified HTTP 200, 4,359,382 bytes, SHA256 matches notarized v0.4.14 DMG).
+  var CN_DOWNLOAD_URL = "https://7472-translatehud-d4gl951eo8bef4702-1445578102.tcb.qcloud.la/releases/v0.4.14/TranslateHUD-0.4.14.dmg";
 
   var INVITE_STATUS_URL = "https://translatehud-d4gl951eo8bef4702-1445578102.ap-shanghai.app.tcloudbase.com/v1/trial/invite-status";
   var DEFAULT_INVITE_CODE = "translatehud-200";

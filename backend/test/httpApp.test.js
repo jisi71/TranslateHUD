@@ -186,6 +186,59 @@ test('500, 501 and 1000 graphemes reach the translation service', async () => {
   }
 })
 
+test('200 English words, a markdown link with a long URL, and a bare URL reach the service', async () => {
+  const store = new MemoryAccountStore()
+  await grant(store)
+  const { server, base, calls } = await listen(store)
+  try {
+    const words = Array.from({ length: 200 }, () => 'translation').join(' ')
+    const link = `Read [the notes](https://example.com/${'a'.repeat(5000)}) before the meeting.`
+    const bare = `See https://example.com/${'b'.repeat(5000)} today`
+    for (const source of [words, link, bare]) {
+      const result = await request(base, '/v1/chat/completions', {
+        token: 'good-token',
+        source,
+        body: { model: 'client-model', messages: [{ role: 'user', content: source }] }
+      })
+      assert.equal(result.status, 200, source.slice(0, 40))
+    }
+    assert.equal(calls.length, 3)
+  } finally {
+    server.close()
+  }
+})
+
+test('1001 English words are rejected and a long uncounted URL does not trip the old header cap', async () => {
+  const store = new MemoryAccountStore()
+  await grant(store)
+  const { server, base, calls } = await listen(store)
+  try {
+    const tooMany = Array.from({ length: 1001 }, () => 'word').join(' ')
+    const rejected = await request(base, '/v1/chat/completions', {
+      token: 'good-token',
+      source: tooMany,
+      body: { model: 'client-model', messages: [] }
+    })
+    assert.equal(rejected.status, 400)
+    assert.equal(rejected.json.error.code, 'trial_length_limit')
+    assert.equal(rejected.json.error.message, MESSAGES.length)
+
+    const withURL = `Hello https://example.com/${'c'.repeat(7000)}`
+    const encoded = Buffer.from(withURL, 'utf8').toString('base64')
+    assert.ok(encoded.length > 8192)
+    assert.ok(encoded.length < 16 * 1024)
+    const allowed = await request(base, '/v1/chat/completions', {
+      token: 'good-token',
+      source: withURL,
+      body: { model: 'client-model', messages: [{ role: 'user', content: withURL }] }
+    })
+    assert.equal(allowed.status, 200)
+    assert.equal(calls.length, 1)
+  } finally {
+    server.close()
+  }
+})
+
 test('over 1000 graphemes is rejected, the upstream is not called, and nothing is gifted or charged', async () => {
   const store = new MemoryAccountStore()
   const { server, base, calls } = await listen(store)

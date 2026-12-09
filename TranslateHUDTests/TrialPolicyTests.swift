@@ -110,6 +110,9 @@ final class TrialPolicyTests: XCTestCase {
         )
         XCTAssertEqual(TranslationRoute.gate(input), .allowOwnKey)
         XCTAssertEqual(TranslationRoute.endpoint(input), .ownKey)
+        var longEnglish = input
+        longEnglish.sourceText = Array(repeating: "translation", count: 2000).joined(separator: " ")
+        XCTAssertEqual(TranslationRoute.gate(longEnglish), .allowOwnKey)
     }
 
     func testLocalModelWithoutAKeyStaysOnTheDirectPath() {
@@ -143,7 +146,7 @@ final class TrialPolicyTests: XCTestCase {
             return XCTFail("expected a block")
         }
         XCTAssertEqual(title, "超出单次翻译上限")
-        XCTAssertEqual(message, "超出单次翻译上限（体验额度单次最多 1000 字）")
+        XCTAssertEqual(message, "超出单次翻译上限（体验额度单次最多 1000 字，英文一个单词算一个字）")
 
         var allowed = input
         allowed.sourceText = String(repeating: "字", count: 1000)

@@ -10,10 +10,19 @@ enum TrialPricing {
     static let giftFen = 200
     /// ¥2.00 in the ledger unit. 1 fen = 10,000 micro-yuan.
     static let giftMicroYuan = 2_000_000
-    static let maximumGraphemes = 1000
+    /// Single-request cap for trial and daily-free translation. One English word
+    /// or one Chinese character is one unit. See `TrialSourceUnits`.
+    static let maximumSourceUnits = 1000
+    /// Older name for the same cap. The count is no longer a raw grapheme length.
+    static let maximumGraphemes = maximumSourceUnits
 
-    /// Unicode extended grapheme clusters. For Chinese this is the character count.
-    /// Swift `String.count` matches `Intl.Segmenter` granularity `grapheme` on the server.
+    /// Units charged against `maximumSourceUnits`. Link URLs and bare URLs are omitted.
+    static func sourceUnitCount(_ text: String) -> Int {
+        TrialSourceUnits.count(text)
+    }
+
+    /// Unicode extended grapheme clusters. Feedback and passage limits on the
+    /// server still use this. The trial source cap uses `sourceUnitCount`.
     static func graphemeCount(_ text: String) -> Int {
         text.count
     }

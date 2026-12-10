@@ -4,7 +4,8 @@ import Foundation
 struct FormatPreservingTranslator: Translator, @unchecked Sendable {
     let base: any Translator
     let prepared: SelectionFormatPrepared
-    var allowsAutomaticLineFallback: Bool { base.allowsAutomaticLineFallback }
+    var allowsAutomaticLineFallback: Bool { base.allowsAutomaticLineFallback && prepared.codeBlocksToExplain.isEmpty }
+    var expectsLineAlignment: Bool { prepared.codeBlocksToExplain.isEmpty }
 
     func translate(
         _ texts: [String],
@@ -25,18 +26,42 @@ struct FormatPreservingTranslator: Translator, @unchecked Sendable {
         to target: TargetLanguage,
         context: SelectionFetcher.TextContext?
     ) -> AsyncThrowingStream<TranslationStreamEvent, Error> {
-        let segments = prepared.segmentsToTranslate
-        if segments.isEmpty {
+        if prepared.isStandaloneCodeExplanation, let block = prepared.codeBlocksToExplain.first {
             return AsyncThrowingStream { continuation in
-                do {
-                    continuation.yield(.delta(try checkedRestored([], target: target)))
-                    continuation.finish()
-                } catch {
-                    continuation.finish(throwing: error)
+                Task {
+                    do {
+                        var lastPartial = ""
+                        let hint = block.language.isEmpty ? nil : block.language
+                        for try await event in base.explainCodeStreaming(block.code, languageHint: hint, to: target, context: context) {
+                            switch event {
+                            case .delta(let partial):
+                                lastPartial = partial
+                                continuation.yield(.delta(partial))
+                            case .validated(let value):
+                                lastPartial = value
+                                let failures = TranslationValidator.validateCodeExplanation(input: block.code, output: value, target: target)
+                                if failures.isEmpty {
+                                    continuation.yield(.validated(value))
+                                }
+                            case .reset(let reason):
+                                lastPartial = ""
+                                continuation.yield(.reset(reason: reason))
+                            }
+                        }
+                        let failures = TranslationValidator.validateCodeExplanation(input: block.code, output: lastPartial, target: target)
+                        if !failures.isEmpty {
+                            throw TranslationError.qualityFailures(failures)
+                        }
+                        continuation.finish()
+                    } catch {
+                        continuation.finish(throwing: error)
+                    }
                 }
             }
         }
-        if segments.count != 1 {
+
+        let segments = prepared.segmentsToTranslate
+        if !prepared.codeBlocksToExplain.isEmpty || segments.count > 1 {
             return AsyncThrowingStream { continuation in
                 Task {
                     do {
@@ -46,6 +71,16 @@ struct FormatPreservingTranslator: Translator, @unchecked Sendable {
                     } catch {
                         continuation.finish(throwing: error)
                     }
+                }
+            }
+        }
+        if segments.isEmpty {
+            return AsyncThrowingStream { continuation in
+                do {
+                    continuation.yield(.delta(try checkedRestored([], target: target)))
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
                 }
             }
         }
@@ -91,29 +126,83 @@ struct FormatPreservingTranslator: Translator, @unchecked Sendable {
         context: SelectionFetcher.TextContext?
     ) async throws -> String {
         let segments = prepared.segmentsToTranslate
-        if segments.isEmpty {
+        let codeBlocks = prepared.codeBlocksToExplain
+
+        if segments.isEmpty && codeBlocks.isEmpty {
             return try checkedRestored([], target: target)
         }
-        let translated: [String]
-        let inherited: TranslationSoftWarning?
-        do {
-            translated = try await base.translate(segments, to: target, context: context)
-            inherited = nil
-        } catch let warning as TranslationSoftWarning {
-            translated = warning.outputs
-            inherited = warning
+
+        if codeBlocks.isEmpty {
+            let translated: [String]
+            let inherited: TranslationSoftWarning?
+            do {
+                translated = try await base.translate(segments, to: target, context: context)
+                inherited = nil
+            } catch let warning as TranslationSoftWarning {
+                translated = warning.outputs
+                inherited = warning
+            }
+            return try checkedRestored(translated, target: target, inherited: inherited)
         }
-        return try checkedRestored(translated, target: target, inherited: inherited)
+
+        // Pure standalone code block (batch entry point).
+        if segments.isEmpty && codeBlocks.count == 1 {
+            let block = codeBlocks[0]
+            let hint = block.language.isEmpty ? nil : block.language
+            let explanation = try await base.explainCode(block.code, languageHint: hint, to: target, context: context)
+            let failures = TranslationValidator.validateCodeExplanation(input: block.code, output: explanation, target: target)
+            if !failures.isEmpty { throw TranslationError.qualityFailures(failures) }
+            return prepared.restore(translatedSegments: [], codeExplanations: [explanation])
+        }
+
+        // Mixed prose + fenced code block(s): run prose translation and code explanations concurrently.
+        async let proseTask: (translated: [String], warning: TranslationSoftWarning?) = {
+            guard !segments.isEmpty else { return ([], nil) }
+            do {
+                return (try await base.translate(segments, to: target, context: context), nil)
+            } catch let warning as TranslationSoftWarning {
+                return (warning.outputs, warning)
+            }
+        }()
+
+        async let explanationsTask: [String] = try await withThrowingTaskGroup(of: (Int, String).self) { group in
+            for (idx, block) in codeBlocks.enumerated() {
+                group.addTask {
+                    let hint = block.language.isEmpty ? nil : block.language
+                    let explanation = try await base.explainCode(block.code, languageHint: hint, to: target, context: context)
+                    let failures = TranslationValidator.validateCodeExplanation(input: block.code, output: explanation, target: target)
+                    if !failures.isEmpty { throw TranslationError.qualityFailures(failures) }
+                    return (idx, explanation)
+                }
+            }
+            var ordered = Array(repeating: "", count: codeBlocks.count)
+            for try await (idx, explanation) in group {
+                ordered[idx] = explanation
+            }
+            return ordered
+        }
+
+        let (proseResult, explanations) = try await (proseTask, explanationsTask)
+        return try checkedRestored(
+            proseResult.translated,
+            codeExplanations: explanations,
+            target: target,
+            inherited: proseResult.warning
+        )
     }
 
     /// Validate the complete restored display, including prose hidden from base segments.
     /// Preserve every base flag; restoration cannot downgrade a hard failure.
-    private func checkedRestored(_ translations: [String], target: TargetLanguage,
+    private func checkedRestored(_ translations: [String], codeExplanations: [String] = [], target: TargetLanguage,
                                  inherited: TranslationSoftWarning? = nil) throws -> String {
         let segments = prepared.segmentsToTranslate
         guard translations.count == segments.count,
               translations.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
             throw TranslationError.parse("保格式译文数量不一致或包含空项，结果不完整。")
+        }
+        guard codeExplanations.count == prepared.codeBlocksToExplain.count,
+              codeExplanations.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
+            throw TranslationError.parse("代码说明数量不一致或包含空项，结果不完整。")
         }
         if let inherited {
             guard inherited.hasCompleteSnapshot, inherited.target == target,
@@ -122,11 +211,20 @@ struct FormatPreservingTranslator: Translator, @unchecked Sendable {
                 throw TranslationError.parse("保格式候选原文或质量结果无法对应。")
             }
         }
-        let restored = prepared.restore(translatedSegments: translations)
-        var complete = TranslationValidator.validate(input: prepared.displayOriginal, output: restored, target: target)
-        if TranslationValidator.hasUntranslatedProseUnit(input: prepared.displayOriginal, output: restored, target: target),
-           !complete.contains(.underTranslated) {
-            complete.append(.underTranslated)
+        let restored = prepared.restore(translatedSegments: translations, codeExplanations: codeExplanations)
+        var complete: [TranslationValidator.Failure] = []
+        if let prosePair = prepared.proseOnlyPair(translatedSegments: translations) {
+            complete = TranslationValidator.validate(input: prosePair.original, output: prosePair.restored, target: target)
+            if TranslationValidator.hasUntranslatedProseUnit(input: prosePair.original, output: prosePair.restored, target: target),
+               !complete.contains(.underTranslated) {
+                complete.append(.underTranslated)
+            }
+        } else if prepared.codeBlocksToExplain.isEmpty {
+            complete = TranslationValidator.validate(input: prepared.displayOriginal, output: restored, target: target)
+            if TranslationValidator.hasUntranslatedProseUnit(input: prepared.displayOriginal, output: restored, target: target),
+               !complete.contains(.underTranslated) {
+                complete.append(.underTranslated)
+            }
         }
         let baseFailures: [TranslationValidator.Failure] = inherited.map { warning in
             warning.itemFailures.flatMap { $0 } + warning.additionalFailures

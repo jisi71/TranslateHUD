@@ -48,8 +48,8 @@ enum SelectionFlow {
             )
         case .ready(let ready):
             let translator = progress.mapTranslator?(ready.translator) ?? ready.translator
-            if prepared.segmentsToTranslate.count > 1 {
-                // 多真分段：批量按段送译，再拼回一条译文。
+            if prepared.segmentsToTranslate.count > 1 || (!prepared.isStandaloneCodeExplanation && !prepared.codeBlocksToExplain.isEmpty) {
+                // 多真分段或「文字 + 围栏代码块」混排：批量按段送译/说明，再拼回一条译文。
                 progress.start(
                     translator: translator,
                     originals: [selection.text],

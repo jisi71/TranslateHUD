@@ -25,6 +25,7 @@ enum TranslationError: Error, LocalizedError, Sendable {
 
 protocol Translator: Sendable {
     var allowsAutomaticLineFallback: Bool { get }
+    var expectsLineAlignment: Bool { get }
     /// 批量：把每条 text 翻译为指定目标语言；已是目标语言的文本直通返回。
     /// 返回数组顺序与输入一致，长度相同。
     /// `context` 是选区前后文，只供消歧；nil 时请求与只发送原文相同。
@@ -45,10 +46,59 @@ protocol Translator: Sendable {
         to target: TargetLanguage,
         context: SelectionFetcher.TextContext?
     ) -> AsyncThrowingStream<TranslationStreamEvent, Error>
+
+    /// 说明一段代码的作用与执行效果（非逐词翻译）。
+    func explainCode(
+        _ code: String,
+        languageHint: String?,
+        to target: TargetLanguage,
+        context: SelectionFetcher.TextContext?
+    ) async throws -> String
+
+    /// 流式说明一段代码的作用与执行效果。
+    func explainCodeStreaming(
+        _ code: String,
+        languageHint: String?,
+        to target: TargetLanguage,
+        context: SelectionFetcher.TextContext?
+    ) -> AsyncThrowingStream<TranslationStreamEvent, Error>
 }
 
 extension Translator {
     var allowsAutomaticLineFallback: Bool { true }
+    var expectsLineAlignment: Bool { true }
+
+    func explainCode(
+        _ code: String,
+        languageHint: String?,
+        to target: TargetLanguage,
+        context: SelectionFetcher.TextContext?
+    ) async throws -> String {
+        _ = languageHint
+        let result = try await translate([code], to: target, context: context)
+        guard result.count == 1 else { throw TranslationError.parse("代码说明结果数量不一致，结果不完整。") }
+        return result[0]
+    }
+
+    func explainCodeStreaming(
+        _ code: String,
+        languageHint: String?,
+        to target: TargetLanguage,
+        context: SelectionFetcher.TextContext?
+    ) -> AsyncThrowingStream<TranslationStreamEvent, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    let result = try await explainCode(code, languageHint: languageHint, to: target, context: context)
+                    continuation.yield(.delta(result))
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
 
     func translateStreaming(
         _ text: String,

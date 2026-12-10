@@ -11,7 +11,7 @@ enum TranslationValidator {
         case refusalDetected    // 输出含「I cannot translate / 抱歉无法...」之类拒绝词
         case codeFenceWrapped   // 整段被 ``` 包裹（应当只有内层译文）
         case underTranslated    // 部分翻译：bare identifier 没翻译（snake_case 或长 ASCII 单词大量保留）
-        case missingTargetLanguageContent // 短专有名词只返回原文，没有任何目标语言信息
+        case missingTargetLanguageContent // 短拉丁名字只返回原文，没有任何目标语言信息
 
         var explanation: String {
             switch self {
@@ -102,7 +102,8 @@ enum TranslationValidator {
     /// 不靠词表。不算进去的：围栏代码（``` / ~~~）、行内代码（`…`）、Markdown 结构占位符
     /// （⟦MD:fence|icode|link|table|bound|pipe:N⟧）、邮箱、网址、路径、版本号、文件名、
     /// 驼峰/蛇形代码标识符，以及无序字母串、密码类随机串。
-    /// 「原名（中文）」或「中文（原名）」算这个词已经翻译。
+    /// 「原名（中文）」、「中文（原名）」或「原名 - 一句目标语介绍」算这个名字已经翻译。
+    /// 介绍格式只认名字本身（整段就是这个名字，或名字紧挨着介绍），不放过整段没译的散文。
     /// 原文里已经有汉字时，零星英文词不再单独凑成「翻了一半」。
     static func isUnderTranslated(input: String, output: String, target: TargetLanguage,
                                   observe: ((Observation.Event) throws -> Void)? = nil) -> Bool {
@@ -352,6 +353,10 @@ enum TranslationValidator {
         target: TargetLanguage
     ) -> (unresolved: Int, total: Int) {
         let tokens = extractIdentifierTokens(from: input).filter { !isOpaqueSecret($0) && !isRetainedCodeToken($0) }
+        // 整段就是一个名字，而且译文是「原名 - 一句介绍」时，名字里的每个词都算已经交代过。
+        if isStandaloneNameIntroduction(input: input, output: output, target: target) {
+            return (0, tokens.count)
+        }
         guard !tokens.isEmpty else { return (0, 0) }
         // 输出侧同样先抹代码/占位/URL 等，再抹「中文（原名）」括注，再查 identifier 是否仍在正文。
         let searchable = maskingResolvedSpans(maskingLexicalProtection(output), target: target)
@@ -514,6 +519,11 @@ enum TranslationValidator {
     }
 
     private static func hasLocalizedGloss(_ token: String, in output: String, target: TargetLanguage) -> Bool {
+        hasParentheticalGloss(token, in: output, target: target)
+            || hasDashIntroduction(token, in: output, target: target)
+    }
+
+    private static func hasParentheticalGloss(_ token: String, in output: String, target: TargetLanguage) -> Bool {
         let pattern = NSRegularExpression.escapedPattern(for: token) + #"\s*[（(]([^）)]+)[）)]"#
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return false }
         let range = NSRange(output.startIndex..<output.endIndex, in: output)
@@ -522,6 +532,154 @@ enum TranslationValidator {
             let gloss = String(output[glossRange])
             return target == .chinese ? containsHan(gloss) : isAlreadyInTarget(text: gloss, target: target)
         }
+    }
+
+    /// 整段选区（可带外层引号或标点）是一个名字，译文以这个名字开头，再用破折号接一句目标语介绍。
+    /// 分隔符用 ` - `。也认紧贴的连字符、短破折号和长破折号，避免模型少打空格就被红条丢掉。
+    private static func isStandaloneNameIntroduction(input: String, output: String, target: TargetLanguage) -> Bool {
+        guard let core = standaloneNameCore(input) else { return false }
+        let rendered = output.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let nameEnd = namePrefixEnd(core, in: rendered) else { return false }
+        return dashIntroductionFollows(rendered, from: nameEnd, target: target, repeatedName: core)
+    }
+
+    /// 去掉外层引号和标点后，看起来像一个名字，而不是一句话。
+    /// 单词不论大小写都算（`Stripe`、`iPhone`）。多个词必须是首字母大写或全大写，
+    /// 中间可以有 of/the 这类虚词，这样 `Bank of America` 算名字，`please restart the service` 不算。
+    private static func standaloneNameCore(_ raw: String) -> String? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.contains(where: \.isNewline) else { return nil }
+        let core = strippingEdgePunctuation(trimmed).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !core.isEmpty, !core.contains(where: { "?!？！;；。".contains($0) }) else { return nil }
+        let words = core.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard (1...6).contains(words.count) else { return nil }
+        let letterCount = core.unicodeScalars.filter { CharacterSet.letters.contains($0) }.count
+        guard letterCount >= 2 else { return nil }
+        if isProtectedLiteral(core) || isOnlyRetainedIdentifierText(core) { return nil }
+        if words.count == 1 {
+            return isRetainedCodeToken(words[0]) ? nil : core
+        }
+        for word in words {
+            let bare = strippingEdgePunctuation(word)
+            guard !bare.isEmpty else { continue }
+            if nameParticles.contains(bare.lowercased()) { continue }
+            if !bare.contains(where: { $0.isASCII && $0.isUppercase }) { return nil }
+        }
+        return core
+    }
+
+    private static let nameParticles: Set<String> = [
+        "of", "the", "and", "de", "da", "del", "van", "von", "di", "la", "le", "du", "bin", "al"
+    ]
+
+    private static func strippingEdgePunctuation(_ text: String) -> String {
+        func isEdge(_ character: Character) -> Bool {
+            character.unicodeScalars.allSatisfy { scalar in
+                CharacterSet.punctuationCharacters.contains(scalar) || CharacterSet.symbols.contains(scalar)
+            }
+        }
+        var core = text
+        while let first = core.first, isEdge(first) { core.removeFirst() }
+        while let last = core.last, isEdge(last) { core.removeLast() }
+        return core
+    }
+
+    private static func namePrefixEnd(_ name: String, in text: String) -> String.Index? {
+        var index = text.startIndex
+        while index < text.endIndex {
+            let character = text[index]
+            if character.isWhitespace || nameIntroClosers.contains(character) {
+                index = text.index(after: index)
+                continue
+            }
+            break
+        }
+        guard index < text.endIndex, text[index...].hasPrefix(name) else { return nil }
+        let end = text.index(index, offsetBy: name.count)
+        if end < text.endIndex, isIdentifierCharacter(text[end]) { return nil }
+        return end
+    }
+
+    private static let nameIntroDashes: Set<Character> = ["-", "\u{2013}", "\u{2014}", "\u{2015}", "\u{2212}", "\u{FF0D}"]
+    private static let nameIntroClosers: Set<Character> = [
+        "\"", "“", "”", "„", "‟", "«", "»", "「", "」", "『", "』", "'", "‘", "’", "(", ")", "（", "）"
+    ]
+
+    private static func hasDashIntroduction(_ token: String, in output: String, target: TargetLanguage) -> Bool {
+        var search = output.startIndex
+        while let found = output.range(of: token, range: search..<output.endIndex) {
+            let beforeOK = found.lowerBound == output.startIndex
+                || !isIdentifierCharacter(output[output.index(before: found.lowerBound)])
+            let afterOK = found.upperBound == output.endIndex
+                || !isIdentifierCharacter(output[found.upperBound])
+            if beforeOK && afterOK,
+               dashIntroductionFollows(output, from: found.upperBound, target: target, repeatedName: token) {
+                return true
+            }
+            search = found.upperBound
+        }
+        return false
+    }
+
+    /// 破折号后面要有一句目标语，至少 4 个目标文字，而且目标文字要比夹带的拉丁字母多。
+    /// 名字可以在破折号后再出现一次（`Stripe - Stripe 是一家……`）。后面如果又接回大段英文，这句介绍仍然算数，其余英文词另计。
+    private static func dashIntroductionFollows(
+        _ text: String,
+        from start: String.Index,
+        target: TargetLanguage,
+        repeatedName: String?
+    ) -> Bool {
+        let nonLatin: Set<TargetLanguage> = [.chinese, .japanese, .korean, .russian, .arabic]
+        guard nonLatin.contains(target) else { return false }
+        var index = start
+        while index < text.endIndex {
+            let character = text[index]
+            if character.isWhitespace || nameIntroClosers.contains(character) {
+                index = text.index(after: index)
+                continue
+            }
+            break
+        }
+        guard index < text.endIndex, nameIntroDashes.contains(text[index]) else { return false }
+        index = text.index(after: index)
+        while index < text.endIndex, text[index].isWhitespace {
+            index = text.index(after: index)
+        }
+        if let repeatedName, !repeatedName.isEmpty {
+            index = skippingRepeatedName(repeatedName, in: text, from: index)
+        }
+        var script = 0
+        var asciiLetters = 0
+        var latinRun = 0
+        var counted = 0
+        while index < text.endIndex, counted < 80 {
+            let character = text[index]
+            if character.isNewline { break }
+            if character.isASCII, character.isLetter {
+                latinRun += 1
+                if latinRun >= 4 {
+                    // 连续 4 个拉丁字母算另一个英文词，不把它算进介绍。
+                    asciiLetters = max(0, asciiLetters - 3)
+                    break
+                }
+                asciiLetters += 1
+            } else {
+                latinRun = 0
+                if isTargetScriptCharacter(character, target: target) { script += 1 }
+            }
+            index = text.index(after: index)
+            counted += 1
+        }
+        return script >= 4 && script > asciiLetters
+    }
+
+    private static func skippingRepeatedName(_ name: String, in text: String, from index: String.Index) -> String.Index {
+        guard text[index...].hasPrefix(name) else { return index }
+        let end = text.index(index, offsetBy: name.count)
+        if end < text.endIndex, isIdentifierCharacter(text[end]) { return index }
+        var cursor = end
+        while cursor < text.endIndex, text[cursor].isWhitespace { cursor = text.index(after: cursor) }
+        return cursor
     }
 
     /// 抹掉「中文（原名）」和括注里的目标语言，避免把已经解释过的专名再算成没翻译。
@@ -663,8 +821,8 @@ enum TranslationValidator {
         return true
     }
 
-    /// 中文目标下，短品牌名/人名/术语不允许只返回拉丁原文。没有公认译名时，模型应输出
-    /// “原名 + 中文类别说明”，因此至少需要出现一个汉字。
+    /// 中文目标下，短拉丁名字不允许只返回原文。品牌应写成「原名 - 一句中文介绍」，
+    /// 已有中文译名的地名和名人应写成译名。两种合格译文里都至少有一个汉字。
     private static func isMissingTargetLanguageContent(
         input: String,
         output: String,

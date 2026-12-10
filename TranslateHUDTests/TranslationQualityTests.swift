@@ -528,3 +528,190 @@ extension TranslationQualityTests {
         XCTAssertTrue(TranslationSoftWarning.isOnlyUnderTranslated(unchanged))
     }
 }
+
+extension TranslationQualityTests {
+    func testStandaloneBrandIntroductionIsShownInsteadOfQualityFailure() {
+        let introduction = "Stripe - 一家做在线支付的公司"
+        let sources = [
+            "Stripe",
+            "Stripe\u{201D}",
+            "\u{201C}Stripe\u{201D}",
+            "\"Stripe\"",
+            "Stripe."
+        ]
+        for source in sources {
+            let failures = TranslationValidator.validate(input: source, output: introduction, target: .chinese)
+            XCTAssertEqual(failures, [], source)
+            XCTAssertTrue(TranslationValidator.shouldPreserveReadableOutput(input: source, output: introduction, target: .chinese), source)
+        }
+        let variants = [
+            "Stripe-一家做在线支付的公司",
+            "Stripe\u{2014}一家做在线支付的公司",
+            "Stripe \u{2013} 一家做在线支付的公司",
+            "Stripe\u{FF0D}一家做在线支付的公司",
+            "Stripe\u{201D} - 一家做在线支付的公司",
+            "Stripe - Stripe 是一家做在线支付的公司"
+        ]
+        for output in variants {
+            XCTAssertEqual(
+                TranslationValidator.validate(input: "Stripe\u{201D}", output: output, target: .chinese),
+                [],
+                output
+            )
+        }
+        XCTAssertEqual(
+            TranslationValidator.validate(
+                input: "OpenAI",
+                output: "OpenAI - 一家研究人工智能的公司",
+                target: .chinese
+            ),
+            []
+        )
+        XCTAssertEqual(
+            TranslationValidator.validate(
+                input: "iPhone",
+                output: "iPhone - 苹果公司推出的智能手机",
+                target: .chinese
+            ),
+            []
+        )
+        XCTAssertEqual(
+            TranslationValidator.validate(
+                input: "Bank of America",
+                output: "Bank of America - 一家总部位于美国的银行",
+                target: .chinese
+            ),
+            []
+        )
+    }
+
+    func testBareBrandEchoStillFailsQualityCheck() {
+        for source in ["Stripe", "Stripe\u{201D}", "OpenAI"] {
+            let failures = TranslationValidator.validate(input: source, output: source, target: .chinese)
+            XCTAssertTrue(failures.contains(.echoedInput), source)
+            XCTAssertTrue(failures.contains(.missingTargetLanguageContent), source)
+            XCTAssertFalse(TranslationSoftWarning.isOnlyUnderTranslated(failures), source)
+            XCTAssertFalse(TranslationValidator.shouldPreserveReadableOutput(input: source, output: source, target: .chinese), source)
+        }
+        let englishIntro = TranslationValidator.validate(
+            input: "Stripe",
+            output: "Stripe - a company that processes online payments",
+            target: .chinese
+        )
+        XCTAssertTrue(englishIntro.contains(.missingTargetLanguageContent), "\(englishIntro)")
+        XCTAssertFalse(TranslationSoftWarning.isOnlyUnderTranslated(englishIntro))
+    }
+
+    func testEstablishedPlaceAndPersonNamesDoNotNeedAnIntroduction() {
+        let accepted = [
+            ("London", "伦敦"),
+            ("Musk", "马斯克"),
+            ("New York", "纽约"),
+            ("Elon Musk", "埃隆·马斯克")
+        ]
+        for (input, output) in accepted {
+            let failures = TranslationValidator.validate(input: input, output: output, target: .chinese)
+            XCTAssertEqual(failures, [], input)
+            XCTAssertFalse(output.contains(" - "), input)
+        }
+        let echoed = TranslationValidator.validate(input: "London", output: "London", target: .chinese)
+        XCTAssertTrue(echoed.contains(.echoedInput))
+        XCTAssertTrue(echoed.contains(.missingTargetLanguageContent))
+    }
+
+    func testMedicalTermsAndAbbreviationsAreNotExemptedAsNameIntroductions() {
+        XCTAssertEqual(
+            TranslationValidator.validate(input: "Aspirin", output: "阿司匹林", target: .chinese),
+            []
+        )
+        XCTAssertEqual(
+            TranslationValidator.validate(input: "Metformin", output: "二甲双胍", target: .chinese),
+            []
+        )
+        XCTAssertEqual(
+            TranslationValidator.validate(
+                input: "Take aspirin after breakfast.",
+                output: "早餐后服用阿司匹林。",
+                target: .chinese
+            ),
+            []
+        )
+        for echoed in ["Aspirin", "Metformin", "HTTP", "HIV"] {
+            let failures = TranslationValidator.validate(input: echoed, output: echoed, target: .chinese)
+            XCTAssertTrue(
+                failures.contains(.echoedInput) || failures.contains(.missingTargetLanguageContent),
+                "\(echoed) \(failures)"
+            )
+            XCTAssertFalse(TranslationSoftWarning.isOnlyUnderTranslated(failures), echoed)
+        }
+    }
+
+    func testOrdinaryProseEchoIsStillAHardFailure() {
+        let prose = "Please update the configuration before restarting the service today"
+        let echoed = TranslationValidator.validate(input: prose, output: prose, target: .chinese)
+        XCTAssertTrue(echoed.contains(.echoedInput), "\(echoed)")
+        XCTAssertFalse(TranslationSoftWarning.isOnlyUnderTranslated(echoed))
+        XCTAssertFalse(TranslationValidator.shouldPreserveReadableOutput(input: prose, output: prose, target: .chinese))
+
+        let mentioned = "Stripe bought a company and then expanded into Europe last year with several new products."
+        let mentionedEcho = TranslationValidator.validate(input: mentioned, output: mentioned, target: .chinese)
+        XCTAssertTrue(mentionedEcho.contains(.echoedInput), "\(mentionedEcho)")
+        XCTAssertFalse(TranslationSoftWarning.isOnlyUnderTranslated(mentionedEcho))
+        XCTAssertEqual(
+            TranslationValidator.validate(
+                input: mentioned,
+                output: "Stripe 收购了一家公司，随后在去年带着几款新产品扩展到了欧洲。",
+                target: .chinese
+            ),
+            [],
+            "a name inside a translated sentence does not need an introduction"
+        )
+
+        for literal in ["https://stripe.com", "billing@stripe.com", "/var/log/stripe.log", "v1.2.0"] {
+            XCTAssertEqual(
+                TranslationValidator.validate(input: literal, output: literal, target: .chinese),
+                [],
+                literal
+            )
+        }
+    }
+
+    func testStandaloneNamePromptAsksForDashIntroductionWithoutChineseLeakage() {
+        let stream = OpenAICompatibleTranslator.streamSystemPrompt(target: .chinese, strict: false)
+        XCTAssertTrue(stream.contains("Stripe - 一家做在线支付的公司"))
+        XCTAssertTrue(stream.contains("`London` → `伦敦`"))
+        XCTAssertTrue(stream.contains("`Musk` → `马斯克`"))
+        XCTAssertTrue(stream.contains("` - ` (space, hyphen, space)"))
+        XCTAssertTrue(stream.contains("medical terms, drug names, or abbreviations"))
+        XCTAssertTrue(stream.contains("Do not rewrite a sentence or paragraph"))
+        XCTAssertFalse(stream.contains("explanations, or preamble"))
+
+        let strict = OpenAICompatibleTranslator.streamSystemPrompt(target: .chinese, strict: true)
+        XCTAssertTrue(strict.contains("do not echo it and do not translate it as a dictionary word"))
+        XCTAssertTrue(strict.contains("Stripe - 一家做在线支付的公司"))
+
+        let batch = OpenAICompatibleTranslator.batchSystemPrompt(target: .chinese, strict: true)
+        XCTAssertTrue(batch.contains("Standalone name"))
+        XCTAssertTrue(batch.contains("one JSON item's text"))
+        XCTAssertTrue(batch.contains("NEVER translate outer protocol keys"))
+
+        for target in [TargetLanguage.japanese, .german, .korean, .arabic] {
+            for prompt in [
+                OpenAICompatibleTranslator.streamSystemPrompt(target: target, strict: true),
+                OpenAICompatibleTranslator.batchSystemPrompt(target: target, strict: false)
+            ] {
+                XCTAssertTrue(prompt.contains("Standalone name"), target.rawValue)
+                XCTAssertFalse(prompt.contains("一家做在线支付"), target.rawValue)
+                XCTAssertFalse(prompt.contains("伦敦"), target.rawValue)
+                XCTAssertFalse(
+                    prompt.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) },
+                    target.rawValue
+                )
+            }
+        }
+
+        let terms = OpenAICompatibleTermExplainer.systemPrompt(language: .chinese, strict: true)
+        XCTAssertFalse(terms.contains("Standalone name"))
+        XCTAssertFalse(terms.contains("Stripe -"))
+    }
+}

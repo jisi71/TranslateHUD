@@ -296,5 +296,62 @@ test('non-Chinese strict batch and stream prompts contain no Chinese examples an
     assert.match(streamSys, /Priority 1/)
     assert.match(streamSys, /Preserve the EXACT number of input lines/)
     assert.equal(/[\u4E00-\u9FFF]/.test(streamSys), false, `stream ${language} leaked Chinese characters`)
+    assert.match(batchSys, /Standalone name/)
+    assert.match(streamSys, /Standalone name/)
+    assert.equal(batchSys.includes('一家做在线支付'), false)
+    assert.equal(streamSys.includes('伦敦'), false)
   }
+})
+
+test('Chinese prompts ask a standalone brand for a dash introduction and leave terms alone', () => {
+  const stream = prepare({
+    model: 'trial',
+    stream: true,
+    messages: [
+      { role: 'system', content: 'Translate into Simplified Chinese (简体中文).' },
+      { role: 'user', content: 'Stripe' }
+    ]
+  }, 'Stripe')
+  const streamSys = systemContent(stream)
+  assert.match(streamSys, /Stripe - 一家做在线支付的公司/)
+  assert.match(streamSys, /`London` → `伦敦`/)
+  assert.match(streamSys, /`Musk` → `马斯克`/)
+  assert.match(streamSys, /` - ` \(space, hyphen, space\)/)
+  assert.match(streamSys, /medical terms, drug names, or abbreviations/)
+  assert.match(streamSys, /Do not rewrite a sentence or paragraph/)
+  assert.equal(streamSys.includes('explanations, or preamble'), false)
+
+  const strict = prepare({
+    model: 'trial',
+    stream: true,
+    messages: [
+      { role: 'system', content: 'previous attempt failed. Translate into Simplified Chinese (简体中文).' },
+      { role: 'user', content: 'Stripe' }
+    ]
+  }, 'Stripe')
+  assert.match(systemContent(strict), /do not echo it and do not translate it as a dictionary word/)
+  assert.match(systemContent(strict), /Stripe - 一家做在线支付的公司/)
+
+  const batch = prepare({
+    model: 'trial',
+    messages: [
+      { role: 'system', content: 'previous attempt failed. Translate into Simplified Chinese (简体中文).' },
+      { role: 'user', content: JSON.stringify([{ i: 0, text: 'Stripe' }]) }
+    ]
+  }, 'Stripe')
+  const batchSys = systemContent(batch)
+  assert.match(batchSys, /Standalone name/)
+  assert.match(batchSys, /one JSON item's text/)
+  assert.match(batchSys, /NEVER translate outer protocol keys/)
+  assert.match(batchSys, /Stripe - 一家做在线支付的公司/)
+
+  const terms = prepare({
+    model: 'trial',
+    messages: [
+      { role: 'system', content: 'Every "explanation" must be concise Simplified Chinese, one or two sentences.' },
+      { role: 'user', content: JSON.stringify({ texts: ['Stripe'] }) }
+    ]
+  }, 'Stripe')
+  assert.equal(systemContent(terms).includes('Standalone name'), false)
+  assert.equal(systemContent(terms).includes('Stripe -'), false)
 })

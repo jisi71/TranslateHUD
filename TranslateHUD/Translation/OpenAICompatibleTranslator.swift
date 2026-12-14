@@ -106,41 +106,7 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
             screenshotDiagnostics ? stage : TranslationError.parse(message)
         }
 
-        let example = compactExample(for: target)
-        let strictPrefix = strict ? """
-        CRITICAL RETRY: A previous attempt failed because translatable non-L text was echoed unchanged.
-        Translate EVERY meaningful non-L word and identifier inside each item's "text" value—including non-L words embedded in L sentences, ALL-CAPS or TitleCase dictionary words used as project/product names, bare function/variable/component names, camelCase/PascalCase/snake_case identifiers, and JSON keys *inside* cell text.
-        STILL keep all Priority 1 items strictly verbatim: URLs, file paths, emails, random/opaque alphanumeric strings, hashes, numbers, dates, versions, structural punctuation, and text already in L.
-        NEVER translate outer protocol keys (`results`, `i`, `t`).
-
-        """ : ""
-
-        let systemPrompt = """
-        Translate into \(target.promptName). Call that language L. Write naturally for an L reader.
-        \(strictPrefix)The input is a JSON array of objects, each with an index and a "text" string. Translate only each item's "text" value into L.
-
-        Priority 1 — Keep strictly verbatim (character-for-character; never translate, split, or alter):
-        - URLs, file/URI paths, email addresses
-        - Random or opaque alphanumeric IDs/strings, hashes, hex tokens (e.g. `qZk7mX91V`, `a3f9c2e1`)
-        - Numbers, dates (e.g. `2026-05-12`), version strings (e.g. `v0.4.12`), standard ISO/technical/model codes (e.g. `UTF-8`, `USD`, `DIN 52328`)
-        - Structural punctuation (`{}`, `[]`, `()`, quotes, commas, colons, semicolons, `=`)
-        - Text already in L
-
-        Priority 2 — Translate EVERY remaining non-L token with clear meaning into L:
-        - Ordinary words, phrases, sentences, and common everyday measurement units (translate units naturally into L when idiomatic for L readers), including non-L words embedded inside L sentences (never leave a mixed L + non-L cell unchanged).
-        - ALL-CAPS or TitleCase dictionary words in the source language, even when used as a project, product, or codename: always translate their word meaning.
-        - Code identifiers and UI/code labels: `camelCase`, `PascalCase`, `snake_case`, `kebab-case`, function/variable/component names, and JSON keys appearing *inside* a cell's text value (translate into L when L differs from the identifier's language).
-        - Mixed cells: when a cell combines translatable text with Priority 1 items, translate only the meaningful non-L text and keep every Priority 1 item verbatim.
-        - Only for proper nouns with NO ordinary dictionary meaning: use the established L name; if none exists, keep the original and append a short L category in parentheses.
-
-        \(example)
-
-        Output protocol:
-        - Output ONLY a strict JSON object: {"results":[{"i": <index>, "t": <translated>}]}.
-        - Include every input index exactly once.
-        - NEVER translate or rename outer protocol keys (`results`, `i`, `t`); only translate keys found *inside* a cell's `"text"` string.
-        - No explanations, no markdown code fences.
-        """
+        let systemPrompt = Self.batchSystemPrompt(target: target, strict: strict)
 
         let inputArr: [[String: Any]] = texts.enumerated().map { index, text in
             var item: [String: Any] = ["i": index, "text": text]
@@ -418,12 +384,55 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
         return BatchQuality(raw: raw, applied: all)
     }
 
-    // MARK: - 流式
+    // MARK: - 流式与代码说明
+
+    private enum StreamMode: Sendable {
+        case translate
+        case explainCode(languageHint: String?)
+    }
+
+    func explainCode(
+        _ code: String,
+        languageHint: String?,
+        to target: TargetLanguage,
+        context: SelectionFetcher.TextContext? = nil
+    ) async throws -> String {
+        var latest = ""
+        for try await event in explainCodeStreaming(code, languageHint: languageHint, to: target, context: context) {
+            switch event {
+            case .delta(let partial): latest = partial
+            case .validated(let value): latest = value
+            case .reset: latest = ""
+            }
+        }
+        guard !latest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw TranslationError.parse("服务返回了空代码说明，请重试或更换模型。")
+        }
+        return latest
+    }
+
+    func explainCodeStreaming(
+        _ code: String,
+        languageHint: String?,
+        to target: TargetLanguage,
+        context: SelectionFetcher.TextContext? = nil
+    ) -> AsyncThrowingStream<TranslationStreamEvent, Error> {
+        runStream(text: code, to: target, context: context, mode: .explainCode(languageHint: languageHint))
+    }
 
     func translateStreaming(
         _ text: String,
         to target: TargetLanguage,
         context: SelectionFetcher.TextContext? = nil
+    ) -> AsyncThrowingStream<TranslationStreamEvent, Error> {
+        runStream(text: text, to: target, context: context, mode: .translate)
+    }
+
+    private func runStream(
+        text: String,
+        to target: TargetLanguage,
+        context: SelectionFetcher.TextContext?,
+        mode: StreamMode
     ) -> AsyncThrowingStream<TranslationStreamEvent, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
@@ -440,6 +449,7 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
                                 to: target,
                                 strict: strict,
                                 context: context,
+                                mode: mode,
                                 using: retrySession ?? session,
                                 continuation: continuation,
                                 attemptHeaders: await billing?.headers(attemptIndex: attemptIndex, qualityRetry: strict) ?? [:],
@@ -448,8 +458,10 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
                             continuation.finish()
                             return
                         } catch let rejection as QualityRejected {
-                            if rejection.complete, let warning = TranslationSoftWarning.make(sources: [text], candidates: [rejection.output], target: target,
-                                failures: [rejection.failures], model: config.model, origin: "provider.completedStream") {
+                            if case .translate = mode,
+                               rejection.complete,
+                               let warning = TranslationSoftWarning.make(sources: [text], candidates: [rejection.output], target: target,
+                                   failures: [rejection.failures], model: config.model, origin: "provider.completedStream") {
                                 throw warning
                             }
                             let shouldRetry = TranslationAttemptPolicy.shouldRetryQuality(
@@ -490,6 +502,7 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
         to target: TargetLanguage,
         strict: Bool,
         context: SelectionFetcher.TextContext?,
+        mode: StreamMode,
         using session: URLSession,
         continuation: AsyncThrowingStream<TranslationStreamEvent, Error>.Continuation,
         attemptHeaders: [String: String],
@@ -499,43 +512,30 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
             throw TranslationError.missingConfig(config.validationMessage ?? "请打开设置检查 Base URL 和 Model。")
         }
         let framed = TranslationContextPrompt.frame(marked: text, translating: text, context: context)
-        var requestNote = "流式请求(strict=\(strict)) target=\(target.rawValue) inLen=\(text.count)"
+        let logPrefix: String
+        switch mode {
+        case .translate: logPrefix = "流式请求"
+        case .explainCode: logPrefix = "代码说明流式请求"
+        }
+        var requestNote = "\(logPrefix)(strict=\(strict)) target=\(target.rawValue) inLen=\(text.count)"
         if let framed {
             requestNote += " ctx=\(framed.before.count)+\(framed.after.count)"
         }
         AppLog.info(requestNote)
 
-        let example = compactExample(for: target)
-        let strictPrefix = strict ? """
-        CRITICAL RETRY: A previous attempt failed because translatable non-L text was returned unchanged.
-        Translate EVERY meaningful non-L word and identifier—including non-L words embedded in L sentences, ALL-CAPS dictionary words used as names, JSON keys, bare names, and snake_case/camelCase identifiers.
-        STILL keep all Priority 1 items strictly verbatim: URLs, file paths, emails, random/opaque alphanumeric strings, hashes, numbers, dates, versions, structural punctuation, line breaks, indentation, and text already in L.
-
-        """ : ""
-
-        let systemPrompt = """
-        Translate into \(target.promptName). Call that language L. Write naturally for an L reader.
-        \(strictPrefix)Priority 1 — Keep strictly verbatim (character-for-character; never translate, split, or alter):
-        - URLs, file/URI paths, email addresses
-        - Random or opaque alphanumeric IDs/strings, hashes, hex tokens (e.g. `qZk7mX91V`, `a3f9c2e1`)
-        - Numbers, dates (e.g. `2026-05-12`), version strings (e.g. `v1.2.0`), standard ISO/technical codes (e.g. `UTF-8`, `USD`, `HTTP`, `DIN 52328`)
-        - Structural punctuation (`{}`, `[]`, `()`, `"`, `,`, `:`, `;`, `=`), all line breaks, indentation, whitespace, and existing Markdown code fences
-        - Text already in L
-
-        Priority 2 — Translate EVERY remaining non-L token with clear meaning into L:
-        - Ordinary words, phrases, sentences, common everyday measurement units (translate units naturally into L when idiomatic for L readers), comments, and enum-style strings (e.g. `"self_claimed"`, `"pending"`), including non-L words embedded inside L sentences.
-        - ALL-CAPS or TitleCase dictionary words in the source language, even when used as a project/product name.
-        - Code identifiers (`camelCase`, `PascalCase`, `snake_case`, `kebab-case`, function/variable/component names, JSON keys) when L differs from the identifier's language.
-        - Only for proper nouns with NO ordinary dictionary meaning: use the established L name; if none exists, keep the original and append a short L category in parentheses.
-
-        \(example)
-
-        Line & format protocol:
-        - Preserve the EXACT number of input lines (one-to-one line alignment; never merge or split lines).
-        - Do NOT add missing code lines, closing brackets, summaries, outer quotes, explanations, or preamble.
-        - Preserve Markdown code fences only when they already exist in the input; never add new fences.
-        - Output ONLY the translated text.
-        """
+        // 普通翻译（含单独品牌名「原文 - 一句话介绍」）与代码作用说明是两条提示词。
+        // 不能把代码说明分支里那份没有品牌名规则的旧翻译提示词盖回来。
+        let systemPrompt: String
+        switch mode {
+        case .translate:
+            systemPrompt = Self.streamSystemPrompt(target: target, strict: strict)
+        case .explainCode(let languageHint):
+            systemPrompt = Self.codeExplainSystemPrompt(
+                target: target,
+                strict: strict,
+                languageHint: languageHint
+            )
+        }
         // `text` remains the raw selection for echo checks. The user message may also carry the passage.
         let systemContent = framed.map { systemPrompt + $0.translationAddendum } ?? systemPrompt
         let userContent = framed?.userMessage ?? text
@@ -577,12 +577,18 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
             var validatedOutput: String?
 
             func validateOutput() throws {
-                var failures = TranslationValidator.validate(input: text, output: accumulated, target: target)
-                if billing != nil {
-                    let lines = text.filter { $0 == "\n" }.count
-                    if lines >= 2 && lines != accumulated.filter({ $0 == "\n" }).count {
-                        failures.append(.lineStructureChanged)
+                var failures: [TranslationValidator.Failure]
+                switch mode {
+                case .translate:
+                    failures = TranslationValidator.validate(input: text, output: accumulated, target: target)
+                    if billing != nil {
+                        let lines = text.filter { $0 == "\n" }.count
+                        if lines >= 2 && lines != accumulated.filter({ $0 == "\n" }).count {
+                            failures.append(.lineStructureChanged)
+                        }
                     }
+                case .explainCode:
+                    failures = TranslationValidator.validateCodeExplanation(input: text, output: accumulated, target: target)
                 }
                 if !failures.isEmpty {
                     throw QualityRejected(failures: failures, output: accumulated, complete: true)
@@ -723,12 +729,128 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
         }
     }
 
-    // MARK: - Few-shot 示例
+    // MARK: - 提示词
+    // 试用后端 backend/src/trialMessages.js 有一份相同规则。改这里时两边一起改。
+    // 中文例子只放在中文目标的 example 里，避免非中文目标的提示词串进汉字。
 
-    private func compactExample(for target: TargetLanguage) -> String {
+    /// 只在整段就是一个名字时使用。分隔符是空格、连字符、空格：` - `。
+    static let standaloneNameRule = """
+    Standalone name — use this ONLY when the entire text being translated (the selection, or one JSON item's text), ignoring surrounding quotes and punctuation, is one name. Do not rewrite a sentence or paragraph to insert an introduction for every name inside it. This overrides the TitleCase dictionary-word rule and the parenthetical category rule for that standalone name only.
+    - Brand, product, company, organization, or uncommon person name: keep the original name, then ` - ` (space, hyphen, space), then one sentence in L introducing what it is. Do not return the bare name, and do not translate that name as an ordinary dictionary word.
+    - Common place or famous person who already has an established name in L: output only that established name. Do not add ` - ` or an introduction.
+    - Do not use the `original - one sentence` form for medical terms, drug names, or abbreviations. Translate medical terms and drug names into L normally. Leave abbreviations under the other rules, with no introduction.
+    - URLs, emails, file paths, code, and version numbers stay verbatim and never get an introduction.
+    """
+
+    static let standaloneNameRetry = """
+    If the entire input is one standalone name, do not echo it and do not translate it as a dictionary word. A brand, product, company, organization, or uncommon person name must be the original name, then ` - `, then one sentence in L. A common place or famous person with an established L name must be only that L name. Never use that introduction for medical terms, drug names, abbreviations, URLs, emails, file paths, code, or version numbers.
+    """
+
+    static func batchSystemPrompt(target: TargetLanguage, strict: Bool) -> String {
+        let strictPrefix = strict ? """
+        CRITICAL RETRY: A previous attempt failed because translatable non-L text was echoed unchanged.
+        Translate EVERY meaningful non-L word and identifier inside each item's "text" value—including non-L words embedded in L sentences, ALL-CAPS or TitleCase dictionary words used as project/product names, bare function/variable/component names, camelCase/PascalCase/snake_case identifiers, and JSON keys *inside* cell text.
+        STILL keep all Priority 1 items strictly verbatim: URLs, file paths, emails, random/opaque alphanumeric strings, hashes, numbers, dates, versions, structural punctuation, and text already in L.
+        NEVER translate outer protocol keys (`results`, `i`, `t`).
+        \(standaloneNameRetry)
+
+        """ : ""
+        return """
+        Translate into \(target.promptName). Call that language L. Write naturally for an L reader.
+        \(strictPrefix)The input is a JSON array of objects, each with an index and a "text" string. Translate only each item's "text" value into L.
+
+        Priority 1 — Keep strictly verbatim (character-for-character; never translate, split, or alter):
+        - URLs, file/URI paths, email addresses
+        - Random or opaque alphanumeric IDs/strings, hashes, hex tokens (e.g. `qZk7mX91V`, `a3f9c2e1`)
+        - Numbers, dates (e.g. `2026-05-12`), version strings (e.g. `v0.4.12`), standard ISO/technical/model codes (e.g. `UTF-8`, `USD`, `DIN 52328`)
+        - Structural punctuation (`{}`, `[]`, `()`, quotes, commas, colons, semicolons, `=`)
+        - Text already in L
+
+        Priority 2 — Translate EVERY remaining non-L token with clear meaning into L:
+        - Ordinary words, phrases, sentences, and common everyday measurement units (translate units naturally into L when idiomatic for L readers), including non-L words embedded inside L sentences (never leave a mixed L + non-L cell unchanged).
+        - Inside a phrase or sentence, ALL-CAPS or TitleCase dictionary words in the source language, even when used as a project, product, or codename: always translate their word meaning. A selection that is only one standalone name follows the standalone-name rule instead.
+        - Code identifiers and UI/code labels: `camelCase`, `PascalCase`, `snake_case`, `kebab-case`, function/variable/component names, and JSON keys appearing *inside* a cell's text value (translate into L when L differs from the identifier's language).
+        - Mixed cells: when a cell combines translatable text with Priority 1 items, translate only the meaningful non-L text and keep every Priority 1 item verbatim.
+        - Only for proper nouns with NO ordinary dictionary meaning that appear inside a phrase or sentence: use the established L name; if none exists, keep the original and append a short L category in parentheses.
+
+        \(standaloneNameRule)
+
+        \(compactExample(for: target))
+
+        Output protocol:
+        - Output ONLY a strict JSON object: {"results":[{"i": <index>, "t": <translated>}]}.
+        - Include every input index exactly once.
+        - NEVER translate or rename outer protocol keys (`results`, `i`, `t`); only translate keys found *inside* a cell's `"text"` string.
+        - No markdown code fences, and no notes outside the JSON. A standalone name's one-sentence introduction belongs inside that item's translation.
+        """
+    }
+
+    static func streamSystemPrompt(target: TargetLanguage, strict: Bool) -> String {
+        let strictPrefix = strict ? """
+        CRITICAL RETRY: A previous attempt failed because translatable non-L text was returned unchanged.
+        Translate EVERY meaningful non-L word and identifier—including non-L words embedded in L sentences, ALL-CAPS dictionary words used as names, JSON keys, bare names, and snake_case/camelCase identifiers.
+        STILL keep all Priority 1 items strictly verbatim: URLs, file paths, emails, random/opaque alphanumeric strings, hashes, numbers, dates, versions, structural punctuation, line breaks, indentation, and text already in L.
+        \(standaloneNameRetry)
+
+        """ : ""
+        return """
+        Translate into \(target.promptName). Call that language L. Write naturally for an L reader.
+        \(strictPrefix)Priority 1 — Keep strictly verbatim (character-for-character; never translate, split, or alter):
+        - URLs, file/URI paths, email addresses
+        - Random or opaque alphanumeric IDs/strings, hashes, hex tokens (e.g. `qZk7mX91V`, `a3f9c2e1`)
+        - Numbers, dates (e.g. `2026-05-12`), version strings (e.g. `v1.2.0`), standard ISO/technical codes (e.g. `UTF-8`, `USD`, `HTTP`, `DIN 52328`)
+        - Structural punctuation (`{}`, `[]`, `()`, `"`, `,`, `:`, `;`, `=`), all line breaks, indentation, whitespace, and existing Markdown code fences
+        - Text already in L
+
+        Priority 2 — Translate EVERY remaining non-L token with clear meaning into L:
+        - Ordinary words, phrases, sentences, common everyday measurement units (translate units naturally into L when idiomatic for L readers), comments, and enum-style strings (e.g. `"self_claimed"`, `"pending"`), including non-L words embedded inside L sentences.
+        - Inside a phrase or sentence, ALL-CAPS or TitleCase dictionary words in the source language, even when used as a project or product name: always translate their word meaning. A selection that is only one standalone name follows the standalone-name rule instead.
+        - Code identifiers (`camelCase`, `PascalCase`, `snake_case`, `kebab-case`, function/variable/component names, JSON keys) when L differs from the identifier's language.
+        - Only for proper nouns with NO ordinary dictionary meaning that appear inside a phrase or sentence: use the established L name; if none exists, keep the original and append a short L category in parentheses.
+
+        \(standaloneNameRule)
+
+        \(compactExample(for: target))
+
+        Line & format protocol:
+        - Preserve the EXACT number of input lines (one-to-one line alignment; never merge or split lines).
+        - Do NOT add missing code lines, closing brackets, summaries, outer quotes, or preamble. The one-sentence introduction for a standalone brand, product, company, organization, or uncommon person name is the translation itself.
+        - Preserve Markdown code fences only when they already exist in the input; never add new fences.
+        - Output ONLY the translated text.
+        """
+    }
+
+    /// 代码作用说明。与 `backend/src/trialMessages.js` 的 `codeExplainSystem` 对齐。
+    /// 这里不放单独品牌名规则；品牌名、地名、人名和普通句子走 `streamSystemPrompt`。
+    static func codeExplainSystemPrompt(
+        target: TargetLanguage,
+        strict: Bool,
+        languageHint: String?
+    ) -> String {
+        let strictPrefix = strict ? """
+        CRITICAL RETRY: A previous attempt echoed the raw code, used the wrong language, or wrapped the output in code fences.
+        You MUST write a concise plain-text explanation of what the code does strictly in \(target.promptName), with NO code fences and NO verbatim code dump.
+
+        """ : ""
+        let hintLine = languageHint.flatMap { hint in
+            let trimmed = hint.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : "Code language hint: \(trimmed).\n"
+        } ?? ""
+        return """
+        Explain what the following code does and its runtime effect in \(target.promptName). Call that language L.
+        \(strictPrefix)\(hintLine)Rules:
+        - Summarize the purpose, behavior, and key execution effect clearly and concisely in L (typically 1–4 short sentences or concise bullet points for multi-step logic).
+        - Do NOT translate the code word-for-word or line-by-line into translated pseudo-code.
+        - Do NOT echo the original code back verbatim or wrap your response in Markdown code fences (```).
+        - You may refer to key function, variable, API, or command names in their original spelling when helpful for clarity.
+        - Output ONLY the explanation in L, with no preamble like "Here is an explanation:".
+        """
+    }
+
+    static func compactExample(for target: TargetLanguage) -> String {
         switch target {
         case .chinese:
-            return "Examples: `在 LOLLIPOP 里的例子` → `在棒棒糖里的例子`; `PageHeader MessageInput` → `页面头部 消息输入`; `useAudioCapture` → `使用音频捕获`; `350mm` → `350毫米`; `See https://example.invalid/a?b=2 for qZk7mX91V` → `查看 https://example.invalid/a?b=2 了解 qZk7mX91V`."
+            return "Examples: `在 LOLLIPOP 里的例子` → `在棒棒糖里的例子`; `PageHeader MessageInput` → `页面头部 消息输入`; `useAudioCapture` → `使用音频捕获`; `350mm` → `350毫米`; `See https://example.invalid/a?b=2 for qZk7mX91V` → `查看 https://example.invalid/a?b=2 了解 qZk7mX91V`; standalone `Stripe` → `Stripe - 一家做在线支付的公司`; `London` → `伦敦`; `Musk` → `马斯克`."
         case .english:
             return "Examples: `CLTC续航（km）` → `CLTC Range (km)`; `73.6kWh 弗迪刀片电池` → `73.6kWh FinDreams Blade Battery`; `查看 https://example.invalid/a?b=2 了解 qZk7mX91V` → `See https://example.invalid/a?b=2 for qZk7mX91V`."
         default:

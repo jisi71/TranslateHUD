@@ -135,6 +135,67 @@ struct TrialProxyTranslator: ScreenshotStyledTranslator, ScreenshotTrialBillingR
         }
     }
 
+    func explainCode(
+        _ code: String,
+        languageHint: String?,
+        to target: TargetLanguage,
+        context: SelectionFetcher.TextContext? = nil
+    ) async throws -> String {
+        var latest = ""
+        for try await event in explainCodeStreaming(code, languageHint: languageHint, to: target, context: context) {
+            switch event {
+            case .delta(let partial): latest = partial
+            case .validated(let value): latest = value
+            case .reset: latest = ""
+            }
+        }
+        guard !latest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw TranslationError.parse("服务返回了空代码说明，请重试或更换模型。")
+        }
+        return latest
+    }
+
+    func explainCodeStreaming(
+        _ code: String,
+        languageHint: String?,
+        to target: TargetLanguage,
+        context: SelectionFetcher.TextContext? = nil
+    ) -> AsyncThrowingStream<TranslationStreamEvent, Error> {
+        let session = session
+        let account = streamingAccount
+        let proxyBaseURL = proxyBaseURL
+        return AsyncThrowingStream { continuation in
+            let task = Task {
+                var generation: UUID?
+                do {
+                    let credential = try await account.accessToken()
+                    try Task.checkCancellation()
+                    generation = credential.generation
+                    let inner = OpenAICompatibleTranslator(
+                        config: ProviderConfig(baseURL: proxyBaseURL, model: "trial", apiKey: credential.token),
+                        session: session,
+                        extraHTTPHeaders: TrialHeaders.source(code),
+                        onTrialSettlement: { settlement in
+                            await account.applySettlement(settlement, credential.generation)
+                        }
+                    )
+                    for try await event in inner.explainCodeStreaming(code, languageHint: languageHint, to: target, context: context) {
+                        continuation.yield(event)
+                    }
+                    try Task.checkCancellation()
+                    account.refreshInBackground(generation: credential.generation)
+                    continuation.finish()
+                } catch {
+                    if let generation, !Task.isCancelled, !(error is CancellationError) {
+                        account.refreshInBackground(generation: generation)
+                    }
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
     func translateStreaming(
         _ text: String,
         to target: TargetLanguage,

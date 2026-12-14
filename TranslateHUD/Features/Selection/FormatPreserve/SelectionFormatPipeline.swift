@@ -10,10 +10,22 @@ struct SelectionFormatOptions: Equatable, Sendable {
 /// 划词保格式管线：MD 占位 → 假换行净化 → 按真分段切开 → 译后拼回 → 还原占位。
 /// 独立实现，未使用 CopyTranslator 或其他 GPL 源码。
 struct SelectionFormatPrepared: Sendable {
+    struct CodeBlockItem: Equatable, Sendable {
+        /// Index into `placeholderStore` for fenced blocks; `nil` when the entire selection is unfenced code.
+        let storeIndex: Int?
+        let language: String
+        let code: String
+        let rawSource: String
+    }
+
     /// 浮窗展示用的原始选区。
     let displayOriginal: String
     /// 送进翻译 API 的真分段（已去掉不可译占位段）。
     let segmentsToTranslate: [String]
+    /// 需要走「代码作用说明」通道的代码块（纯代码或混排中的围栏代码块）。
+    let codeBlocksToExplain: [CodeBlockItem]
+    /// 整段选区均为单个待说明代码块（可走流式说明）。
+    let isStandaloneCodeExplanation: Bool
     /// 净化+占位后的工作文本（调试/对账用）。
     let workingText: String
 
@@ -50,13 +62,19 @@ struct SelectionFormatPrepared: Sendable {
 
     /// 流式路径用来估换行兜底的源文本（已净化，避免假换行触发误 fallback）。
     var streamingSourceText: String {
+        if isStandaloneCodeExplanation, let block = codeBlocksToExplain.first {
+            return block.code
+        }
         if segmentsToTranslate.count == 1 {
             return segmentsToTranslate[0]
         }
         return workingText
     }
 
-    func restore(translatedSegments: [String]) -> String {
+    func restore(translatedSegments: [String], codeExplanations: [String] = []) -> String {
+        if isStandaloneCodeExplanation, let explanation = codeExplanations.first {
+            return explanation
+        }
         var outParts: [String] = []
         outParts.reserveCapacity(parts.count)
         for (i, part) in parts.enumerated() {
@@ -84,7 +102,56 @@ struct SelectionFormatPrepared: Sendable {
         for (index, fragments) in codeMaps {
             translatedStore[index] = fragments.map { $0.render(translatedSegments) }.joined()
         }
+        for (offset, block) in codeBlocksToExplain.enumerated() {
+            if let storeIndex = block.storeIndex, codeExplanations.indices.contains(offset) {
+                translatedStore[storeIndex] = codeExplanations[offset]
+            }
+        }
         return MarkdownStructureGuard.restore(outParts.joined(separator: "\n"), store: translatedStore)
+    }
+
+    /// Reconstructs only the prose portions (omitting explained code blocks) so mixed-content
+    /// quality checks still validate ordinary prose strictly without being weakened by code blocks.
+    func proseOnlyPair(translatedSegments: [String]) -> (original: String, restored: String)? {
+        guard !segmentsToTranslate.isEmpty else { return nil }
+        let explainedIndices = Set(codeBlocksToExplain.compactMap(\.storeIndex))
+        guard !explainedIndices.isEmpty else {
+            return (displayOriginal, restore(translatedSegments: translatedSegments))
+        }
+        var origStore = placeholderStore
+        var transStore = placeholderStore
+        for (index, fragments) in codeMaps {
+            transStore[index] = fragments.map { $0.render(translatedSegments) }.joined()
+        }
+        for index in explainedIndices {
+            origStore[index] = ""
+            transStore[index] = ""
+        }
+        var outParts: [String] = []
+        outParts.reserveCapacity(parts.count)
+        for (i, part) in parts.enumerated() {
+            switch partMaps[i] {
+            case .keep:
+                outParts.append(part)
+            case .single(let idx):
+                if translatedSegments.indices.contains(idx) {
+                    let bounds = MarkdownStructureGuard.leadingBoundPlaceholders(in: part)
+                    outParts.append(bounds + translatedSegments[idx])
+                } else {
+                    outParts.append(part)
+                }
+            case .tableCells(let cellMaps):
+                let cells = cellMaps.map { fragments in
+                    fragments.map { $0.render(translatedSegments) }.joined()
+                }
+                outParts.append(MarkdownStructureGuard.rebuildPipeProtectedRow(part, cells: cells))
+            case .fragments(let fragments):
+                outParts.append(fragments.map { $0.render(translatedSegments) }.joined())
+            }
+        }
+        let origProse = MarkdownStructureGuard.restore(parts.joined(separator: "\n"), store: origStore)
+        let transProse = MarkdownStructureGuard.restore(outParts.joined(separator: "\n"), store: transStore)
+        return (origProse, transProse)
     }
 }
 
@@ -94,6 +161,29 @@ enum SelectionFormatPipeline {
         options: SelectionFormatOptions = .default
     ) -> SelectionFormatPrepared {
         var working = SmartPurify.normalizeNewlines(text)
+        let trimmedWorking = working.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        // Check unfenced standalone multi-line code BEFORE SmartPurify collapses newlines/indentation.
+        if CodeSnippetDetector.isStandaloneCode(trimmedWorking) {
+            let block = SelectionFormatPrepared.CodeBlockItem(
+                storeIndex: nil,
+                language: "",
+                code: trimmedWorking,
+                rawSource: text
+            )
+            return SelectionFormatPrepared(
+                displayOriginal: text,
+                segmentsToTranslate: [],
+                codeBlocksToExplain: [block],
+                isStandaloneCodeExplanation: true,
+                workingText: trimmedWorking,
+                parts: [trimmedWorking],
+                partMaps: [.keep],
+                placeholderStore: [],
+                codeMaps: [:]
+            )
+        }
+
         var store: [String] = []
         var kinds: [String] = []
 
@@ -139,15 +229,38 @@ enum SelectionFormatPipeline {
         }
 
         var codeMaps: [Int: [SelectionFormatPrepared.Fragment]] = [:]
+        var codeBlocks: [SelectionFormatPrepared.CodeBlockItem] = []
         for (index, kind) in kinds.enumerated() where kind == "icode" || kind == "fence" {
-            codeMaps[index] = codeFragments(store[index], kind: kind, segments: &segments)
+            if kind == "fence",
+               let parsed = CodeSnippetDetector.parseFence(store[index]),
+               CodeSnippetDetector.shouldExplainFence(language: parsed.language, body: parsed.body) {
+                codeBlocks.append(SelectionFormatPrepared.CodeBlockItem(
+                    storeIndex: index,
+                    language: parsed.language,
+                    code: parsed.body.trimmingCharacters(in: .whitespacesAndNewlines),
+                    rawSource: store[index]
+                ))
+            } else {
+                codeMaps[index] = codeFragments(store[index], kind: kind, segments: &segments)
+            }
         }
+
+        let isStandaloneFenceCode: Bool = {
+            guard segments.isEmpty, codeBlocks.count == 1, let storeIndex = codeBlocks[0].storeIndex else {
+                return false
+            }
+            let token = "⟦MD:fence:\(storeIndex)⟧"
+            let nonEmptyParts = parts.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            return nonEmptyParts == [token]
+        }()
 
         // workingText 给调试/对账看还原后的可读形态；parts 仍保留占位供译后拼回。
         let readableWorking = MarkdownStructureGuard.restore(working, store: store)
         return SelectionFormatPrepared(
             displayOriginal: text,
             segmentsToTranslate: segments,
+            codeBlocksToExplain: codeBlocks,
+            isStandaloneCodeExplanation: isStandaloneFenceCode,
             workingText: readableWorking,
             parts: parts,
             partMaps: partMaps,

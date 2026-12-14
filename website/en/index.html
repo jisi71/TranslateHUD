@@ -1,22 +1,24 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>TranslateHUD — Menu-bar Screen &amp; Table Translator for macOS</title>
+  <title data-title-zh="TranslateHUD — macOS 菜单栏翻译" data-title-en="TranslateHUD — menu-bar translation for macOS">TranslateHUD — menu-bar translation for macOS</title>
   <meta
     name="description"
-    content="TranslateHUD is a native macOS menu-bar translator. Select text or capture a screen region, preserve table rows and columns, straighten tilted captures on-device, read QR codes, and use free daily allowance, your own API key, or local Ollama.">
+    data-desc-zh="TranslateHUD 是 macOS 菜单栏翻译工具。选中文字或框选屏幕，在浮窗里看译文。浮窗内可直接编辑原文和译文，支持倾斜截图校正与二维码识别。手机号或邮箱账号可用邀请码领取一次体验额度。支持 OpenAI 兼容接口（如 DeepSeek、OpenAI；也可接本地 Ollama）。"
+    data-desc-en="TranslateHUD is a macOS menu-bar translator. Select text or drag a screen region and read the translation in a floating panel. Edit source and translated text in the panel, correct eligible tilted captures, and read QR codes. Phone or email accounts can redeem trial credit once with an invite code. Supports OpenAI-compatible APIs (such as DeepSeek and OpenAI; local Ollama works too)."
+    content="TranslateHUD is a macOS menu-bar translator. Select text or drag a screen region and read the translation in a floating panel. Edit source and translated text in the panel, correct eligible tilted captures, and read QR codes. Phone or email accounts can redeem trial credit once with an invite code. Supports OpenAI-compatible APIs (such as DeepSeek and OpenAI; local Ollama works too).">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="en_US">
   <meta property="og:site_name" content="TranslateHUD">
-  <meta property="og:title" content="TranslateHUD — Menu-bar Screen &amp; Table Translator for macOS">
-  <meta property="og:description" content="Select text or capture any screen region on Mac. Preserves table layout, straightens tilted text on-device, reads QR codes, and works with DeepSeek, OpenAI-compatible APIs, or local Ollama.">
+  <meta property="og:title" content="TranslateHUD — menu-bar translation for macOS">
+  <meta property="og:description" content="TranslateHUD is a macOS menu-bar translator. Select text or drag a screen region and read the translation in a floating panel. Edit source and translated text in the panel, correct eligible tilted captures, and read QR codes. Phone or email accounts can redeem trial credit once with an invite code. Supports OpenAI-compatible APIs (such as DeepSeek and OpenAI; local Ollama works too).">
   <meta property="og:url" content="https://translatehud.com/en/">
   <meta property="og:image" content="https://translatehud.com/assets/intro-poster-en.jpg">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="TranslateHUD — Menu-bar Screen &amp; Table Translator for macOS">
-  <meta name="twitter:description" content="Select text or capture any screen region on Mac. Preserves table layout, straightens tilted text on-device, reads QR codes, and works with OpenAI-compatible APIs or local Ollama.">
+  <meta name="twitter:title" content="TranslateHUD — menu-bar translation for macOS">
+  <meta name="twitter:description" content="TranslateHUD is a macOS menu-bar translator. Select text or drag a screen region and read the translation in a floating panel. Edit source and translated text in the panel, correct eligible tilted captures, and read QR codes. Phone or email accounts can redeem trial credit once with an invite code. Supports OpenAI-compatible APIs (such as DeepSeek and OpenAI; local Ollama works too).">
   <meta name="twitter:image" content="https://translatehud.com/assets/intro-poster-en.jpg">
   <link rel="canonical" href="https://translatehud.com/en/">
   <link rel="alternate" hreflang="en" href="https://translatehud.com/en/">
@@ -35,7 +37,7 @@
     "url": "https://translatehud.com/en/",
     "downloadUrl": "https://github.com/jisi71/TranslateHUD/releases/download/v0.4.14/TranslateHUD-0.4.14.dmg",
     "screenshot": "https://translatehud.com/assets/intro-poster-en.jpg",
-    "description": "Native macOS menu-bar translator for selected text, screen captures, table layout preservation, on-device tilted capture deskew, and QR codes. Supports free daily allowance, OpenAI-compatible APIs, and local Ollama.",
+    "description": "macOS menu-bar translator for selected text, screen captures, table layout preservation, tilted text deskew, and QR codes. Supports free daily allowance, OpenAI-compatible APIs, and local Ollama.",
     "offers": {
       "@type": "Offer",
       "price": "0",
@@ -43,26 +45,819 @@
     }
   }
   </script>
-  <script>
-    (function () {
-      try {
-        localStorage.setItem("translatehud.lang", "en");
-      } catch (e) {}
-      var params = new URLSearchParams(window.location.search);
-      params.set("lang", "en");
-      var target = "../?" + params.toString() + (window.location.hash || "");
-      window.location.replace(target);
-    })();
-  </script>
+  <style>
+    html[data-lang="zh"] .lang-en { display: none !important; }
+    html[data-lang="en"] .lang-zh { display: none !important; }
+  </style>
+  <link rel="stylesheet" href="../css/site.css?v=0.4.9">
+  <link rel="stylesheet" href="../css/demo.css?v=boarding-pass">
+  <link rel="stylesheet" href="../css/home.css?v=usage-options">
+  <link rel="stylesheet" href="../css/tool-demos.css?v=boarding-pass">
 </head>
-<body style="font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:640px;margin:48px auto;padding:0 20px;line-height:1.6;color:#1d1d1f;">
-  <h1>TranslateHUD for macOS</h1>
-  <p>Menu-bar translator for macOS 14+ (Apple silicon &amp; Intel). Select text or drag to capture any screen region—preserves table rows and columns, straightens tilted captures on-device, explains technical terms, and reads QR codes. Use the free daily allowance, bring your own OpenAI-compatible API key, or connect to local Ollama.</p>
-  <p>
-    <a href="../?lang=en">Open TranslateHUD (English)</a> ·
-    <a href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.14/TranslateHUD-0.4.14.dmg">Download for macOS (v0.4.14)</a> ·
-    <a href="../changelog/?lang=en">Release notes</a> ·
-    <a href="../privacy/?lang=en">Privacy</a>
-  </p>
+<body>
+  <a class="skip" href="#content"><span class="lang-zh">跳到内容</span><span class="lang-en">Skip to content</span></a>
+  <header class="site-header">
+    <div class="wrap bar">
+      <a class="brand" href="index.html">
+        <img src="../assets/icon-64.png" srcset="../assets/icon-64.png 64w, ../assets/icon-128.png 128w" sizes="32px" width="32" height="32" alt="" aria-hidden="true">
+        TranslateHUD
+      </a>
+      <nav class="top-nav" aria-label="Pages" data-aria-zh="页面" data-aria-en="Pages">
+        <a href="#features"><span class="lang-zh">功能</span><span class="lang-en">Features</span></a>
+        <a href="#install"><span class="lang-zh">安装指南</span><span class="lang-en">Setup</span></a>
+        <a href="../changelog/"><span class="lang-zh">更新说明</span><span class="lang-en">Release notes</span></a>
+      </nav>
+      <div class="nav-actions">
+        <a class="lang-switch" href="../?lang=zh" data-lang-toggle aria-label="English is on. Click to switch to Chinese" data-aria-zh="当前是中文，点按切换到英文" data-aria-en="English is on. Click to switch to Chinese">
+          <span class="lang-zh">English</span><span class="lang-en">中文</span>
+        </a>
+        <span class="download-slot" data-download-slot>
+          <span class="btn-glow">
+            <a class="button" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.14/TranslateHUD-0.4.14.dmg">
+              <span class="lang-zh">下载</span>
+              <span class="lang-en">Download</span>
+            </a>
+          </span>
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <main id="content">
+    <section class="hero wrap" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="product-line"><span class="lang-zh">Mac 菜单栏翻译工具</span><span class="lang-en">Menu-bar translator for Mac</span></p>
+        <h1 id="hero-title"><span class="lang-zh">屏幕翻译 <br>随时随地</span><span class="lang-en">Translate your screen<br>anytime, anywhere.</span></h1>
+        <p class="hero-description"><span class="lang-zh">选中文字，按下 ⌥ W 看译文。遇到图片，先按快捷键，再框住想读的那一段。</span><span class="lang-en">Select text and press Option + W to translate it. For words in an image, press the shortcut first, then drag to capture them.</span></p>
+        <div class="cta-row">
+          <span class="download-slot" id="hero-download" data-download-slot data-invite="inline">
+            <span class="btn-glow">
+              <a class="button large" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.14/TranslateHUD-0.4.14.dmg">
+                <span class="lang-zh">下载 macOS 版</span>
+                <span class="lang-en">Download for macOS</span>
+              </a>
+            </span>
+          </span>
+          <a class="film-link" href="#video"><span class="play-icon" aria-hidden="true"></span><span class="lang-zh">观看演示</span><span class="lang-en">Watch the film</span></a>
+        </div>
+        <p class="compatibility">v0.4.14 <span aria-hidden="true">·</span> macOS 14+ <span aria-hidden="true">·</span> Apple silicon &amp; Intel</p>
+        <p class="usage-note"><span class="lang-zh">登录可用<a href="#usage-options">每日免费额度</a>，也可自备 API 或使用本地 Ollama。</span><span class="lang-en">Sign in for a <a href="#usage-options">free daily allowance</a>, or use your own API key or a local Ollama model.</span></p>
+      </div>
+      <figure class="hero-art">
+        <div role="img"
+          class="hero-scene" data-example="capture"
+          aria-label="A blue capture box sits on “Winter Sports” on the Montreal winter-sports poster. The panel source is those words, and the translation is “冬季运动.”"
+          data-aria-zh="蓝色选框圈住 Montreal 冬季运动海报上的 Winter Sports。浮窗原文与这几个词相同，译文是「冬季运动」。"
+          data-aria-en="A blue capture box sits on “Winter Sports” on the Montreal winter-sports poster. The panel source is those words, and the translation is “冬季运动.”">
+          <div class="poster-frame">
+            <img
+              src="../assets/montreal-winter-sports.jpg"
+              width="1100"
+              height="1447"
+              alt=""
+              fetchpriority="high">
+            <div class="capture-marquee">
+              <svg class="capture-cursor" viewBox="0 0 32 32" aria-hidden="true">
+                <path stroke="#fff" stroke-width="4.2" stroke-linecap="round" d="M16 3v8M16 21v8M3 16h8M21 16h8"/>
+                <path stroke="#1d1d1f" stroke-width="1.7" stroke-linecap="round" d="M16 3.6v6.6M16 21.8v6.6M3.6 16h6.6M21.8 16h6.6"/>
+                <circle cx="16" cy="16" r="1.5" fill="#1d1d1f"/>
+              </svg>
+            </div>
+          </div>
+          <div class="hud-panel" aria-hidden="true">
+            <div class="hud-head">
+              <svg class="hud-logo" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#translate"/></svg>
+              <span class="hud-title">TranslateHUD</span>
+              <span class="hud-lang">
+                简体中文
+                <svg class="hud-chev" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#chevron"/></svg>
+              </span>
+              <span class="hud-tools" aria-hidden="true">
+                <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#pin"/></svg>
+                <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#settings"/></svg>
+                <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#close"/></svg>
+              </span>
+            </div>
+            <div class="hud-source-row">
+              <p class="hud-source">Winter Sports</p>
+              <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#speaker"/></svg>
+            </div>
+            <p class="hud-status">
+              <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#check"/></svg>
+              <span class="lang-zh">翻译完成</span><span class="lang-en">Translation complete</span>
+            </p>
+            <p class="hud-out">冬季运动</p>
+            <div class="hud-foot" aria-hidden="true">
+              <span class="hud-foot-tools">
+                <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#copy"/></svg>
+                <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#terms"/></svg>
+                <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#speaker"/></svg>
+                <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#refresh"/></svg>
+              </span>
+              <span class="hud-provider">
+                <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#chip"/></svg>
+                DeepSeek
+                <svg class="hud-chev" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#chevron"/></svg>
+              </span>
+            </div>
+          </div>
+        </div>
+        <div class="hero-scene hero-reading" data-example="selection" role="img" hidden
+          aria-label="A sentence is highlighted in a travel journal. The panel translates it as 画廊九点开门。"
+          data-aria-zh="在旅行手记中划选一句英文，按快捷键后浮窗显示「画廊九点开门」。"
+          data-aria-en="A sentence is highlighted in a travel journal. The panel translates it as 画廊九点开门。">
+          <div class="hero-paper hero-note" aria-hidden="true">
+            <small>Travel journal</small>
+            <p class="hero-paper-title">A weekend in Montréal</p>
+            <p><mark>The gallery opens at nine.</mark></p>
+            <p class="note-tail">Saturday morning</p>
+          </div>
+          <span class="demo-key" aria-hidden="true">⌥ W</span>
+          <template class="panel-result">画廊九点开门。</template>
+        </div>
+        <div class="hero-scene hero-timetable" data-example="table" role="img" hidden
+          aria-label="A timetable is captured. Its Chinese translation keeps the rows, columns and empty cell."
+          data-aria-zh="框选英文日程表，浮窗中的中文译表保留行列和空格。"
+          data-aria-en="A timetable is captured. Its Chinese translation keeps the rows, columns and empty cell.">
+          <div class="hero-paper hero-schedule" aria-hidden="true">
+            <small>Weekend programme</small>
+            <div class="schedule-capture">
+              <table class="schedule-grid"><thead><tr><th>Time</th><th>Saturday</th><th>Sunday</th></tr></thead>
+                <tbody><tr><td>09:00</td><td>Gallery</td><td></td></tr><tr><td>14:00</td><td>Skating</td><td>Concert</td></tr></tbody>
+              </table>
+              <div class="capture-marquee"></div>
+            </div>
+          </div>
+          <template class="panel-result">
+            <table class="schedule-grid"><thead><tr><th>时间</th><th>周六</th><th>周日</th></tr></thead>
+              <tbody><tr><td>09:00</td><td>画廊</td><td></td></tr><tr><td>14:00</td><td>滑冰</td><td>音乐会</td></tr></tbody>
+            </table>
+          </template>
+        </div>
+        <figcaption>
+          <span data-caption><span class="lang-zh">截图翻译</span><span class="lang-en">Screen capture</span><span class="caption-separator">/</span>Montréal, 1924</span>
+          <span data-caption hidden><span class="lang-zh">划词翻译</span><span class="lang-en">Selected text</span><span class="caption-separator">/</span><span class="lang-zh">旅行手记</span><span class="lang-en">Travel journal</span></span>
+          <span data-caption hidden><span class="lang-zh">表格翻译</span><span class="lang-en">Tables</span><span class="caption-separator">/</span><span class="lang-zh">周末日程</span><span class="lang-en">Weekend schedule</span></span>
+          <span class="demo-controls" hidden>
+            <button class="demo-control replay" type="button" aria-label="Replay current example" data-aria-zh="重播当前演示" data-aria-en="Replay current example"><svg class="hud-glyph" aria-hidden="true"><use href="../assets/panel-icons.svg#refresh"/></svg></button>
+            <button class="demo-control demo-toggle" type="button"><span class="pause-label"><span class="lang-zh">暂停</span><span class="lang-en">Pause</span></span><span class="play-label" hidden><span class="lang-zh">播放</span><span class="lang-en">Play</span></span></button>
+            <button class="demo-control demo-next" type="button" aria-label="Next example" data-aria-zh="下一段演示" data-aria-en="Next example"><svg class="hud-glyph" aria-hidden="true"><use href="../assets/panel-icons.svg#chevron"/></svg></button>
+          </span>
+        </figcaption>
+      </figure>
+    </section>
+
+    <section class="reader" id="features" aria-labelledby="features-title">
+      <div class="wrap">
+        <h2 class="section-title" id="features-title"><span class="lang-zh">从一段文字，到一张表。</span><span class="lang-en">From a sentence to a spreadsheet.</span></h2>
+        <nav class="feature-tabs" aria-label="Reading examples" data-aria-zh="阅读场景" data-aria-en="Reading examples">
+          <a href="#feature-selection"><span class="lang-zh">划词翻译</span><span class="lang-en">Selected text</span></a>
+          <a href="#feature-table"><span class="lang-zh">表格识别</span><span class="lang-en">Tables</span></a>
+          <a href="#feature-terms"><span class="lang-zh">名词解释</span><span class="lang-en">Term notes</span></a>
+        </nav>
+        <article class="reader-panel" id="feature-selection">
+          <div class="reader-copy">
+            <h3><span class="lang-zh">选一句，读一句。</span><span class="lang-en">Read a sentence in place.</span></h3>
+            <p><span class="lang-zh">选中一段文字，按下 <kbd>⌥ Option</kbd> + <kbd>W</kbd>，浮窗就会显示原文和译文。没选中文字时，同一个快捷键可以用来框选屏幕。</span><span class="lang-en">Select a passage and press <kbd>⌥ Option</kbd> + <kbd>W</kbd> to see the translation. With nothing selected, the same shortcut lets you capture part of the screen.</span></p>
+          </div>
+          <figure
+            class="feature-stage stage-sky stage-select"
+            aria-label="The highlighted sentence matches the panel source. The translation is that sentence in English."
+            data-aria-zh="文稿里选中的英文与浮窗原文相同，译文是这句话的中文。"
+            data-aria-en="The highlighted sentence matches the panel source. The translation is that sentence in English.">
+            <div class="page-sheet" aria-hidden="true">
+              <p class="page-source">
+                <span class="pair-src-en">Notes</span>
+                <span class="pair-src-zh">笔记</span>
+              </p>
+              <p class="page-title">
+                <span class="pair-src-en">At the desk</span>
+                <span class="pair-src-zh">桌前</span>
+              </p>
+              <p class="sel-line">
+                <mark><span class="pair-src-en">Great tools stay out of your way.</span><span class="pair-src-zh">好工具不会打断思路。</span></mark>
+              </p>
+              <p>
+                <span class="pair-src-en">The afternoon is quiet. A draft lifts the corner of the page, and the cursor blinks after the last word.</span>
+                <span class="pair-src-zh">下午很安静。风掀起纸页的一角，光标停在上一句的末尾。</span>
+              </p>
+              <p>
+                <span class="pair-src-en">Leave the rest of the note where it is. The thought can continue on the next line.</span>
+                <span class="pair-src-zh">剩下的笔记留在原处。下一行还可以接着写。</span>
+              </p>
+            </div>
+            <div class="hud-panel" aria-hidden="true">
+              <div class="hud-head">
+                <svg class="hud-logo" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#translate"/></svg>
+                <span class="hud-title">TranslateHUD</span>
+                <span class="hud-lang">
+                  <span class="pair-src-en">简体中文</span>
+                  <span class="pair-src-zh">English</span>
+                  <svg class="hud-chev" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#chevron"/></svg>
+                </span>
+                <span class="hud-tools" aria-hidden="true">
+                  <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#pin"/></svg>
+                  <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#settings"/></svg>
+                  <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#close"/></svg>
+                </span>
+              </div>
+              <div class="hud-source-row">
+                <p class="hud-source">
+                  <span class="pair-src-en">Great tools stay out of your way.</span>
+                  <span class="pair-src-zh">好工具不会打断思路。</span>
+                </p>
+                <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#speaker"/></svg>
+              </div>
+              <p class="hud-status">
+                <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#check"/></svg>
+                <span class="lang-zh">翻译完成</span><span class="lang-en">Translation complete</span>
+              </p>
+              <p class="hud-out">
+                <span class="pair-src-en">好工具不会打断思路。</span>
+                <span class="pair-src-zh">Great tools stay out of your way.</span>
+              </p>
+              <div class="hud-foot" aria-hidden="true">
+                <span class="hud-foot-tools">
+                  <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#copy"/></svg>
+                  <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#terms"/></svg>
+                  <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#speaker"/></svg>
+                  <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#refresh"/></svg>
+                </span>
+                <span class="hud-provider">
+                  <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#chip"/></svg>
+                  DeepSeek
+                  <svg class="hud-chev" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#chevron"/></svg>
+                </span>
+              </div>
+            </div>
+          </figure>
+        </article>
+        <article class="reader-panel" id="feature-table">
+          <div class="reader-copy">
+            <h3><span class="lang-zh">换种语言，保留行列。</span><span class="lang-en">Translate the table, row by row.</span></h3>
+            <p><span class="lang-zh">框选一张表，译文会保留行列、空格子和部分合并单元格。宽表可以横向滚动，识别有误时也可以改完原文再译。</span><span class="lang-en">Capture a table to keep its rows, columns, empty cells and some merged cells. Scroll wide tables sideways or correct the source and translate again.</span></p>
+          </div>
+          <figure
+            class="feature-stage stage-linen stage-table"
+            aria-label="A blue box frames a week schedule that matches the panel source. A class cell is empty, and Programming Lab spans Tuesday and Wednesday. Source and translation stay tables, and Friday is slightly cut off so a wide table can scroll."
+            data-aria-zh="蓝色选框圈住一张一周课程表，和浮窗原文是同一张。有空着的课，编程实验跨了周二和周三。原文和译文都按表格显示，最右边的周五被裁掉一点，表示宽表可以横滑。"
+            data-aria-en="A blue box frames a week schedule that matches the panel source. A class cell is empty, and Programming Lab spans Tuesday and Wednesday. Source and translation stay tables, and Friday is slightly cut off so a wide table can scroll.">
+            <div class="table-sheet" aria-hidden="true">
+              <div class="table-marquee">
+                <div class="table-clip">
+                  <table class="mini-grid paper-grid">
+                    <colgroup>
+                      <col class="col-time">
+                      <col class="col-day">
+                      <col class="col-day">
+                      <col class="col-day">
+                      <col class="col-day">
+                      <col class="col-day">
+                    </colgroup>
+                    <thead>
+                      <tr>
+                        <th scope="col"><span class="pair-src-en">Time</span><span class="pair-src-zh">时间</span></th>
+                        <th scope="col"><span class="pair-src-en">Mon</span><span class="pair-src-zh">周一</span></th>
+                        <th scope="col"><span class="pair-src-en">Tue</span><span class="pair-src-zh">周二</span></th>
+                        <th scope="col"><span class="pair-src-en">Wed</span><span class="pair-src-zh">周三</span></th>
+                        <th scope="col"><span class="pair-src-en">Thu</span><span class="pair-src-zh">周四</span></th>
+                        <th scope="col"><span class="pair-src-en">Fri</span><span class="pair-src-zh">周五</span></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td>08:00</td>
+                        <td><span class="pair-src-en">Calculus</span><span class="pair-src-zh">微积分</span></td>
+                        <td><span class="pair-src-en">Academic Writing</span><span class="pair-src-zh">学术写作</span></td>
+                        <td class="is-empty">&nbsp;</td>
+                        <td><span class="pair-src-en">Calculus</span><span class="pair-src-zh">微积分</span></td>
+                        <td><span class="pair-src-en">Academic Writing</span><span class="pair-src-zh">学术写作</span></td>
+                      </tr>
+                      <tr>
+                        <td>10:00</td>
+                        <td class="is-empty">&nbsp;</td>
+                        <td colspan="2"><span class="pair-src-en">Programming Lab</span><span class="pair-src-zh">编程实验</span></td>
+                        <td><span class="pair-src-en">Academic Writing</span><span class="pair-src-zh">学术写作</span></td>
+                        <td class="is-empty">&nbsp;</td>
+                      </tr>
+                      <tr>
+                        <td>14:00</td>
+                        <td><span class="pair-src-en">Academic Writing</span><span class="pair-src-zh">学术写作</span></td>
+                        <td><span class="pair-src-en">Calculus</span><span class="pair-src-zh">微积分</span></td>
+                        <td class="is-empty">&nbsp;</td>
+                        <td><span class="pair-src-en">Calculus</span><span class="pair-src-zh">微积分</span></td>
+                        <td class="is-empty">&nbsp;</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+                <svg class="capture-cursor" viewBox="0 0 32 32" aria-hidden="true">
+                  <path stroke="#fff" stroke-width="4.2" stroke-linecap="round" d="M16 3v8M16 21v8M3 16h8M21 16h8"/>
+                  <path stroke="#1d1d1f" stroke-width="1.7" stroke-linecap="round" d="M16 3.6v6.6M16 21.8v6.6M3.6 16h6.6M21.8 16h6.6"/>
+                  <circle cx="16" cy="16" r="1.5" fill="#1d1d1f"/>
+                </svg>
+              </div>
+            </div>
+            <div class="hud-panel" aria-hidden="true">
+              <div class="hud-head">
+                <svg class="hud-logo" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#translate"/></svg>
+                <span class="hud-title">TranslateHUD</span>
+                <span class="hud-lang">
+                  <span class="pair-src-en">简体中文</span>
+                  <span class="pair-src-zh">English</span>
+                  <svg class="hud-chev" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#chevron"/></svg>
+                </span>
+                <span class="hud-tools" aria-hidden="true">
+                  <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#pin"/></svg>
+                  <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#settings"/></svg>
+                  <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#close"/></svg>
+                </span>
+              </div>
+              <div class="hud-source-row">
+                <div class="hud-table-scroll">
+                  <table class="mini-grid hud-grid">
+                    <colgroup>
+                      <col class="col-time">
+                      <col class="col-day">
+                      <col class="col-day">
+                      <col class="col-day">
+                      <col class="col-day">
+                      <col class="col-day">
+                    </colgroup>
+                    <thead>
+                      <tr>
+                        <th scope="col"><span class="pair-src-en">Time</span><span class="pair-src-zh">时间</span></th>
+                        <th scope="col"><span class="pair-src-en">Mon</span><span class="pair-src-zh">周一</span></th>
+                        <th scope="col"><span class="pair-src-en">Tue</span><span class="pair-src-zh">周二</span></th>
+                        <th scope="col"><span class="pair-src-en">Wed</span><span class="pair-src-zh">周三</span></th>
+                        <th scope="col"><span class="pair-src-en">Thu</span><span class="pair-src-zh">周四</span></th>
+                        <th scope="col"><span class="pair-src-en">Fri</span><span class="pair-src-zh">周五</span></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td>08:00</td>
+                        <td><span class="pair-src-en">Calculus</span><span class="pair-src-zh">微积分</span></td>
+                        <td><span class="pair-src-en">Academic Writing</span><span class="pair-src-zh">学术写作</span></td>
+                        <td class="is-empty">&nbsp;</td>
+                        <td><span class="pair-src-en">Calculus</span><span class="pair-src-zh">微积分</span></td>
+                        <td><span class="pair-src-en">Academic Writing</span><span class="pair-src-zh">学术写作</span></td>
+                      </tr>
+                      <tr>
+                        <td>10:00</td>
+                        <td class="is-empty">&nbsp;</td>
+                        <td colspan="2"><span class="pair-src-en">Programming Lab</span><span class="pair-src-zh">编程实验</span></td>
+                        <td><span class="pair-src-en">Academic Writing</span><span class="pair-src-zh">学术写作</span></td>
+                        <td class="is-empty">&nbsp;</td>
+                      </tr>
+                      <tr>
+                        <td>14:00</td>
+                        <td><span class="pair-src-en">Academic Writing</span><span class="pair-src-zh">学术写作</span></td>
+                        <td><span class="pair-src-en">Calculus</span><span class="pair-src-zh">微积分</span></td>
+                        <td class="is-empty">&nbsp;</td>
+                        <td><span class="pair-src-en">Calculus</span><span class="pair-src-zh">微积分</span></td>
+                        <td class="is-empty">&nbsp;</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+                <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#speaker"/></svg>
+              </div>
+              <p class="hud-status">
+                <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#check"/></svg>
+                <span class="lang-zh">翻译完成</span><span class="lang-en">Translation complete</span>
+              </p>
+              <div class="hud-out">
+                <div class="hud-table-scroll">
+                  <table class="mini-grid hud-grid">
+                    <colgroup>
+                      <col class="col-time">
+                      <col class="col-day">
+                      <col class="col-day">
+                      <col class="col-day">
+                      <col class="col-day">
+                      <col class="col-day">
+                    </colgroup>
+                    <thead>
+                      <tr>
+                        <th scope="col"><span class="pair-src-en">时间</span><span class="pair-src-zh">Time</span></th>
+                        <th scope="col"><span class="pair-src-en">周一</span><span class="pair-src-zh">Mon</span></th>
+                        <th scope="col"><span class="pair-src-en">周二</span><span class="pair-src-zh">Tue</span></th>
+                        <th scope="col"><span class="pair-src-en">周三</span><span class="pair-src-zh">Wed</span></th>
+                        <th scope="col"><span class="pair-src-en">周四</span><span class="pair-src-zh">Thu</span></th>
+                        <th scope="col"><span class="pair-src-en">周五</span><span class="pair-src-zh">Fri</span></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td>08:00</td>
+                        <td><span class="pair-src-en">微积分</span><span class="pair-src-zh">Calculus</span></td>
+                        <td><span class="pair-src-en">学术写作</span><span class="pair-src-zh">Academic Writing</span></td>
+                        <td class="is-empty">&nbsp;</td>
+                        <td><span class="pair-src-en">微积分</span><span class="pair-src-zh">Calculus</span></td>
+                        <td><span class="pair-src-en">学术写作</span><span class="pair-src-zh">Academic Writing</span></td>
+                      </tr>
+                      <tr>
+                        <td>10:00</td>
+                        <td class="is-empty">&nbsp;</td>
+                        <td colspan="2"><span class="pair-src-en">编程实验</span><span class="pair-src-zh">Programming Lab</span></td>
+                        <td><span class="pair-src-en">学术写作</span><span class="pair-src-zh">Academic Writing</span></td>
+                        <td class="is-empty">&nbsp;</td>
+                      </tr>
+                      <tr>
+                        <td>14:00</td>
+                        <td><span class="pair-src-en">学术写作</span><span class="pair-src-zh">Academic Writing</span></td>
+                        <td><span class="pair-src-en">微积分</span><span class="pair-src-zh">Calculus</span></td>
+                        <td class="is-empty">&nbsp;</td>
+                        <td><span class="pair-src-en">微积分</span><span class="pair-src-zh">Calculus</span></td>
+                        <td class="is-empty">&nbsp;</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+              <div class="hud-foot" aria-hidden="true">
+                <span class="hud-foot-tools">
+                  <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#copy"/></svg>
+                  <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#terms"/></svg>
+                  <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#speaker"/></svg>
+                  <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#refresh"/></svg>
+                </span>
+                <span class="hud-provider">
+                  <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#chip"/></svg>
+                  DeepSeek
+                  <svg class="hud-chev" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#chevron"/></svg>
+                </span>
+              </div>
+            </div>
+          </figure>
+        </article>
+        <article class="reader-panel" id="feature-terms">
+          <div class="reader-copy">
+            <h3><span class="lang-zh">遇到缩写，点开就懂。</span><span class="lang-en">Unpack the unfamiliar.</span></h3>
+            <p><span class="lang-zh">翻译后，浮窗会找出文中的名字和缩写。点开名词解释，就能对照原句查看它们的含义。</span><span class="lang-en">After translation, open the term notes to look up names and abbreviations while the original passage stays in view.</span></p>
+          </div>
+          <figure aria-label="The panel has term notes open, with explanations for LLM, ASR, and SOP in the source."
+            class="feature-stage stage-frost stage-terms"
+            data-aria-zh="翻译浮窗展开了名词解释，用中文说明原文里的 LLM、ASR 和 SOP。"
+            data-aria-en="The panel has term notes open, with explanations for LLM, ASR, and SOP in the source.">
+            <div class="hud-panel hud-terms-panel" aria-hidden="true">
+              <div class="hud-head">
+                <svg class="hud-logo" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#translate"/></svg>
+                <span class="hud-title">TranslateHUD</span>
+                <span class="hud-lang">
+                  <span class="pair-src-en">简体中文</span>
+                  <span class="pair-src-zh">English</span>
+                  <svg class="hud-chev" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#chevron"/></svg>
+                </span>
+                <span class="hud-tools" aria-hidden="true">
+                  <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#pin"/></svg>
+                  <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#settings"/></svg>
+                  <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#close"/></svg>
+                </span>
+              </div>
+              <div class="hud-source-row">
+                <p class="hud-source">
+                  <span class="pair-src-en">The draft comes from an LLM, the meeting audio goes to ASR, and the handoff follows the SOP.</span>
+                  <span class="pair-src-zh">草稿来自 LLM，会议录音交给 ASR，交接遵循 SOP。</span>
+                </p>
+                <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#speaker"/></svg>
+              </div>
+              <p class="hud-status">
+                <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#check"/></svg>
+                <span class="lang-zh">翻译完成</span><span class="lang-en">Translation complete</span>
+              </p>
+              <p class="hud-out">
+                <span class="pair-src-en">草稿来自 LLM，会议录音交给 ASR，交接遵循 SOP。</span>
+                <span class="pair-src-zh">The draft comes from an LLM, the meeting audio goes to ASR, and the handoff follows the SOP.</span>
+              </p>
+              <div class="hud-terms">
+                <div class="hud-terms-head">
+                  <svg class="hud-chev" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#chevron"/></svg>
+                  <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#terms"/></svg>
+                  <span class="lang-zh">名词解释</span><span class="lang-en">Term notes</span>
+                </div>
+                <p class="term-name">LLM</p>
+                <p class="term-note"><span class="lang-zh">大语言模型，按提示生成或改写文字。</span><span class="lang-en">Large language model: generates or rewrites text from prompts.</span></p>
+                <p class="term-name">ASR</p>
+                <p class="term-note"><span class="lang-zh">自动语音识别，把说出的话转成文字。</span><span class="lang-en">Automatic speech recognition: turns speech into text.</span></p>
+                <p class="term-name">SOP</p>
+                <p class="term-note"><span class="lang-zh">标准作业程序，写明一件事要按哪些步骤做。</span><span class="lang-en">Standard operating procedure: sets out the steps for a task.</span></p>
+              </div>
+              <div class="hud-foot" aria-hidden="true">
+                <span class="hud-foot-tools">
+                  <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#copy"/></svg>
+                  <svg class="hud-glyph is-on" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#terms"/></svg>
+                  <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#speaker"/></svg>
+                  <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#refresh"/></svg>
+                </span>
+                <span class="hud-provider">
+                  <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#chip"/></svg>
+                  DeepSeek
+                  <svg class="hud-chev" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#chevron"/></svg>
+                </span>
+              </div>
+            </div>
+          </figure>
+        </article>
+      </div>
+    </section>
+
+    <section class="tools wrap" aria-labelledby="tools-title">
+      <h2 class="section-title" id="tools-title"><span class="lang-zh">截图之后，还能做什么？</span><span class="lang-en">More ways to use a capture.</span></h2>
+      <div class="tool-grid">
+        <article class="tool" id="feature-edit">
+          <figure class="feature-stage stage-sky stage-new stage-edit" role="img" aria-label="Illustration: change the source gate to Gate B, then click Retranslate in the toolbar to get the updated translation." data-aria-zh="界面示意：将原文中的登机口改为 Gate B，再点底栏的重新翻译，得到「9:00 在 B 号登机口见。」。" data-aria-en="Illustration: change the source gate to Gate B, then click Retranslate in the toolbar to get the updated translation.">
+            <div class="feature-example" aria-hidden="true">
+              <div class="hud-panel">
+                <div class="hud-head">
+                  <svg class="hud-logo" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#translate"/></svg>
+                  <span class="hud-title">TranslateHUD</span>
+                  <span class="hud-lang">
+                  <span class="pair-src-en">简体中文</span>
+                  <span class="pair-src-zh">English</span>
+                  <svg class="hud-chev" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#chevron"/></svg>
+                </span>
+                  <span class="hud-tools" aria-hidden="true">
+                  <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#pin"/></svg>
+                  <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#settings"/></svg>
+                  <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#close"/></svg>
+                </span>
+                </div>
+                <div class="hud-source-row">
+                  <p class="hud-source"><span class="lang-zh">Meet at </span><span class="lang-en">9:00 在 </span><span class="edit-word"><span class="lang-zh">Gate </span><span class="edit-change" data-original="8"><span>B</span><i class="edit-caret"></i></span><span class="lang-en"> 号登机口</span></span><span class="lang-zh"> at 9:00.</span><span class="lang-en">见。</span></p>
+                  <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#speaker"/></svg>
+                </div>
+                <p class="hud-status"><svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#check"/></svg><span class="lang-zh">翻译完成</span><span class="lang-en">Translation complete</span></p>
+                <p class="hud-out"><span class="lang-zh">9:00 在 </span><span class="lang-en">Meet at Gate </span><span class="edit-change" data-original="8"><span>B</span></span><span class="lang-zh"> 号登机口见。</span><span class="lang-en"> at 9:00.</span></p>
+                <div class="hud-foot">
+                  <span class="hud-foot-tools"><svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#copy"/></svg><svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#terms"/></svg><svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg?v=0.4.9#photo"/></svg><svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#speaker"/></svg><svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#refresh"/></svg></span>
+                  <span class="hud-provider"><svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#chip"/></svg>DeepSeek<svg class="hud-chev" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#chevron"/></svg></span>
+                </div>
+              </div>
+              <span class="edit-pointer">
+                <svg viewBox="0 0 24 30" aria-hidden="true"><path d="M1.5 1.5 21 16l-9 1-3.8 8.4Z" fill="#17191d" stroke="white" stroke-width="1.8" stroke-linejoin="round"/></svg>
+              </span>
+            </div>
+          </figure>
+          <h3><span class="lang-zh">在浮窗里直接改</span><span class="lang-en">Edit in the panel</span></h3>
+          <p><span class="lang-zh">识别错了一个字，点原文改好，再点「重新翻译」。译文也能直接编辑。</span><span class="lang-en">Click the source to correct a word, then translate again. You can edit the translation directly, too.</span></p>
+        </article>
+        <article class="tool" id="feature-deskew">
+          <figure class="feature-stage stage-linen stage-new stage-deskew" role="img"
+            aria-label="A screen-aligned rectangle selects three lines on a tilted flyer. The enlarged result shows just that capture after correction on the Mac."
+            data-aria-zh="水平选框圈住倾斜活动单中的三行文字。右侧展示这块截图在本机校正后的结果。"
+            data-aria-en="A screen-aligned rectangle selects three lines on a tilted flyer. The enlarged result shows just that capture after correction on the Mac.">
+            <div class="deskew-comparison" aria-hidden="true">
+              <div class="deskew-step">
+                <p><span class="lang-zh">框选文字</span><span class="lang-en">Capture the text</span></p>
+                <div class="deskew-sheet">
+                  <img src="../assets/deskew-flyer.webp" width="570" height="629" loading="lazy" alt="">
+                  <span class="deskew-selection capture-target"></span>
+                </div>
+              </div>
+              <div class="deskew-step">
+                <p><span class="lang-zh">校正后的截图</span><span class="lang-en">Corrected capture</span></p>
+                <img class="deskew-result" src="../assets/deskew-capture.webp" width="872" height="580" loading="lazy" alt="">
+              </div>
+            </div>
+          </figure>
+          <h3><span class="lang-zh">截图里的斜字，转正再读</span><span class="lang-en">Straighten text in a capture</span></h3>
+          <p><span class="lang-zh">框住要读的几行字。检测到可靠的倾斜角度时，TranslateHUD 会在本机校正框内的截图，再显示识别结果。角度不确定时，沿用原截图。</span><span class="lang-en">Drag a box around the lines you want to read. When TranslateHUD can determine the angle, it straightens that captured region on your Mac. Otherwise it uses the original capture.</span></p>
+        </article>
+        <article class="tool" id="feature-qr">
+          <figure class="feature-stage stage-mist stage-new stage-qr" role="img" aria-label="A crosshair captures the QR code on a boarding pass. The panel opens on the right with the URL in the translation area and the source left empty." data-aria-zh="框选登机牌上的二维码后，右侧翻译浮窗在译文区显示网址。原文区留空。" data-aria-en="A crosshair captures the QR code on a boarding pass. The panel opens on the right with the URL in the translation area and the source left empty.">
+            <div class="feature-example" aria-hidden="true">
+              <div class="qr-paper">
+                <div class="boarding-pass" lang="en">
+                  <div class="pass-header"><span>Boarding pass</span><i>Montréal</i></div>
+                  <div class="pass-route">
+                    <div><strong>YUL</strong><small>Montréal</small></div>
+                    <span class="pass-arrow">↗</span>
+                    <div><strong>YVR</strong><small>Vancouver</small></div>
+                  </div>
+                  <div class="pass-stub">
+                    <div class="pass-field"><small>Boarding</small><b>09:00</b></div>
+                    <div class="qr-capture capture-target">
+                      <img src="../assets/website-qr.svg" width="148" height="148" loading="lazy" alt="">
+                    </div>
+                    <div class="pass-field"><small>Gate</small><b>B12</b></div>
+                  </div>
+                </div>
+              </div>
+              <div class="hud-panel">
+                <div class="hud-head">
+                  <svg class="hud-logo" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#translate"/></svg>
+                  <span class="hud-title">TranslateHUD</span>
+                  <span class="hud-lang">
+                  <span class="pair-src-en">简体中文</span>
+                  <span class="pair-src-zh">English</span>
+                  <svg class="hud-chev" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#chevron"/></svg>
+                </span>
+                  <span class="hud-tools" aria-hidden="true">
+                  <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#pin"/></svg>
+                  <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#settings"/></svg>
+                  <svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#close"/></svg>
+                </span>
+                </div>
+                <div class="hud-source-row"></div>
+                <p class="hud-status"><svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#check"/></svg><span class="lang-zh">二维码识别完成</span><span class="lang-en">QR code recognized</span></p>
+                <p class="hud-out">https://translatehud.com/<small class="qr-open"><span class="lang-zh">打开链接</span><span class="lang-en">Open link</span></small></p>
+                <div class="hud-foot">
+                  <span class="hud-foot-tools"><svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#copy"/></svg><svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#terms"/></svg><svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg?v=0.4.9#photo"/></svg><svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#speaker"/></svg><svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#refresh"/></svg></span>
+                  <span class="hud-provider"><svg class="hud-glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#chip"/></svg>DeepSeek<svg class="hud-chev" viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/panel-icons.svg#chevron"/></svg></span>
+                </div>
+              </div>
+            </div>
+          </figure>
+          <h3><span class="lang-zh">在 Mac 上读二维码</span><span class="lang-en">Read QR codes on Mac</span></h3>
+          <p><span class="lang-zh">只框住二维码时，原文区留空，识别结果显示在译文区。你可以打开链接，或点底栏复制。二维码内容在本机识别。</span><span class="lang-en">Capture just a QR code and its contents appear in the translation area, with the source left blank. Open the link or copy the result from the toolbar. Recognition happens on your Mac.</span></p>
+        </article>
+      </div>
+    </section>
+
+    <section class="film" id="video" aria-labelledby="film-title">
+      <div class="wrap">
+        <h2 class="section-title" id="film-title"><span class="lang-zh">看看它在 Mac 上怎么用。</span><span class="lang-en">See it on a Mac.</span></h2>
+        <video
+          class="intro-video"
+          controls
+          playsinline
+          preload="none"
+          src="../assets/intro-walkthrough-en.mp4?v=screen-loop"
+          data-src-zh="../assets/intro-walkthrough.mp4?v=screen-loop"
+          data-src-en="../assets/intro-walkthrough-en.mp4?v=screen-loop"
+          poster="../assets/intro-poster-en.jpg"
+          data-poster-zh="../assets/intro-poster.jpg?v=groove-20261118"
+          data-poster-en="../assets/intro-poster-en.jpg"
+          width="1920"
+          height="1080"
+          aria-label="TranslateHUD intro video"
+          data-aria-zh="TranslateHUD 介绍视频"
+          data-aria-en="TranslateHUD intro video">
+        </video>
+      </div>
+    </section>
+
+    <section class="setup wrap" id="install" aria-labelledby="install-title">
+      <div class="setup-intro" id="setup-title">
+        <h2 class="section-title" id="install-title"><span class="lang-zh">安装指南</span><span class="lang-en">Set up TranslateHUD.</span></h2>
+        <p><span class="lang-zh">适用于 macOS 14 及以上版本。</span><span class="lang-en">Requires macOS 14 or later.</span><br><span class="lang-zh">v0.4.14 · 构建 24 · 已公证</span><span class="lang-en">v0.4.14 · Build 24 · Notarized</span></p>
+      </div>
+      <div class="setup-list">
+        <details class="setup-item" open>
+          <summary><span class="step-index" aria-hidden="true">01</span><span><span class="lang-zh">放进应用程序</span>
+                <span class="lang-en">Move it into Applications</span></span></summary>
+          <div class="setup-body">
+            <p>
+              <span class="lang-zh">下载 TranslateHUD-0.4.14.dmg，打开文件，把 TranslateHUD 拖进「应用程序」即可。</span>
+              <span class="lang-en">Download TranslateHUD-0.4.14.dmg, open the file, and drag TranslateHUD into Applications. That’s it.</span>
+            </p>
+          </div>
+        </details>
+        <details class="setup-item">
+          <summary><span class="step-index" aria-hidden="true">02</span><span><span class="lang-zh">打开辅助功能</span>
+                <span class="lang-en">Turn on Accessibility</span></span></summary>
+          <div class="setup-body">
+            <p>
+              <span class="lang-zh">用来读取其他应用里选中的文字。打开「系统设置 → 隐私与安全性 → 辅助功能」，允许 TranslateHUD。没有它，选区翻译不能用，快捷键也会提示你去打开。</span>
+              <span class="lang-en">This lets TranslateHUD read selected text in other apps. Open System Settings → Privacy &amp; Security → Accessibility, and allow TranslateHUD. Without it, selection translation cannot run, and the shortcut asks you to turn it on.</span>
+            </p>
+            <figure class="setup-stage">
+              <img
+                src="../assets/accessibility-clean.png"
+                srcset="../assets/accessibility-clean-800.png 800w, ../assets/accessibility-clean.png 1452w"
+                sizes="(max-width: 900px) 92vw, 520px"
+                width="1452"
+                height="987"
+                loading="lazy"
+                alt="System Settings, Accessibility. Privacy &amp; Security in the sidebar, the Accessibility title, and TranslateHUD’s row and on switch are sharp. Other apps are blurred."
+                data-alt-zh="系统设置的辅助功能。左侧「隐私与安全性」、标题「辅助功能」，以及 TranslateHUD 那一行和打开的开关是清晰的，其他应用已模糊。"
+                data-alt-en="System Settings, Accessibility. Privacy &amp; Security in the sidebar, the Accessibility title, and TranslateHUD’s row and on switch are sharp. Other apps are blurred.">
+            </figure>
+          </div>
+        </details>
+        <details class="setup-item">
+          <summary><span class="step-index" aria-hidden="true">03</span><span><span class="lang-zh">打开录屏与系统录音</span>
+                <span class="lang-en">Turn on Screen &amp; System Audio Recording</span></span></summary>
+          <div class="setup-body">
+            <p>
+              <span class="lang-zh">在「系统设置 → 隐私与安全性 → 录屏与系统录音」中允许 TranslateHUD 截取你框选的区域。授权后如果仍无法截图，退出并重新打开 TranslateHUD。</span>
+              <span class="lang-en">In System Settings → Privacy &amp; Security → Screen &amp; System Audio Recording, allow TranslateHUD to capture the area you select. If you still can’t take a screenshot, quit and reopen TranslateHUD.</span>
+            </p>
+            <p>
+              <span class="lang-zh">截图翻译时，Mac 在本机识别文字，再把文字交给你使用的翻译服务。整张截图留在本机。<a href="../privacy/">隐私声明</a></span>
+              <span class="lang-en">Your Mac reads the text and sends it to your chosen translation service. The screenshot itself stays on your Mac. <a href="../privacy/">Privacy statement</a></span>
+            </p>
+            <figure class="setup-stage">
+              <img
+                src="../assets/screen-recording-clean.png"
+                srcset="../assets/screen-recording-800.png 800w, ../assets/screen-recording-clean.png 1450w"
+                sizes="(max-width: 900px) 92vw, 520px"
+                width="1450"
+                height="989"
+                loading="lazy"
+                alt="System Settings, Screen &amp; System Audio Recording. Privacy &amp; Security in the sidebar, the page title, and TranslateHUD’s row and on switch are sharp. Other apps are blurred."
+                data-alt-zh="系统设置的录屏与系统录音。左侧「隐私与安全性」、标题「录屏与系统录音」，以及 TranslateHUD 那一行和打开的开关是清晰的，其他应用已模糊。"
+                data-alt-en="System Settings, Screen &amp; System Audio Recording. Privacy &amp; Security in the sidebar, the page title, and TranslateHUD’s row and on switch are sharp. Other apps are blurred.">
+            </figure>
+          </div>
+        </details>
+        <details class="setup-item" id="usage-options" open>
+          <summary><span class="step-index" aria-hidden="true">04</span><span><span class="lang-zh">选择翻译服务</span>
+                <span class="lang-en">Choose a translation service</span></span></summary>
+          <div class="setup-body">
+            <table class="usage-table">
+              <caption><span class="lang-zh">使用方式与额度</span><span class="lang-en">Ways to use TranslateHUD</span></caption>
+              <thead>
+                <tr>
+                  <th scope="col"><span class="lang-zh">使用方式</span><span class="lang-en">Option</span></th>
+                  <th scope="col"><span class="lang-zh">上限与计费</span><span class="lang-en">Limits and billing</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row"><span class="lang-zh">登录使用每日免费额度</span><span class="lang-en">Daily free allowance</span></th>
+                  <td>
+                    <span class="lang-zh">手机号或邮箱验证码登录。单次最多 1000 字素，每天提供 3000 个原文 token，北京时间零点重置。名词解释也计入免费用量。</span>
+                    <span class="lang-en">Sign in by phone or email. Up to 1,000 graphemes per request and 3,000 source tokens per day, reset at midnight Beijing time. Term explanations also count towards the allowance.</span>
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row"><span class="lang-zh">邀请码 ¥2 体验余额</span><span class="lang-en">¥2 invitation trial credit</span></th>
+                  <td>
+                    <span class="lang-zh">手机号或邮箱账号可用 <strong>translatehud-200</strong> 领取一次。单次最多 1000 字素，翻译和名词解释均按模型实际 token 用量扣体验余额。</span>
+                    <span class="lang-en">A phone or email account can redeem <strong>translatehud-200</strong> once. Up to 1,000 graphemes per request. Translations and term explanations draw on trial credit based on actual model token usage.</span>
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row"><span class="lang-zh">自备 API Key</span><span class="lang-en">Your own API key</span></th>
+                  <td>
+                    <span class="lang-zh">连接所选服务商。单次上限、翻译和名词解释的费用遵循服务商规则，不消耗 TranslateHUD 额度。</span>
+                    <span class="lang-en">Connect to your chosen provider. Its limits and rates apply to translations and term explanations. No TranslateHUD allowance is used.</span>
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row"><span class="lang-zh">本机 Ollama</span><span class="lang-en">Local Ollama</span></th>
+                  <td>
+                    <span class="lang-zh">连接 Mac 上运行的模型。单次上限取决于本地模型和配置。翻译和名词解释在本机执行，TranslateHUD 不计费。</span>
+                    <span class="lang-en">Connect to a model running on your Mac. Limits depend on the local model and setup. Translations and term explanations run locally with no TranslateHUD charge.</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p class="usage-terms">
+              <span class="lang-zh">有体验余额时优先使用余额。余额用完后可继续使用当日剩余免费额度。官方服务接受同一轮翻译的质量检查自动重试时，只结算首轮用量。手动重新翻译按新请求计量。<a href="../privacy/#hosted-terms">托管服务条款</a></span>
+              <span class="lang-en">Trial credit is used first. After it runs out, you can use your remaining daily allowance. When the hosted service accepts an automatic quality retry for the same translation, only the first attempt counts toward usage. Manual retranslations count as new requests. <a href="../privacy/#hosted-terms">Hosted service terms</a></span>
+            </p>
+          </div>
+        </details>
+        <details class="setup-item" id="help">
+          <summary><span class="lang-zh">使用帮助</span><span class="lang-en">Using TranslateHUD</span></summary>
+          <dl class="help-answers" id="help-answers">
+            <dt><span class="lang-zh">可以翻译成哪些语言？</span><span class="lang-en">Which languages can I translate into?</span></dt>
+            <dd><span class="lang-zh">点浮窗顶部的语言菜单，可切换简体中文、英语、日语、韩语、法语、德语、西班牙语、意大利语、葡萄牙语、俄语和阿拉伯语，共 11 种。</span><span class="lang-en">The language menu at the top of the panel lets you choose Simplified Chinese, English, Japanese, Korean, French, German, Spanish, Italian, Portuguese, Russian, or Arabic.</span></dd>
+            <dt><span class="lang-zh">按快捷键没有反应怎么办？</span><span class="lang-en">What if the shortcut doesn’t respond?</span></dt>
+            <dd><span class="lang-zh">从菜单栏打开 TranslateHUD 的「检查权限…」。划词需要辅助功能权限，截图需要录屏权限。如果快捷键与其他应用冲突，可在设置中更换。截图也可从菜单栏的「截取屏幕区域翻译」启动。</span><span class="lang-en">Choose Check Permissions… from the TranslateHUD menu. Selected text needs Accessibility permission and screenshots need Screen Recording. If another app uses the same shortcut, change it in Settings. You can also choose Translate Screen Area from the menu.</span></dd>
+            <dt><span class="lang-zh">免费额度用完后怎么继续？</span><span class="lang-en">How can I keep translating when my allowance runs out?</span></dt>
+            <dd><span class="lang-zh">在设置中填入自己的 API Key，之后的翻译由所选服务商计费。也可以连接本地 Ollama，这两种方式都不消耗体验额度。</span><span class="lang-en">Enter your own API key in Settings to use your provider’s plan, or connect to Ollama on your Mac. Neither uses your TranslateHUD allowance.</span></dd>
+            <dt><span class="lang-zh">已经安装了，怎么更新？</span><span class="lang-en">How do I update my copy?</span></dt>
+            <dd><span class="lang-zh">点菜单栏里的 TranslateHUD，选择「检查更新…」。如果旧版菜单里没有这一项，可以从<a href="../changelog/">更新说明</a>下载最新版 DMG。</span><span class="lang-en">Choose Check for Updates… from the TranslateHUD menu. If your older version has no update option, download the latest DMG from the <a href="../changelog/">release notes</a>.</span></dd>
+          </dl>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-bar">
+      <a class="brand" href="index.html">
+        <img src="../assets/icon-64.png" srcset="../assets/icon-64.png 64w, ../assets/icon-128.png 128w" sizes="32px" width="32" height="32" alt="" aria-hidden="true" loading="lazy">
+        TranslateHUD
+      </a>
+      <span class="download-slot" data-download-slot>
+        <span class="btn-glow">
+          <a class="button" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.14/TranslateHUD-0.4.14.dmg">
+            <span class="lang-zh">下载 macOS 版</span>
+            <span class="lang-en">Download for macOS</span>
+          </a>
+        </span>
+      </span>
+      <a href="../changelog/">
+        <span class="lang-zh">更新说明</span>
+        <span class="lang-en">Release notes</span>
+      </a>
+      <a href="https://github.com/jisi71/TranslateHUD">GitHub</a>
+      <a href="#help-answers"><span class="lang-zh">使用帮助</span><span class="lang-en">Help</span></a>
+      <a href="../privacy/"><span class="lang-zh">隐私声明</span><span class="lang-en">Privacy</span></a>
+      <a href="mailto:translatehud@agent.qq.com"><span class="lang-zh">反馈</span><span class="lang-en">Feedback</span></a>
+    </div>
+    <div class="wrap footer-listing">
+      <a href="https://macnative.io/apps/translatehud?utm_source=macnative-badge&utm_medium=referral" target="_blank" rel="noopener"><img src="https://macnative.io/badge?kind=listed&theme=default&slug=translatehud" alt="Listed on MacNative" width="212" height="58" /></a>
+    </div>
+  </footer>
+  <script src="../js/analytics.js?v=0.4.14"></script>
+  <script src="../js/download.js?v=0.4.14"></script>
+  <script src="../js/showcase.js?v=cursor-demos"></script>
 </body>
 </html>

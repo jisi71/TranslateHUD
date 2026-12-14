@@ -17,6 +17,9 @@ enum SelectionFlow {
             for: [selection.text],
             configured: SettingsStore.shared.targetLanguage
         )
+        // Count the copied text, including link labels and excluding URLs.
+        // The model later receives guarded segments; those placeholders are not
+        // extra units, so this check is never looser than the service.
         let outcome = TranslationSession.prepare(sourceText: selection.text)
         let progress = TranslationProgress()
         let termProgress = TermExplanationProgress(

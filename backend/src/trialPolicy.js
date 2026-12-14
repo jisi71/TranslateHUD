@@ -1,13 +1,16 @@
 'use strict'
 
 const { normalizeReceipts } = require('./retryWaiver')
+const { sourceUnitCount } = require('./sourceUnits')
 
-// Length rules stay in sync with TranslateHUD/Trial/TrialPricing.swift.
-// Length is Unicode extended grapheme clusters (Intl.Segmenter), same as Swift String.count.
-// Chinese characters are one grapheme each. A base letter plus a combining mark is one.
-// Newlines count. The cap is the source text only, not the prompt around it.
-// Grapheme length gates the request. It is not the price. Successful calls settle
+// The single-request cap stays in sync with TranslateHUD/Trial/TrialSourceUnits.swift.
+// It counts source units (an English word, a Chinese character, a kana, a Hangul
+// syllable, another non-Latin letter, or an emoji). Link URLs and bare URLs do
+// not count. The cap is the source text only, not the prompt around it.
+// Unit count gates the request. It is not the price. Successful calls settle
 // from upstream token usage in usageBilling.js.
+// graphemeLength below is still the extended-grapheme count. Feedback limits
+// and the surrounding-passage cap use that, not source units.
 //
 // The ledger unit is the micro-yuan (微元, ¥0.000001). 1 fen = 10,000 micro-yuan.
 // The ¥2.00 invite gift is 2,000,000 micro-yuan. It is not applied when the
@@ -20,10 +23,17 @@ const { normalizeReceipts } = require('./retryWaiver')
 const MICRO_YUAN_PER_FEN = 10_000
 const GIFT_FEN = 200
 const GIFT_MICRO_YUAN = GIFT_FEN * MICRO_YUAN_PER_FEN
-const MAX_GRAPHEMES = 1000
+const MAX_SOURCE_UNITS = 1000
+// Older name. The number is still 1000, but it now counts source units.
+const MAX_GRAPHEMES = MAX_SOURCE_UNITS
+// Base64 of the source header. 1000 English words plus uncounted URLs have to
+// fit; the old 8192-character cap rejected those before the unit count ran.
+// The request body is already limited to 48 KiB. Over this is a transport
+// limit, not the 1000-unit limit.
+const MAX_SOURCE_HEADER_BASE64 = 64 * 1024
 
 const MESSAGES = {
-  length: '超出单次翻译上限（体验额度单次最多 1000 字）',
+  length: '超出单次翻译上限（体验额度单次最多 1000 字，英文一个单词算一个字）',
   exhausted: '体验额度已用完。请在设置里填写你自己的 API Key，之后会直接使用你的接口。',
   insufficient: '体验额度不够支付这次翻译。请在设置里填写你自己的 API Key。',
   auth: '体验登录已失效，请在设置里重新登录。',
@@ -62,14 +72,16 @@ function graphemeLength(text) {
 }
 
 function quoteSource(text) {
-  const graphemes = graphemeLength(text)
-  if (graphemes > MAX_GRAPHEMES) {
-    return { ok: false, status: 400, code: 'trial_length_limit', message: MESSAGES.length, graphemes }
+  const units = sourceUnitCount(text)
+  // `graphemes` remains for callers that still read the old field. It is the
+  // unit count, not a raw grapheme length.
+  if (units > MAX_SOURCE_UNITS) {
+    return { ok: false, status: 400, code: 'trial_length_limit', message: MESSAGES.length, units, graphemes: units }
   }
-  if (graphemes <= 0) {
-    return { ok: false, status: 400, code: 'trial_empty', message: MESSAGES.empty, graphemes }
+  if (units <= 0) {
+    return { ok: false, status: 400, code: 'trial_empty', message: MESSAGES.empty, units, graphemes: units }
   }
-  return { ok: true, graphemes }
+  return { ok: true, units, graphemes: units }
 }
 
 // Half-up to fen for display only. 0.5 fen (5,000 micro-yuan) rounds up.
@@ -378,8 +390,8 @@ function decodeSourceHeader(header) {
     return { ok: false, status: 400, code: 'trial_source_required', message: MESSAGES.source }
   }
   const raw = String(header).trim()
-  if (raw.length > 8192) {
-    return { ok: false, status: 400, code: 'trial_length_limit', message: MESSAGES.length }
+  if (raw.length > MAX_SOURCE_HEADER_BASE64) {
+    return { ok: false, status: 413, code: 'trial_body_limit', message: MESSAGES.body }
   }
   const decoded = Buffer.from(raw, 'base64').toString('utf8')
   if (!decoded) {
@@ -392,10 +404,13 @@ module.exports = {
   MICRO_YUAN_PER_FEN,
   GIFT_FEN,
   GIFT_MICRO_YUAN,
+  MAX_SOURCE_UNITS,
   MAX_GRAPHEMES,
+  MAX_SOURCE_HEADER_BASE64,
   MESSAGES,
   displayFen,
   graphemeLength,
+  sourceUnitCount,
   quoteSource,
   openAccount,
   grantInviteGift,

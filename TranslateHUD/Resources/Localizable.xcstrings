@@ -5300,6 +5300,23 @@
         }
       }
     },
+    "超出单次翻译上限（体验额度单次最多 1000 字，英文一个单词算一个字）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "超出单次翻译上限（体验额度单次最多 1000 字，英文一个单词算一个字）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This translation exceeds the trial limit of 1,000. Each English word counts as one."
+          }
+        }
+      }
+    },
     "超出单次翻译上限（体验额度单次最多 1000 字）": {
       "extractionState": "manual",
       "localizations": {

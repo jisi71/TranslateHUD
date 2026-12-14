@@ -23,17 +23,30 @@ test('graphemes match extended clusters, including combining marks and emoji', (
   assert.equal(graphemeLength('字\n字'), 3)
 })
 
-test('1000 graphemes are allowed and 1001 are rejected with the product message', () => {
+test('1000 source units are allowed and 1001 are rejected with the product message', () => {
   const allowed = quoteSource('字'.repeat(MAX_GRAPHEMES))
   assert.equal(allowed.ok, true)
+  assert.equal(allowed.units, 1000)
   assert.equal(allowed.graphemes, 1000)
   assert.equal(Object.hasOwn(allowed, 'costFen'), false)
   const rejected = quoteSource('字'.repeat(MAX_GRAPHEMES + 1))
   assert.equal(rejected.ok, false)
   assert.equal(rejected.code, 'trial_length_limit')
-  assert.equal(rejected.message, '超出单次翻译上限（体验额度单次最多 1000 字）')
+  assert.equal(rejected.units, 1001)
+  assert.equal(rejected.message, '超出单次翻译上限（体验额度单次最多 1000 字，英文一个单词算一个字）')
   assert.equal(rejected.message, MESSAGES.length)
   assert.equal(rejected.message.includes('字'.repeat(50)), false)
+})
+
+test('about 200 English words stay under the limit even though the letter count is over 1000', () => {
+  const words = Array.from({ length: 200 }, () => 'translation').join(' ')
+  assert.ok(graphemeLength(words) > 1000)
+  const allowed = quoteSource(words)
+  assert.equal(allowed.ok, true)
+  assert.equal(allowed.units, 200)
+  const over = quoteSource(Array.from({ length: 1001 }, () => 'word').join(' '))
+  assert.equal(over.ok, false)
+  assert.equal(over.code, 'trial_length_limit')
 })
 
 test('opening an account does not gift, and a legacy fen balance migrates to micro-yuan', () => {

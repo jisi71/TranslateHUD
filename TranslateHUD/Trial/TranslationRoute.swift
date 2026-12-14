@@ -72,8 +72,11 @@ enum TranslationRoute {
             return .block(title: "体验服务地址不对", message: TrialCopy.badProxy)
         }
         if let source = input.sourceText {
-            let count = TrialPricing.graphemeCount(source)
-            if count > TrialPricing.maximumGraphemes {
+            // Same rule as the trial service: English words and Chinese characters,
+            // with link destinations and bare URLs left out. Own-key users return
+            // above and are not subject to this cap.
+            let count = TrialPricing.sourceUnitCount(source)
+            if count > TrialPricing.maximumSourceUnits {
                 return .block(title: "超出单次翻译上限", message: TrialCopy.lengthLimit)
             }
             if count <= 0 {

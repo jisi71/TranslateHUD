@@ -298,3 +298,45 @@ test('non-Chinese strict batch and stream prompts contain no Chinese examples an
     assert.equal(/[\u4E00-\u9FFF]/.test(streamSys), false, `stream ${language} leaked Chinese characters`)
   }
 })
+
+test('code explanation mode binds billed source, drops client instructions, and preserves target and strict retry', () => {
+  const code = 'func hello() {\n    print("Hello")\n}'
+  const prepared = prepare({
+    model: 'trial',
+    stream: true,
+    messages: [
+      {
+        role: 'system',
+        content: [
+          'Explain what the following code does and its runtime effect in Simplified Chinese (简体中文). Call that language L.',
+          'Code language hint: Swift.',
+          'CLIENT_INJECTION_SENTINEL'
+        ].join('\n')
+      },
+      { role: 'user', content: code }
+    ]
+  }, code)
+  const sys = systemContent(prepared)
+  assert.match(sys, /Explain what the following code does and its runtime effect in Simplified Chinese \(简体中文\)/)
+  assert.match(sys, /Code language hint: Swift\./)
+  assert.match(sys, /Do NOT translate the code word-for-word/)
+  assert.equal(sys.includes('CLIENT_INJECTION_SENTINEL'), false)
+  assert.equal(prepared.payload.messages[1].content, code)
+
+  const strictPrepared = prepare({
+    model: 'trial',
+    stream: true,
+    messages: [
+      {
+        role: 'system',
+        content: 'Explain what the following code does and its runtime effect in Japanese.\nCRITICAL RETRY: A previous attempt echoed the raw code.\nCode language hint: bad hint with spaces.'
+      },
+      { role: 'user', content: code }
+    ]
+  }, code)
+  const strictSys = systemContent(strictPrepared)
+  assert.match(strictSys, /effect in Japanese/)
+  assert.match(strictSys, /CRITICAL RETRY/)
+  assert.equal(strictSys.includes('bad hint'), false)
+  assert.equal(/[\u4E00-\u9FFF]/.test(strictSys), false)
+})

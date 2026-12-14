@@ -418,12 +418,55 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
         return BatchQuality(raw: raw, applied: all)
     }
 
-    // MARK: - 流式
+    // MARK: - 流式与代码说明
+
+    private enum StreamMode: Sendable {
+        case translate
+        case explainCode(languageHint: String?)
+    }
+
+    func explainCode(
+        _ code: String,
+        languageHint: String?,
+        to target: TargetLanguage,
+        context: SelectionFetcher.TextContext? = nil
+    ) async throws -> String {
+        var latest = ""
+        for try await event in explainCodeStreaming(code, languageHint: languageHint, to: target, context: context) {
+            switch event {
+            case .delta(let partial): latest = partial
+            case .validated(let value): latest = value
+            case .reset: latest = ""
+            }
+        }
+        guard !latest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw TranslationError.parse("服务返回了空代码说明，请重试或更换模型。")
+        }
+        return latest
+    }
+
+    func explainCodeStreaming(
+        _ code: String,
+        languageHint: String?,
+        to target: TargetLanguage,
+        context: SelectionFetcher.TextContext? = nil
+    ) -> AsyncThrowingStream<TranslationStreamEvent, Error> {
+        runStream(text: code, to: target, context: context, mode: .explainCode(languageHint: languageHint))
+    }
 
     func translateStreaming(
         _ text: String,
         to target: TargetLanguage,
         context: SelectionFetcher.TextContext? = nil
+    ) -> AsyncThrowingStream<TranslationStreamEvent, Error> {
+        runStream(text: text, to: target, context: context, mode: .translate)
+    }
+
+    private func runStream(
+        text: String,
+        to target: TargetLanguage,
+        context: SelectionFetcher.TextContext?,
+        mode: StreamMode
     ) -> AsyncThrowingStream<TranslationStreamEvent, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
@@ -440,6 +483,7 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
                                 to: target,
                                 strict: strict,
                                 context: context,
+                                mode: mode,
                                 using: retrySession ?? session,
                                 continuation: continuation,
                                 attemptHeaders: await billing?.headers(attemptIndex: attemptIndex, qualityRetry: strict) ?? [:],
@@ -448,8 +492,10 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
                             continuation.finish()
                             return
                         } catch let rejection as QualityRejected {
-                            if rejection.complete, let warning = TranslationSoftWarning.make(sources: [text], candidates: [rejection.output], target: target,
-                                failures: [rejection.failures], model: config.model, origin: "provider.completedStream") {
+                            if case .translate = mode,
+                               rejection.complete,
+                               let warning = TranslationSoftWarning.make(sources: [text], candidates: [rejection.output], target: target,
+                                   failures: [rejection.failures], model: config.model, origin: "provider.completedStream") {
                                 throw warning
                             }
                             let shouldRetry = TranslationAttemptPolicy.shouldRetryQuality(
@@ -490,6 +536,7 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
         to target: TargetLanguage,
         strict: Bool,
         context: SelectionFetcher.TextContext?,
+        mode: StreamMode,
         using session: URLSession,
         continuation: AsyncThrowingStream<TranslationStreamEvent, Error>.Continuation,
         attemptHeaders: [String: String],
@@ -499,43 +546,71 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
             throw TranslationError.missingConfig(config.validationMessage ?? "请打开设置检查 Base URL 和 Model。")
         }
         let framed = TranslationContextPrompt.frame(marked: text, translating: text, context: context)
-        var requestNote = "流式请求(strict=\(strict)) target=\(target.rawValue) inLen=\(text.count)"
+        let logPrefix: String
+        switch mode {
+        case .translate: logPrefix = "流式请求"
+        case .explainCode: logPrefix = "代码说明流式请求"
+        }
+        var requestNote = "\(logPrefix)(strict=\(strict)) target=\(target.rawValue) inLen=\(text.count)"
         if let framed {
             requestNote += " ctx=\(framed.before.count)+\(framed.after.count)"
         }
         AppLog.info(requestNote)
 
-        let example = compactExample(for: target)
-        let strictPrefix = strict ? """
-        CRITICAL RETRY: A previous attempt failed because translatable non-L text was returned unchanged.
-        Translate EVERY meaningful non-L word and identifier—including non-L words embedded in L sentences, ALL-CAPS dictionary words used as names, JSON keys, bare names, and snake_case/camelCase identifiers.
-        STILL keep all Priority 1 items strictly verbatim: URLs, file paths, emails, random/opaque alphanumeric strings, hashes, numbers, dates, versions, structural punctuation, line breaks, indentation, and text already in L.
+        let systemPrompt: String
+        switch mode {
+        case .translate:
+            let example = compactExample(for: target)
+            let strictPrefix = strict ? """
+            CRITICAL RETRY: A previous attempt failed because translatable non-L text was returned unchanged.
+            Translate EVERY meaningful non-L word and identifier—including non-L words embedded in L sentences, ALL-CAPS dictionary words used as names, JSON keys, bare names, and snake_case/camelCase identifiers.
+            STILL keep all Priority 1 items strictly verbatim: URLs, file paths, emails, random/opaque alphanumeric strings, hashes, numbers, dates, versions, structural punctuation, line breaks, indentation, and text already in L.
 
-        """ : ""
+            """ : ""
 
-        let systemPrompt = """
-        Translate into \(target.promptName). Call that language L. Write naturally for an L reader.
-        \(strictPrefix)Priority 1 — Keep strictly verbatim (character-for-character; never translate, split, or alter):
-        - URLs, file/URI paths, email addresses
-        - Random or opaque alphanumeric IDs/strings, hashes, hex tokens (e.g. `qZk7mX91V`, `a3f9c2e1`)
-        - Numbers, dates (e.g. `2026-05-12`), version strings (e.g. `v1.2.0`), standard ISO/technical codes (e.g. `UTF-8`, `USD`, `HTTP`, `DIN 52328`)
-        - Structural punctuation (`{}`, `[]`, `()`, `"`, `,`, `:`, `;`, `=`), all line breaks, indentation, whitespace, and existing Markdown code fences
-        - Text already in L
+            systemPrompt = """
+            Translate into \(target.promptName). Call that language L. Write naturally for an L reader.
+            \(strictPrefix)Priority 1 — Keep strictly verbatim (character-for-character; never translate, split, or alter):
+            - URLs, file/URI paths, email addresses
+            - Random or opaque alphanumeric IDs/strings, hashes, hex tokens (e.g. `qZk7mX91V`, `a3f9c2e1`)
+            - Numbers, dates (e.g. `2026-05-12`), version strings (e.g. `v1.2.0`), standard ISO/technical codes (e.g. `UTF-8`, `USD`, `HTTP`, `DIN 52328`)
+            - Structural punctuation (`{}`, `[]`, `()`, `"`, `,`, `:`, `;`, `=`), all line breaks, indentation, whitespace, and existing Markdown code fences
+            - Text already in L
 
-        Priority 2 — Translate EVERY remaining non-L token with clear meaning into L:
-        - Ordinary words, phrases, sentences, common everyday measurement units (translate units naturally into L when idiomatic for L readers), comments, and enum-style strings (e.g. `"self_claimed"`, `"pending"`), including non-L words embedded inside L sentences.
-        - ALL-CAPS or TitleCase dictionary words in the source language, even when used as a project/product name.
-        - Code identifiers (`camelCase`, `PascalCase`, `snake_case`, `kebab-case`, function/variable/component names, JSON keys) when L differs from the identifier's language.
-        - Only for proper nouns with NO ordinary dictionary meaning: use the established L name; if none exists, keep the original and append a short L category in parentheses.
+            Priority 2 — Translate EVERY remaining non-L token with clear meaning into L:
+            - Ordinary words, phrases, sentences, common everyday measurement units (translate units naturally into L when idiomatic for L readers), comments, and enum-style strings (e.g. `"self_claimed"`, `"pending"`), including non-L words embedded inside L sentences.
+            - ALL-CAPS or TitleCase dictionary words in the source language, even when used as a project/product name.
+            - Code identifiers (`camelCase`, `PascalCase`, `snake_case`, `kebab-case`, function/variable/component names, JSON keys) when L differs from the identifier's language.
+            - Only for proper nouns with NO ordinary dictionary meaning: use the established L name; if none exists, keep the original and append a short L category in parentheses.
 
-        \(example)
+            \(example)
 
-        Line & format protocol:
-        - Preserve the EXACT number of input lines (one-to-one line alignment; never merge or split lines).
-        - Do NOT add missing code lines, closing brackets, summaries, outer quotes, explanations, or preamble.
-        - Preserve Markdown code fences only when they already exist in the input; never add new fences.
-        - Output ONLY the translated text.
-        """
+            Line & format protocol:
+            - Preserve the EXACT number of input lines (one-to-one line alignment; never merge or split lines).
+            - Do NOT add missing code lines, closing brackets, summaries, outer quotes, explanations, or preamble.
+            - Preserve Markdown code fences only when they already exist in the input; never add new fences.
+            - Output ONLY the translated text.
+            """
+        case .explainCode(let languageHint):
+            let hintLine = languageHint.flatMap { hint in
+                let trimmed = hint.trimmingCharacters(in: .whitespacesAndNewlines)
+                return trimmed.isEmpty ? nil : "Code language hint: \(trimmed).\n"
+            } ?? ""
+            let strictPrefix = strict ? """
+            CRITICAL RETRY: A previous attempt echoed the raw code, used the wrong language, or wrapped the output in code fences.
+            You MUST write a concise plain-text explanation of what the code does strictly in \(target.promptName), with NO code fences and NO verbatim code dump.
+
+            """ : ""
+            systemPrompt = """
+            Explain what the following code does and its runtime effect in \(target.promptName). Call that language L.
+            \(strictPrefix)\(hintLine)Rules:
+            - Summarize the purpose, behavior, and key execution effect clearly and concisely in L (typically 1–4 short sentences or concise bullet points for multi-step logic).
+            - Do NOT translate the code word-for-word or line-by-line into translated pseudo-code.
+            - Do NOT echo the original code back verbatim or wrap your response in Markdown code fences (```).
+            - You may refer to key function, variable, API, or command names in their original spelling when helpful for clarity.
+            - Output ONLY the explanation in L, with no preamble like "Here is an explanation:".
+            """
+        }
         // `text` remains the raw selection for echo checks. The user message may also carry the passage.
         let systemContent = framed.map { systemPrompt + $0.translationAddendum } ?? systemPrompt
         let userContent = framed?.userMessage ?? text
@@ -577,12 +652,18 @@ struct OpenAICompatibleTranslator: ScreenshotStyledTranslator {
             var validatedOutput: String?
 
             func validateOutput() throws {
-                var failures = TranslationValidator.validate(input: text, output: accumulated, target: target)
-                if billing != nil {
-                    let lines = text.filter { $0 == "\n" }.count
-                    if lines >= 2 && lines != accumulated.filter({ $0 == "\n" }).count {
-                        failures.append(.lineStructureChanged)
+                var failures: [TranslationValidator.Failure]
+                switch mode {
+                case .translate:
+                    failures = TranslationValidator.validate(input: text, output: accumulated, target: target)
+                    if billing != nil {
+                        let lines = text.filter { $0 == "\n" }.count
+                        if lines >= 2 && lines != accumulated.filter({ $0 == "\n" }).count {
+                            failures.append(.lineStructureChanged)
+                        }
                     }
+                case .explainCode:
+                    failures = TranslationValidator.validateCodeExplanation(input: text, output: accumulated, target: target)
                 }
                 if !failures.isEmpty {
                     throw QualityRejected(failures: failures, output: accumulated, complete: true)

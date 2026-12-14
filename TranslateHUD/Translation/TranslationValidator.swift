@@ -98,6 +98,41 @@ enum TranslationValidator {
         return failures
     }
 
+    /// 独立校验「代码作用说明」输出：允许说明中自然引用原代码里的英文标识符，
+    /// 不要求行数对齐，但仍严格拦截空输出、原样回吐代码、拒绝回答、代码围栏包裹或缺少目标语言文字。
+    static func validateCodeExplanation(
+        input: String,
+        output: String,
+        target: TargetLanguage
+    ) -> [Failure] {
+        let trimmedIn = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedOut = output.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedIn.isEmpty, trimmedOut.isEmpty {
+            return [.emptyOutput]
+        }
+
+        var failures: [Failure] = []
+        let normalizedIn = trimmedIn.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+        let normalizedOut = trimmedOut.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+        if !normalizedIn.isEmpty, normalizedIn == normalizedOut {
+            failures.append(.echoedInput)
+        }
+        if isRefusal(output: trimmedOut), !isRefusal(output: trimmedIn) {
+            failures.append(.refusalDetected)
+        }
+        if trimmedOut.hasPrefix("```") && trimmedOut.hasSuffix("```") && trimmedOut.count > 6 {
+            failures.append(.codeFenceWrapped)
+        }
+        let nonLatinTargets: Set<TargetLanguage> = [.chinese, .japanese, .korean, .russian, .arabic]
+        if nonLatinTargets.contains(target) {
+            let script = targetScriptCount(in: trimmedOut, target: target)
+            if script < 2 {
+                failures.append(.missingTargetLanguageContent)
+            }
+        }
+        return failures
+    }
+
     /// 「翻了一半」：大量像普通英文词的片段原样留在译文里，而且几乎没有目标语言。
     /// 不靠词表。不算进去的：围栏代码（``` / ~~~）、行内代码（`…`）、Markdown 结构占位符
     /// （⟦MD:fence|icode|link|table|bound|pipe:N⟧）、邮箱、网址、路径、版本号、文件名、
@@ -465,7 +500,7 @@ enum TranslationValidator {
     /// 整段只有代码标识符、已被保护规则抹掉的文件名/路径，以及紧挨着的短标签。
     /// `PageHeader MessageInput ChatBubble Modal Toast` 算故意保留。
     /// `invalid password or missing credentials` 里是小写普通词，必须继续翻译。
-    private static func isOnlyRetainedIdentifierText(_ text: String) -> Bool {
+    static func isOnlyRetainedIdentifierText(_ text: String) -> Bool {
         guard !text.isEmpty, !containsHan(text) else { return false }
         let range = NSRange(text.startIndex..<text.endIndex, in: text)
         let stripped = protectedSpans.stringByReplacingMatches(in: text, range: range, withTemplate: " ")

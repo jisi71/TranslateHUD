@@ -230,7 +230,7 @@ final class TranslationProgress: ObservableObject {
                                 if value != lastPartial { await activity.touch() }
                                 lastPartial = value
                                 let breaks = original.filter { $0 == "\n" }.count
-                                let matchesLayout = breaks < 2 || value.filter { $0 == "\n" }.count == breaks
+                                let matchesLayout = !translator.expectsLineAlignment || breaks < 2 || value.filter { $0 == "\n" }.count == breaks
                                 await self?.setStreamingPartial(value, requestID: currentID, complete: matchesLayout)
                             case .reset(let reason):
                                 AppLog.info("Stream reset: \(reason)")
@@ -251,7 +251,7 @@ final class TranslationProgress: ObservableObject {
                     let layoutSource = soft?.displaySources.first ?? original
                     let inputNL  = layoutSource.filter { $0 == "\n" }.count
                     let outputNL = lastPartial.filter { $0 == "\n" }.count
-                    if inputNL >= 2 && outputNL != inputNL {
+                    if translator.expectsLineAlignment && inputNL >= 2 && outputNL != inputNL {
                         guard soft == nil, translator.allowsAutomaticLineFallback else {
                             throw TranslationError.parse("完整候选的换行结构无法对应，请手动重译。")
                         }

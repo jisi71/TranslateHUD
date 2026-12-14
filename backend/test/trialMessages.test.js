@@ -355,3 +355,115 @@ test('Chinese prompts ask a standalone brand for a dash introduction and leave t
   assert.equal(systemContent(terms).includes('Standalone name'), false)
   assert.equal(systemContent(terms).includes('Stripe -'), false)
 })
+
+test('code explanation mode binds billed source, drops client instructions, and preserves target and strict retry', () => {
+  const code = 'func hello() {\n    print("Hello")\n}'
+  const prepared = prepare({
+    model: 'trial',
+    stream: true,
+    messages: [
+      {
+        role: 'system',
+        content: [
+          'Explain what the following code does and its runtime effect in Simplified Chinese (简体中文). Call that language L.',
+          'Code language hint: Swift.',
+          'CLIENT_INJECTION_SENTINEL'
+        ].join('\n')
+      },
+      { role: 'user', content: code }
+    ]
+  }, code)
+  const sys = systemContent(prepared)
+  assert.match(sys, /Explain what the following code does and its runtime effect in Simplified Chinese \(简体中文\)/)
+  assert.match(sys, /Code language hint: Swift\./)
+  assert.match(sys, /Do NOT translate the code word-for-word/)
+  assert.equal(sys.includes('CLIENT_INJECTION_SENTINEL'), false)
+  assert.equal(prepared.payload.messages[1].content, code)
+
+  const strictPrepared = prepare({
+    model: 'trial',
+    stream: true,
+    messages: [
+      {
+        role: 'system',
+        content: 'Explain what the following code does and its runtime effect in Japanese.\nCRITICAL RETRY: A previous attempt echoed the raw code.\nCode language hint: bad hint with spaces.'
+      },
+      { role: 'user', content: code }
+    ]
+  }, code)
+  const strictSys = systemContent(strictPrepared)
+  assert.match(strictSys, /effect in Japanese/)
+  assert.match(strictSys, /CRITICAL RETRY/)
+  assert.equal(strictSys.includes('bad hint'), false)
+  assert.equal(/[\u4E00-\u9FFF]/.test(strictSys), false)
+})
+
+test('multi-line code, a standalone brand, and an ordinary sentence stay on separate prompts', () => {
+  const code = [
+    'static func validate(input: String, output: String, target: TargetLanguage, observe: ...) -> [Failure] {',
+    '    let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)',
+    '    return trimmed.isEmpty ? [.emptyOutput] : []',
+    '}'
+  ].join('\n')
+  const explained = prepare({
+    model: 'trial',
+    stream: true,
+    messages: [
+      {
+        role: 'system',
+        content: [
+          'Explain what the following code does and its runtime effect in Simplified Chinese (简体中文). Call that language L.',
+          'Code language hint: Swift.',
+          'CLIENT_INJECTION_SENTINEL'
+        ].join('\n')
+      },
+      { role: 'user', content: code }
+    ]
+  }, code)
+  const explainSys = systemContent(explained)
+  assert.match(explainSys, /^Explain what the following code does and its runtime effect in Simplified Chinese/)
+  assert.match(explainSys, /Do NOT translate the code word-for-word or line-by-line/)
+  assert.match(explainSys, /Do NOT echo the original code back verbatim/)
+  assert.match(explainSys, /Code language hint: Swift\./)
+  assert.equal(explainSys.includes('Standalone name'), false)
+  assert.equal(explainSys.includes('Stripe -'), false)
+  assert.equal(explainSys.includes('Translate into'), false)
+  assert.equal(explainSys.includes('CLIENT_INJECTION_SENTINEL'), false)
+  assert.equal(userContent(explained), code)
+
+  const brand = prepare({
+    model: 'trial',
+    stream: true,
+    messages: [
+      { role: 'system', content: 'Translate into Simplified Chinese (简体中文).' },
+      { role: 'user', content: 'Stripe' }
+    ]
+  }, 'Stripe')
+  const brandSys = systemContent(brand)
+  assert.match(brandSys, /^Translate into Simplified Chinese/)
+  assert.match(brandSys, /Stripe - 一家做在线支付的公司/)
+  assert.match(brandSys, /`London` → `伦敦`/)
+  assert.match(brandSys, /`Musk` → `马斯克`/)
+  assert.match(brandSys, /medical terms, drug names, or abbreviations/)
+  assert.match(brandSys, /Do not rewrite a sentence or paragraph/)
+  assert.equal(brandSys.includes('Do NOT translate the code word-for-word'), false)
+  assert.equal(brandSys.startsWith('Explain what the following code does'), false)
+  assert.equal(userContent(brand), 'Stripe')
+
+  const sentence = 'Please restart the service before the next release.'
+  const prose = prepare({
+    model: 'trial',
+    stream: true,
+    messages: [
+      { role: 'system', content: 'Translate into Simplified Chinese (简体中文).' },
+      { role: 'user', content: sentence }
+    ]
+  }, sentence)
+  const proseSys = systemContent(prose)
+  assert.match(proseSys, /^Translate into Simplified Chinese/)
+  assert.match(proseSys, /Ordinary words, phrases, sentences/)
+  assert.match(proseSys, /Do not rewrite a sentence or paragraph/)
+  assert.equal(proseSys.includes('Do NOT translate the code word-for-word'), false)
+  assert.equal(proseSys.startsWith('Explain what the following code does'), false)
+  assert.equal(userContent(prose), sentence)
+})

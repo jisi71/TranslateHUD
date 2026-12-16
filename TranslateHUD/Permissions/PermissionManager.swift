@@ -74,8 +74,13 @@ final class PermissionManager {
         }
     }
 
+    /// 现有的手动入口。试用里的「去授权」另用权限页链接，不改这里。
+    func systemSettingsURL(for permission: Permission) -> URL? {
+        URL(string: "x-apple.systempreferences:com.apple.preference.security?\(permission.settingsAnchor)")
+    }
+
     func openSystemSettings(for permission: Permission) {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(permission.settingsAnchor)") {
+        if let url = systemSettingsURL(for: permission) {
             NSWorkspace.shared.open(url)
         }
     }

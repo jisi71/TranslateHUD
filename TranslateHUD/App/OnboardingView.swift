@@ -57,6 +57,9 @@ struct OnboardingView: View {
             Button(language.text(permission.settingsButton)) {
                 PermissionManager.shared.openSystemSettings(for: permission)
             }
+            Button(language.text("去授权")) {
+                DragAuthorizationTrial.begin(permission)
+            }
         }
     }
 

@@ -15,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainActor.assumeIsolated {
             UpdateCenter.shared.startIfEnabled()
             OnboardingController.shared.showIfNeeded(previousUse: previousUse)
+            PermissionIntroPresenter.showOnLaunch(previousUse: previousUse)
         }
     }
 

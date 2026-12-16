@@ -36,6 +36,19 @@ private struct MenuBarMenu: View {
             Button("检查权限…") {
                 PermissionManager.shared.openSystemPanels()
             }
+            if PermissionIntro.showsDragAuthorization(.accessibility, status: PermissionManager.shared.status()) {
+                Button("去授权：辅助功能") {
+                    DragAuthorizationTrial.begin(.accessibility)
+                }
+            }
+            if PermissionIntro.showsDragAuthorization(.screenRecording, status: PermissionManager.shared.status()) {
+                Button("去授权：屏幕录制") {
+                    DragAuthorizationTrial.begin(.screenRecording)
+                }
+            }
+            Button("试用：查看首次权限提醒") {
+                PermissionIntroPresenter.showTrialPreview()
+            }
             UpdateActionButton()
             Divider()
             Button("退出 TranslateHUD") {

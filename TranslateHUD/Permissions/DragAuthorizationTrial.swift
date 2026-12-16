@@ -1,8 +1,7 @@
 import AppKit
-import ApplicationServices
 import CoreGraphics
 
-/// 本机试用：点「去授权」后打开对应的系统设置权限页，并把一张无边框卡片贴在该窗口底部。
+/// 本机试用：点「去授权」后打开对应的系统设置权限页，并在窗口外的下方贴一条小卡片。
 /// 拖动时放上剪贴板的是当前正在运行的 .app。正式产品尚未决定借用开源实现还是自写，这里不引入第三方权限库。
 enum DragAuthorizationTrial {
     @MainActor
@@ -30,29 +29,26 @@ enum DragAuthorizationLinks {
 
 enum DragAuthorizationCopy {
     static let dragInstruction = "把 TranslateHUD 拖进上方列表，以允许「%@」。"
-    static let statusGranted = "系统查询：已授权"
-    static let statusDenied = "系统查询：尚未授权"
-    static let hide = "收起"
-    static let missingWindow = "没有找到系统设置窗口。卡片仍可拖拽。"
-    static let screenRecordingCheck = "屏幕录制的开关即使已经打开，这次查询仍可能显示尚未授权。退出 TranslateHUD 再打开后会重新查询。"
+}
 
-    static func detailKeys(permission: PermissionManager.Permission, windowMissing: Bool) -> [String] {
-        var lines: [String] = []
-        if windowMissing {
-            lines.append(missingWindow)
-        }
-        if permission == .screenRecording {
-            lines.append(screenRecordingCheck)
-        }
-        return lines
+/// 松手后的只读结果。operation 为 0 表示没有落到接受文件的目标上。
+/// 非 0 只表示有目标接受了这次放下，不能证明权限列表里新增的是这一份。
+enum DragAuthorizationDrop {
+    static let missedTitle = "没有放进列表"
+    static let missedMessage = "松手时没有落到权限列表上。"
+    static let acceptedTitle = "放下被接受"
+    static let acceptedMessage = "这只说明有目标接受了这次放下。已经授权过其他 TranslateHUD 时，不能证明列表里新增的是这一份。"
+
+    static func isAccepted(operationRawValue: UInt) -> Bool {
+        operationRawValue != 0
     }
 }
 
 enum DragAuthorizationMetrics {
-    static let cardSize = CGSize(width: 520, height: 232)
+    static let cardSize = CGSize(width: 440, height: 72)
     /// 只用来把卡片大致对准权限列表，不是系统给的边栏宽度。
     static let sidebarWidth: CGFloat = 170
-    static let bottomInset: CGFloat = 14
+    static let cardGap: CGFloat = 8
     static let edgeMargin: CGFloat = 8
     static let horizontalNudge: CGFloat = 8
     static let fallbackBottomInset: CGFloat = 24
@@ -61,7 +57,6 @@ enum DragAuthorizationMetrics {
     static let missingWindowGrace: TimeInterval = 1.5
     static let appearTimeout: TimeInterval = 8
     static let pollInterval: TimeInterval = 0.12
-    static let grantedDismissDelay: TimeInterval = 0.6
 }
 
 struct DragAuthorizationDisplay: Equatable {
@@ -147,15 +142,16 @@ enum DragAuthorizationGeometry {
         return DragAuthorizationWindow(ownerPID: ownerPID, frame: frame, visibleFrame: matched.visibleFrame)
     }
 
+    /// 卡片贴在设置窗口外的下方，不把纵坐标抬进窗口里。
     static func anchoredOrigin(settingsFrame: CGRect, visibleFrame: CGRect) -> CGPoint {
         let card = DragAuthorizationMetrics.cardSize
         let contentMinX = settingsFrame.minX + DragAuthorizationMetrics.sidebarWidth
         let contentWidth = max(settingsFrame.width - DragAuthorizationMetrics.sidebarWidth, card.width)
-        let preferred = CGPoint(
-            x: contentMinX + ((contentWidth - card.width) / 2) - DragAuthorizationMetrics.horizontalNudge,
-            y: settingsFrame.minY + DragAuthorizationMetrics.bottomInset
+        let preferredX = contentMinX + ((contentWidth - card.width) / 2) - DragAuthorizationMetrics.horizontalNudge
+        return CGPoint(
+            x: clampedX(preferredX, visibleFrame: visibleFrame),
+            y: settingsFrame.minY - DragAuthorizationMetrics.cardGap - card.height
         )
-        return clampedOrigin(preferred, visibleFrame: visibleFrame)
     }
 
     static func fallbackOrigin(visibleFrame: CGRect) -> CGPoint {
@@ -167,16 +163,24 @@ enum DragAuthorizationGeometry {
         return clampedOrigin(preferred, visibleFrame: visibleFrame)
     }
 
-    static func clampedOrigin(_ preferred: CGPoint, visibleFrame: CGRect) -> CGPoint {
+    static func clampedX(_ preferredX: CGFloat, visibleFrame: CGRect) -> CGFloat {
         let card = DragAuthorizationMetrics.cardSize
         let margin = DragAuthorizationMetrics.edgeMargin
         let minX = visibleFrame.minX + margin
         let maxX = visibleFrame.maxX - card.width - margin
+        if maxX >= minX {
+            return min(max(preferredX, minX), maxX)
+        }
+        return visibleFrame.midX - card.width / 2
+    }
+
+    static func clampedOrigin(_ preferred: CGPoint, visibleFrame: CGRect) -> CGPoint {
+        let card = DragAuthorizationMetrics.cardSize
+        let margin = DragAuthorizationMetrics.edgeMargin
         let minY = visibleFrame.minY + margin
         let maxY = visibleFrame.maxY - card.height - margin
-        let x = maxX >= minX ? min(max(preferred.x, minX), maxX) : visibleFrame.midX - card.width / 2
         let y = maxY >= minY ? min(max(preferred.y, minY), maxY) : visibleFrame.midY - card.height / 2
-        return CGPoint(x: x, y: y)
+        return CGPoint(x: clampedX(preferred.x, visibleFrame: visibleFrame), y: y)
     }
 
     private static func parseCandidate(_ info: NSDictionary) -> DragAuthorizationWindowCandidate? {
@@ -203,8 +207,6 @@ enum DragAuthorizationGeometry {
 }
 
 struct DragAuthorizationObservation: Equatable {
-    var granted: Bool
-    var sawDenied: Bool
     var settingsFrontmost: Bool
     var window: DragAuthorizationWindow?
     var seenWindow: Bool
@@ -214,7 +216,6 @@ struct DragAuthorizationObservation: Equatable {
 }
 
 enum DragAuthorizationDismissReason: Equatable {
-    case granted
     case settingsClosed
 }
 
@@ -228,9 +229,6 @@ enum DragAuthorizationStep: Equatable {
 
 enum DragAuthorizationPlacement {
     static func step(_ observation: DragAuthorizationObservation) -> DragAuthorizationStep {
-        if observation.sawDenied && observation.granted {
-            return .dismiss(.granted)
-        }
         if let window = observation.window {
             return observation.settingsFrontmost ? .show(window) : .hide
         }
@@ -256,12 +254,9 @@ private final class DragAuthorizationSession {
     private var card: DragAuthorizationCardView?
     private var timer: Timer?
     private var permission: PermissionManager.Permission?
-    private var bundleURL: URL?
-    private var sawDenied = false
     private var seenWindow = false
     private var missingSince: Date?
     private var startedAt: Date?
-    private var grantDismissScheduled = false
     private var loggedWindow = false
     private var loggedFallback = false
     private var dragInProgress = false
@@ -273,25 +268,22 @@ private final class DragAuthorizationSession {
         let token = generation
         let bundleURL = Bundle.main.bundleURL
         self.permission = permission
-        self.bundleURL = bundleURL
-        sawDenied = !PermissionManager.shared.status().allows(permission)
         seenWindow = false
         missingSince = nil
         startedAt = Date()
-        grantDismissScheduled = false
         dragInProgress = false
         loggedWindow = false
         loggedFallback = false
 
         let card = DragAuthorizationCardView(bundleURL: bundleURL, appName: Self.hostDisplayName(bundleURL: bundleURL))
-        card.onClose = { [weak self] in
-            Task { @MainActor in
-                self?.end(reason: "收起")
-            }
-        }
         card.onDragChange = { [weak self] dragging in
             MainActor.assumeIsolated {
                 self?.dragInProgress = dragging
+            }
+        }
+        card.onDrop = { [weak self] operation in
+            MainActor.assumeIsolated {
+                self?.reportDrop(operation)
             }
         }
         let panel = Self.makePanel(card: card)
@@ -301,6 +293,7 @@ private final class DragAuthorizationSession {
         let url = DragAuthorizationLinks.settingsURL(for: permission)
         let pathNote = bundleURL.pathExtension == "app" ? bundleURL.path : "\(bundleURL.path)（不是 .app，系统设置可能不接受）"
         AppLog.info("拖拽授权试用：打开\(permission.title)，拖拽文件 \(pathNote)")
+        refreshCard(permission: permission)
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true
         configuration.addsToRecentItems = false
@@ -323,10 +316,6 @@ private final class DragAuthorizationSession {
 
     private func tick() {
         guard let permission, let startedAt else { return }
-        let granted = PermissionManager.shared.status().allows(permission)
-        if !granted {
-            sawDenied = true
-        }
         let settingsApp = Self.runningSettingsApplication()
         let located = DragAuthorizationGeometry.locateWindow(
             in: Self.windowList(),
@@ -347,29 +336,19 @@ private final class DragAuthorizationSession {
         }
         let frontmost = Self.isSettingsFrontmost(windowOwnerPID: window?.ownerPID)
         let observation = DragAuthorizationObservation(
-            granted: granted,
-            sawDenied: sawDenied,
             settingsFrontmost: frontmost,
             window: window,
             seenWindow: seenWindow,
             secondsSinceWindowMissing: missingSince.map { Date().timeIntervalSince($0) },
             secondsSinceStart: Date().timeIntervalSince(startedAt)
         )
-        apply(DragAuthorizationPlacement.step(observation), permission: permission, granted: granted)
+        apply(DragAuthorizationPlacement.step(observation))
     }
 
-    private func apply(
-        _ step: DragAuthorizationStep,
-        permission: PermissionManager.Permission,
-        granted: Bool
-    ) {
+    private func apply(_ step: DragAuthorizationStep) {
         switch step {
-        case .wait:
+        case .wait, .hide:
             hideCard()
-            refreshCard(permission: permission, granted: granted, windowMissing: false)
-        case .hide:
-            hideCard()
-            refreshCard(permission: permission, granted: granted, windowMissing: false)
         case .show(let window):
             if !loggedWindow {
                 loggedWindow = true
@@ -379,7 +358,6 @@ private final class DragAuthorizationSession {
                 settingsFrame: window.frame,
                 visibleFrame: window.visibleFrame
             ))
-            refreshCard(permission: permission, granted: granted, windowMissing: false)
         case .showFallback:
             if !loggedFallback {
                 loggedFallback = true
@@ -387,15 +365,8 @@ private final class DragAuthorizationSession {
             }
             let visible = NSScreen.main?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1280, height: 800)
             place(origin: DragAuthorizationGeometry.fallbackOrigin(visibleFrame: visible))
-            refreshCard(permission: permission, granted: granted, windowMissing: true)
-        case .dismiss(let reason):
-            switch reason {
-            case .granted:
-                refreshCard(permission: permission, granted: true, windowMissing: false)
-                scheduleGrantedDismiss()
-            case .settingsClosed:
-                end(reason: "系统设置窗口已关闭")
-            }
+        case .dismiss:
+            end(reason: "系统设置窗口已关闭")
         }
     }
 
@@ -414,37 +385,18 @@ private final class DragAuthorizationSession {
         panel.orderFrontRegardless()
     }
 
-    private func refreshCard(
-        permission: PermissionManager.Permission,
-        granted: Bool,
-        windowMissing: Bool
-    ) {
-        guard let card, let bundleURL else { return }
+    private func refreshCard(permission: PermissionManager.Permission) {
+        guard let card else { return }
         let language = InterfaceLanguageStore.shared
-        let details = DragAuthorizationCopy.detailKeys(permission: permission, windowMissing: windowMissing)
-            .map { language.text($0) }
-            .joined(separator: "\n")
-        card.update(
-            title: language.format(DragAuthorizationCopy.dragInstruction, language.text(permission.title)),
-            status: language.text(granted ? DragAuthorizationCopy.statusGranted : DragAuthorizationCopy.statusDenied),
-            statusGranted: granted,
-            detail: details,
-            path: bundleURL.path,
-            closeTitle: language.text(DragAuthorizationCopy.hide)
-        )
+        card.update(title: language.format(DragAuthorizationCopy.dragInstruction, language.text(permission.title)))
     }
 
-    private func scheduleGrantedDismiss() {
-        guard !grantDismissScheduled else { return }
-        grantDismissScheduled = true
-        let token = generation
-        let delay = DragAuthorizationMetrics.grantedDismissDelay
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-            Task { @MainActor in
-                guard let self, self.generation == token, self.grantDismissScheduled else { return }
-                self.end(reason: "系统查询变为已授权")
-            }
-        }
+    private func reportDrop(_ operationRawValue: UInt) {
+        let accepted = DragAuthorizationDrop.isAccepted(operationRawValue: operationRawValue)
+        let title = accepted ? DragAuthorizationDrop.acceptedTitle : DragAuthorizationDrop.missedTitle
+        let message = accepted ? DragAuthorizationDrop.acceptedMessage : DragAuthorizationDrop.missedMessage
+        AppLog.info("拖拽授权试用：\(title)。\(message) operation=\(operationRawValue)")
+        ToastCenter.shared.show(title: title, message: message, duration: 6)
     }
 
     private func end(reason: String) {
@@ -457,15 +409,13 @@ private final class DragAuthorizationSession {
         AppLog.info("拖拽授权试用：收起卡片（\(reason)）")
         timer?.invalidate()
         timer = nil
-        grantDismissScheduled = false
         dragInProgress = false
-        card?.onClose = {}
         card?.onDragChange = { _ in }
+        card?.onDrop = { _ in }
         panel?.orderOut(nil)
         panel = nil
         card = nil
         permission = nil
-        bundleURL = nil
         startedAt = nil
         missingSince = nil
         seenWindow = false
@@ -557,16 +507,11 @@ private final class DragAuthorizationPanel: NSPanel {
 }
 
 private final class DragAuthorizationCardView: NSView {
-    var onClose: () -> Void = {}
     var onDragChange: (Bool) -> Void = { _ in }
+    var onDrop: (UInt) -> Void = { _ in }
 
     private let titleLabel = NSTextField(labelWithString: "")
-    private let statusLabel = NSTextField(labelWithString: "")
-    private let detailLabel = NSTextField(wrappingLabelWithString: "")
-    private let pathLabel = NSTextField(labelWithString: "")
-    private let closeControl = DragAuthorizationCloseControl()
     private let dragRow: DragAuthorizationDragRow
-    private let tint = NSView()
 
     init(bundleURL: URL, appName: String) {
         dragRow = DragAuthorizationDragRow(bundleURL: bundleURL, appName: appName)
@@ -578,23 +523,19 @@ private final class DragAuthorizationCardView: NSView {
         material.blendingMode = .behindWindow
         material.state = .active
         material.wantsLayer = true
-        material.layer?.cornerRadius = 16
+        material.layer?.cornerRadius = 12
         material.layer?.masksToBounds = true
         addSubview(material)
-
-        tint.translatesAutoresizingMaskIntoConstraints = false
-        tint.wantsLayer = true
-        material.addSubview(tint)
 
         let arrow = NSImageView()
         arrow.translatesAutoresizingMaskIntoConstraints = false
         arrow.image = NSImage(systemSymbolName: "arrow.up", accessibilityDescription: nil)
-        arrow.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 18, weight: .bold)
+        arrow.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 13, weight: .bold)
         arrow.contentTintColor = NSColor(calibratedRed: 0.15, green: 0.54, blue: 0.98, alpha: 1)
         material.addSubview(arrow)
 
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
-        titleLabel.font = .systemFont(ofSize: 13, weight: .medium)
+        titleLabel.font = .systemFont(ofSize: 12, weight: .medium)
         titleLabel.textColor = .labelColor
         titleLabel.lineBreakMode = .byTruncatingTail
         titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -604,33 +545,10 @@ private final class DragAuthorizationCardView: NSView {
         dragRow.onDragChange = { [weak self] dragging in
             self?.onDragChange(dragging)
         }
-        material.addSubview(dragRow)
-
-        statusLabel.translatesAutoresizingMaskIntoConstraints = false
-        statusLabel.font = .systemFont(ofSize: 12, weight: .semibold)
-        statusLabel.lineBreakMode = .byTruncatingTail
-        material.addSubview(statusLabel)
-
-        detailLabel.translatesAutoresizingMaskIntoConstraints = false
-        detailLabel.font = .systemFont(ofSize: 12)
-        detailLabel.textColor = .secondaryLabelColor
-        detailLabel.maximumNumberOfLines = 4
-        detailLabel.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
-        detailLabel.preferredMaxLayoutWidth = DragAuthorizationMetrics.cardSize.width - 32
-        material.addSubview(detailLabel)
-
-        pathLabel.translatesAutoresizingMaskIntoConstraints = false
-        pathLabel.font = .monospacedSystemFont(ofSize: 10, weight: .regular)
-        pathLabel.textColor = .tertiaryLabelColor
-        pathLabel.lineBreakMode = .byTruncatingMiddle
-        pathLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        material.addSubview(pathLabel)
-
-        closeControl.translatesAutoresizingMaskIntoConstraints = false
-        closeControl.onClick = { [weak self] in
-            self?.onClose()
+        dragRow.onDrop = { [weak self] operation in
+            self?.onDrop(operation)
         }
-        material.addSubview(closeControl)
+        material.addSubview(dragRow)
 
         NSLayoutConstraint.activate([
             material.leadingAnchor.constraint(equalTo: leadingAnchor),
@@ -638,44 +556,21 @@ private final class DragAuthorizationCardView: NSView {
             material.topAnchor.constraint(equalTo: topAnchor),
             material.bottomAnchor.constraint(equalTo: bottomAnchor),
 
-            tint.leadingAnchor.constraint(equalTo: material.leadingAnchor),
-            tint.trailingAnchor.constraint(equalTo: material.trailingAnchor),
-            tint.topAnchor.constraint(equalTo: material.topAnchor),
-            tint.bottomAnchor.constraint(equalTo: material.bottomAnchor),
+            arrow.leadingAnchor.constraint(equalTo: material.leadingAnchor, constant: 12),
+            arrow.topAnchor.constraint(equalTo: material.topAnchor, constant: 8),
+            arrow.widthAnchor.constraint(equalToConstant: 14),
+            arrow.heightAnchor.constraint(equalToConstant: 14),
 
-            arrow.leadingAnchor.constraint(equalTo: material.leadingAnchor, constant: 16),
-            arrow.topAnchor.constraint(equalTo: material.topAnchor, constant: 14),
-            arrow.widthAnchor.constraint(equalToConstant: 18),
-            arrow.heightAnchor.constraint(equalToConstant: 18),
-
-            titleLabel.leadingAnchor.constraint(equalTo: arrow.trailingAnchor, constant: 8),
+            titleLabel.leadingAnchor.constraint(equalTo: arrow.trailingAnchor, constant: 6),
             titleLabel.centerYAnchor.constraint(equalTo: arrow.centerYAnchor),
-            titleLabel.trailingAnchor.constraint(equalTo: material.trailingAnchor, constant: -16),
+            titleLabel.trailingAnchor.constraint(equalTo: material.trailingAnchor, constant: -12),
 
-            dragRow.leadingAnchor.constraint(equalTo: material.leadingAnchor, constant: 16),
-            dragRow.trailingAnchor.constraint(equalTo: material.trailingAnchor, constant: -16),
-            dragRow.topAnchor.constraint(equalTo: arrow.bottomAnchor, constant: 10),
-            dragRow.heightAnchor.constraint(equalToConstant: 44),
-
-            statusLabel.leadingAnchor.constraint(equalTo: material.leadingAnchor, constant: 16),
-            statusLabel.trailingAnchor.constraint(equalTo: material.trailingAnchor, constant: -16),
-            statusLabel.topAnchor.constraint(equalTo: dragRow.bottomAnchor, constant: 8),
-
-            detailLabel.leadingAnchor.constraint(equalTo: material.leadingAnchor, constant: 16),
-            detailLabel.trailingAnchor.constraint(equalTo: material.trailingAnchor, constant: -16),
-            detailLabel.topAnchor.constraint(equalTo: statusLabel.bottomAnchor, constant: 4),
-            detailLabel.bottomAnchor.constraint(lessThanOrEqualTo: pathLabel.topAnchor, constant: -6),
-
-            pathLabel.leadingAnchor.constraint(equalTo: material.leadingAnchor, constant: 16),
-            pathLabel.trailingAnchor.constraint(equalTo: closeControl.leadingAnchor, constant: -8),
-            pathLabel.bottomAnchor.constraint(equalTo: material.bottomAnchor, constant: -14),
-
-            closeControl.trailingAnchor.constraint(equalTo: material.trailingAnchor, constant: -16),
-            closeControl.centerYAnchor.constraint(equalTo: pathLabel.centerYAnchor),
-            closeControl.widthAnchor.constraint(greaterThanOrEqualToConstant: 44),
-            closeControl.heightAnchor.constraint(equalToConstant: 22)
+            dragRow.leadingAnchor.constraint(equalTo: material.leadingAnchor, constant: 12),
+            dragRow.trailingAnchor.constraint(equalTo: material.trailingAnchor, constant: -12),
+            dragRow.topAnchor.constraint(equalTo: arrow.bottomAnchor, constant: 6),
+            dragRow.bottomAnchor.constraint(equalTo: material.bottomAnchor, constant: -8),
+            dragRow.heightAnchor.constraint(equalToConstant: 36)
         ])
-        updateChrome()
     }
 
     @available(*, unavailable)
@@ -683,29 +578,14 @@ private final class DragAuthorizationCardView: NSView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        updateChrome()
-    }
-
-    func update(title: String, status: String, statusGranted: Bool, detail: String, path: String, closeTitle: String) {
+    func update(title: String) {
         titleLabel.stringValue = title
-        statusLabel.stringValue = status
-        statusLabel.textColor = statusGranted ? .systemGreen : .secondaryLabelColor
-        detailLabel.stringValue = detail
-        detailLabel.isHidden = detail.isEmpty
-        pathLabel.stringValue = path
-        pathLabel.toolTip = path
-        closeControl.title = closeTitle
-    }
-
-    private func updateChrome() {
-        tint.layer?.backgroundColor = NSColor.windowBackgroundColor.withAlphaComponent(0.78).cgColor
     }
 }
 
 private final class DragAuthorizationDragRow: NSView, NSDraggingSource {
     var onDragChange: (Bool) -> Void = { _ in }
+    var onDrop: (UInt) -> Void = { _ in }
 
     private let bundleURL: URL
     private let appName: String
@@ -715,20 +595,20 @@ private final class DragAuthorizationDragRow: NSView, NSDraggingSource {
     init(bundleURL: URL, appName: String) {
         self.bundleURL = bundleURL
         self.appName = appName
-        super.init(frame: NSRect(x: 0, y: 0, width: 480, height: 44))
+        super.init(frame: NSRect(x: 0, y: 0, width: 400, height: 36))
         wantsLayer = true
         layer?.cornerRadius = 8
         layer?.borderWidth = 1
 
         let icon = NSWorkspace.shared.icon(forFile: bundleURL.path)
-        icon.size = NSSize(width: 28, height: 28)
+        icon.size = NSSize(width: 22, height: 22)
         iconView.image = icon
         iconView.imageScaling = .scaleProportionallyUpOrDown
         iconView.translatesAutoresizingMaskIntoConstraints = false
         addSubview(iconView)
 
         nameLabel.stringValue = appName
-        nameLabel.font = .systemFont(ofSize: 15, weight: .semibold)
+        nameLabel.font = .systemFont(ofSize: 13, weight: .semibold)
         nameLabel.textColor = .labelColor
         nameLabel.lineBreakMode = .byTruncatingTail
         nameLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -738,8 +618,8 @@ private final class DragAuthorizationDragRow: NSView, NSDraggingSource {
         NSLayoutConstraint.activate([
             iconView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
             iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
-            iconView.widthAnchor.constraint(equalToConstant: 28),
-            iconView.heightAnchor.constraint(equalToConstant: 28),
+            iconView.widthAnchor.constraint(equalToConstant: 22),
+            iconView.heightAnchor.constraint(equalToConstant: 22),
 
             nameLabel.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 10),
             nameLabel.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -12),
@@ -791,7 +671,7 @@ private final class DragAuthorizationDragRow: NSView, NSDraggingSource {
         operation: NSDragOperation
     ) {
         onDragChange(false)
-        AppLog.info("拖拽授权试用：拖拽结束，operation=\(operation.rawValue)")
+        onDrop(operation.rawValue)
     }
 
     private func renderSnapshot() -> NSImage? {
@@ -810,56 +690,3 @@ private final class DragAuthorizationDragRow: NSView, NSDraggingSource {
     }
 }
 
-private final class DragAuthorizationCloseControl: NSView {
-    var onClick: () -> Void = {}
-    var title: String = "" {
-        didSet { label.stringValue = title }
-    }
-
-    private let label = NSTextField(labelWithString: "")
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        wantsLayer = true
-        layer?.cornerRadius = 6
-        label.translatesAutoresizingMaskIntoConstraints = false
-        label.font = .systemFont(ofSize: 12, weight: .medium)
-        label.textColor = .labelColor
-        label.alignment = .center
-        addSubview(label)
-        NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
-            label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
-            label.centerYAnchor.constraint(equalTo: centerYAnchor)
-        ])
-        updateChrome()
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-
-    override func resetCursorRects() {
-        addCursorRect(bounds, cursor: .pointingHand)
-    }
-
-    override func mouseDown(with event: NSEvent) {}
-
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        updateChrome()
-    }
-
-    override func mouseUp(with event: NSEvent) {
-        let point = convert(event.locationInWindow, from: nil)
-        guard bounds.contains(point) else { return }
-        onClick()
-    }
-
-    private func updateChrome() {
-        layer?.backgroundColor = NSColor.controlBackgroundColor.withAlphaComponent(0.95).cgColor
-    }
-}

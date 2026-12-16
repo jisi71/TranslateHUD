@@ -24,24 +24,12 @@ final class DragAuthorizationTrialTests: XCTestCase {
         )
     }
 
-    func testScreenRecordingCardKeepsTheLiveCheckNoteAndAccessibilityDoesNot() {
-        XCTAssertEqual(
-            DragAuthorizationCopy.detailKeys(permission: .accessibility, windowMissing: false),
-            []
-        )
-        XCTAssertEqual(
-            DragAuthorizationCopy.detailKeys(permission: .accessibility, windowMissing: true),
-            [DragAuthorizationCopy.missingWindow]
-        )
-        XCTAssertEqual(
-            DragAuthorizationCopy.detailKeys(permission: .screenRecording, windowMissing: false),
-            [DragAuthorizationCopy.screenRecordingCheck]
-        )
-        XCTAssertEqual(
-            DragAuthorizationCopy.detailKeys(permission: .screenRecording, windowMissing: true),
-            [DragAuthorizationCopy.missingWindow, DragAuthorizationCopy.screenRecordingCheck]
-        )
-        XCTAssertFalse(DragAuthorizationCopy.screenRecordingCheck.contains("必须退出"))
+    func testDropReadingDoesNotTreatAnAcceptedDropAsProofOfThisCopy() {
+        XCTAssertFalse(DragAuthorizationDrop.isAccepted(operationRawValue: 0))
+        XCTAssertTrue(DragAuthorizationDrop.isAccepted(operationRawValue: NSDragOperation.copy.rawValue))
+        XCTAssertTrue(DragAuthorizationDrop.acceptedMessage.contains("不能证明"))
+        XCTAssertFalse(DragAuthorizationDrop.acceptedMessage.contains("已授权"))
+        XCTAssertFalse(DragAuthorizationDrop.missedMessage.contains("已授权"))
     }
 
     func testTrialCopyLocalizesIntoEnglish() throws {
@@ -57,14 +45,13 @@ final class DragAuthorizationTrialTests: XCTestCase {
             store.format(DragAuthorizationCopy.dragInstruction, store.text("辅助功能")),
             "Drag TranslateHUD into the list above to allow Accessibility."
         )
-        XCTAssertEqual(store.text(DragAuthorizationCopy.statusGranted), "System check: allowed")
-        XCTAssertEqual(store.text(DragAuthorizationCopy.statusDenied), "System check: not allowed")
-        XCTAssertEqual(store.text(DragAuthorizationCopy.hide), "Hide")
+        XCTAssertEqual(store.text(DragAuthorizationDrop.missedTitle), "Not added to the list")
         XCTAssertEqual(
-            store.text(DragAuthorizationCopy.missingWindow),
-            "System Settings window was not found. You can still drag this card."
+            store.text(DragAuthorizationDrop.missedMessage),
+            "The drop did not land on the permission list."
         )
-        XCTAssertTrue(store.text(DragAuthorizationCopy.screenRecordingCheck).contains("Quit TranslateHUD"))
+        XCTAssertEqual(store.text(DragAuthorizationDrop.acceptedTitle), "Drop accepted")
+        XCTAssertTrue(store.text(DragAuthorizationDrop.acceptedMessage).contains("does not prove"))
     }
 
     func testLocatorPrefersTheSettingsProcessAndFallsBackToLocalizedWindowName() {
@@ -116,53 +103,52 @@ final class DragAuthorizationTrialTests: XCTestCase {
         XCTAssertEqual(onUpper.visibleFrame, upper.visibleFrame)
     }
 
-    func testCardAnchorsToTheBottomOfSettingsAndClampsOntoTheVisibleScreen() {
+    func testCardSitsBelowTheSettingsWindowAndDoesNotCoverIt() {
         let visible = CGRect(x: 0, y: 0, width: 1440, height: 900)
         let settings = CGRect(x: 100, y: 200, width: 800, height: 600)
         let origin = DragAuthorizationGeometry.anchoredOrigin(settingsFrame: settings, visibleFrame: visible)
-        XCTAssertEqual(origin.y - settings.minY, DragAuthorizationMetrics.bottomInset, accuracy: 0.01)
-        XCTAssertGreaterThan(origin.x, settings.minX)
-        XCTAssertLessThan(origin.x + DragAuthorizationMetrics.cardSize.width, visible.maxX)
-        XCTAssertEqual(origin.x, 317, accuracy: 0.01)
+        let card = CGRect(origin: origin, size: DragAuthorizationMetrics.cardSize)
+        XCTAssertEqual(settings.minY - card.maxY, DragAuthorizationMetrics.cardGap, accuracy: 0.01)
+        XCTAssertFalse(card.intersects(settings))
+        XCTAssertEqual(origin.x, 357, accuracy: 0.01)
+        XCTAssertEqual(origin.y, 120, accuracy: 0.01)
 
-        let clamped = DragAuthorizationGeometry.anchoredOrigin(
-            settingsFrame: CGRect(x: -400, y: -100, width: 400, height: 500),
+        let lowWindow = CGRect(x: 100, y: 20, width: 800, height: 700)
+        let lowOrigin = DragAuthorizationGeometry.anchoredOrigin(settingsFrame: lowWindow, visibleFrame: visible)
+        let lowCard = CGRect(origin: lowOrigin, size: DragAuthorizationMetrics.cardSize)
+        XCTAssertEqual(lowWindow.minY - lowCard.maxY, DragAuthorizationMetrics.cardGap, accuracy: 0.01)
+        XCTAssertFalse(lowCard.intersects(lowWindow))
+        XCTAssertLessThan(lowOrigin.y, visible.minY)
+
+        let offscreenX = DragAuthorizationGeometry.anchoredOrigin(
+            settingsFrame: CGRect(x: -400, y: 200, width: 400, height: 500),
             visibleFrame: visible
         )
-        XCTAssertEqual(clamped.x, DragAuthorizationMetrics.edgeMargin, accuracy: 0.01)
-        XCTAssertEqual(clamped.y, DragAuthorizationMetrics.edgeMargin, accuracy: 0.01)
+        XCTAssertEqual(offscreenX.x, DragAuthorizationMetrics.edgeMargin, accuracy: 0.01)
 
         let fallback = DragAuthorizationGeometry.fallbackOrigin(
             visibleFrame: CGRect(x: 0, y: 80, width: 1440, height: 800)
         )
-        XCTAssertEqual(fallback.x, 460, accuracy: 0.01)
+        XCTAssertEqual(fallback.x, 500, accuracy: 0.01)
         XCTAssertEqual(fallback.y, 104, accuracy: 0.01)
     }
 
-    func testCardStaysUntilANewGrantOrTheSettingsWindowIsGone() {
+    func testCardStaysUntilTheSettingsWindowIsGone() {
         let window = DragAuthorizationWindow(
             ownerPID: 5,
             frame: CGRect(x: 100, y: 200, width: 800, height: 600),
             visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 900)
         )
-        let alreadyGranted = DragAuthorizationObservation(
-            granted: true,
-            sawDenied: false,
+        let showing = DragAuthorizationObservation(
             settingsFrontmost: true,
             window: window,
             seenWindow: true,
             secondsSinceWindowMissing: nil,
             secondsSinceStart: 1
         )
-        XCTAssertEqual(DragAuthorizationPlacement.step(alreadyGranted), .show(window))
-
-        var becameGranted = alreadyGranted
-        becameGranted.sawDenied = true
-        XCTAssertEqual(DragAuthorizationPlacement.step(becameGranted), .dismiss(.granted))
+        XCTAssertEqual(DragAuthorizationPlacement.step(showing), .show(window))
 
         let behind = DragAuthorizationObservation(
-            granted: false,
-            sawDenied: true,
             settingsFrontmost: false,
             window: window,
             seenWindow: true,
@@ -172,8 +158,6 @@ final class DragAuthorizationTrialTests: XCTestCase {
         XCTAssertEqual(DragAuthorizationPlacement.step(behind), .hide)
 
         let brieflyMissing = DragAuthorizationObservation(
-            granted: false,
-            sawDenied: true,
             settingsFrontmost: false,
             window: nil,
             seenWindow: true,
@@ -187,8 +171,6 @@ final class DragAuthorizationTrialTests: XCTestCase {
         XCTAssertEqual(DragAuthorizationPlacement.step(closed), .dismiss(.settingsClosed))
 
         let waiting = DragAuthorizationObservation(
-            granted: false,
-            sawDenied: true,
             settingsFrontmost: false,
             window: nil,
             seenWindow: false,

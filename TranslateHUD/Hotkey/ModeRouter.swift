@@ -60,13 +60,8 @@ enum ModeRouter {
             showNoSelectionToast()
         case .permissionDenied:
             AppLog.info("路由：辅助功能权限不足，不进入截图")
-            ToastCenter.shared.show(
-                title: "需要辅助功能权限",
-                message: "请在「系统设置 → 隐私与安全性 → 辅助功能」中允许 TranslateHUD。",
-                duration: 5
-            )
             FailureReporter.reportSelection(result)
-            _ = PermissionManager.shared.requestAccessibility()
+            PermissionIntroPresenter.promptForMissing(.accessibility)
         case .applicationChanged:
             AppLog.info("路由：抓取期间前台 App 改变，不进入截图")
             ToastCenter.shared.show(title: "选区已失效", message: "抓取期间前台应用发生变化，请重新选择后再试。")

@@ -9,6 +9,10 @@ enum ScreenshotFlow {
 
     @MainActor
     private static func run() async {
+        if !PermissionManager.shared.status().screenRecording {
+            PermissionIntroPresenter.promptForMissing(.screenRecording)
+            return
+        }
         // 2. 区域截图（用户拖框 → 释放）
         let image: NSImage
         do {

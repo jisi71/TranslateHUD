@@ -22,11 +22,9 @@ enum ScreenCaptureService {
 
     /// 区域框选 + 返回截到的 NSImage。已在后台线程跑 Process，不会阻塞主线程。
     static func captureRegion() async throws -> NSImage {
-        // 预检：屏幕录制权限。无权限时 screencapture 会静默失败（不输出文件），
-        // 容易和"用户取消"混淆。这里先拦下，给用户明确提示。
+        // 预检：屏幕录制权限。无权限时 screencapture 会静默失败，容易和用户取消混淆。
+        // 缺权限时的说明和「去授权」由截图入口弹出，这里不再向系统申请权限。
         if !CGPreflightScreenCaptureAccess() {
-            // 同时主动触发系统授权弹窗 + 把 App 加入待授权列表
-            _ = CGRequestScreenCaptureAccess()
             throw CaptureError.noScreenRecordingPermission
         }
 

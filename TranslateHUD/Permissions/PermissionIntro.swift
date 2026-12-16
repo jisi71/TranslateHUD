@@ -128,7 +128,7 @@ struct PermissionIntroStore {
 
     var record: PermissionIntro.Record? {
         get { defaults.string(forKey: PermissionIntro.stateKey).flatMap(PermissionIntro.Record.init(rawValue:)) }
-        set { defaults.set(newValue?.rawValue, forKey: PermissionIntro.stateKey) }
+        nonmutating set { defaults.set(newValue?.rawValue, forKey: PermissionIntro.stateKey) }
     }
 }
 

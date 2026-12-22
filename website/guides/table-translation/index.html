@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-lang="zh">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>在 Mac 上截图翻译表格并保留行列 — TranslateHUD</title>
+  <meta name="description" content="用 TranslateHUD 在 macOS 上框选表格截图，本机识别后翻译，并在译文中保留行列、空格子和部分合并单元格。">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="TranslateHUD">
+  <meta property="og:title" content="在 Mac 上截图翻译表格并保留行列 — TranslateHUD">
+  <meta property="og:description" content="用 TranslateHUD 在 macOS 上框选表格截图，本机识别后翻译，并在译文中保留行列、空格子和部分合并单元格。">
+  <meta property="og:url" content="https://translatehud.com/guides/table-translation/">
+  <meta property="og:image" content="https://translatehud.com/assets/intro-poster.jpg">
+  <link rel="canonical" href="https://translatehud.com/guides/table-translation/">
+  <link rel="alternate" hreflang="zh-Hans" href="https://translatehud.com/guides/table-translation/">
+  <link rel="alternate" hreflang="en" href="https://translatehud.com/en/guides/table-translation/">
+  <link rel="alternate" hreflang="x-default" href="https://translatehud.com/guides/table-translation/">
+  <link rel="icon" href="../../assets/icon-32.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="../../assets/icon-180.png">
+  <link rel="stylesheet" href="../../css/site.css?v=0.4.9">
+  <link rel="stylesheet" href="../../css/guides.css?v=geo">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "在 Mac 上截图翻译表格并保留行列",
+    "description": "用 TranslateHUD 在 macOS 上框选表格截图，本机识别后翻译，并在译文中保留行列、空格子和部分合并单元格。",
+    "inLanguage": "zh-Hans",
+    "dateModified": "2026-12-22",
+    "mainEntityOfPage": "https://translatehud.com/guides/table-translation/",
+    "author": { "@type": "Organization", "name": "TranslateHUD" },
+    "publisher": { "@type": "Organization", "name": "TranslateHUD", "url": "https://translatehud.com/" }
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "TranslateHUD 翻译表格时会保留哪些结构？",
+        "acceptedAnswer": { "@type": "Answer", "text": "框选表格后，译文会保留行列、空格子和部分合并单元格。宽表可以横向滚动。这并不表示每一种排版细节或每一个合并单元格都能完整保留。" }
+      },
+      {
+        "@type": "Question",
+        "name": "表格识别错了怎么办？",
+        "acceptedAnswer": { "@type": "Answer", "text": "可以在浮窗里直接改原文，再手动重新翻译。译文也可以直接编辑。复杂截图仍可能有错字、漏字或合并单元格偏差，请对照原图检查。" }
+      },
+      {
+        "@type": "Question",
+        "name": "截图表格时，整张图会上传吗？",
+        "acceptedAnswer": { "@type": "Answer", "text": "不会按正常流程上传整张截图。Mac 先在本机识别文字，再把识别出的文字交给你选择的翻译服务。" }
+      }
+    ]
+  }
+  </script>
+</head>
+<body class="document-page guide-page">
+  <a class="skip" href="#content">跳到内容</a>
+  <header class="site-header">
+    <div class="wrap bar">
+      <a class="brand" href="../../index.html">
+        <img src="../../assets/icon-64.png" srcset="../../assets/icon-64.png 64w, ../../assets/icon-128.png 128w" sizes="32px" width="32" height="32" alt="" aria-hidden="true">
+        TranslateHUD
+      </a>
+      <nav class="top-nav" aria-label="页面">
+        <a href="../../index.html#features">功能</a>
+        <a href="../../index.html#faq">常见问题</a>
+        <a href="../../changelog/">更新说明</a>
+      </nav>
+      <div class="nav-actions">
+        <a class="lang-switch" href="../../en/guides/table-translation/" data-lang-toggle aria-label="当前是中文，点按切换到英文">English</a>
+        <span class="download-slot" data-download-slot>
+          <span class="btn-glow">
+            <a class="button" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.14/TranslateHUD-0.4.14.dmg">下载</a>
+          </span>
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <main id="content">
+    <div class="wrap">
+      <p class="guide-kicker">使用指南 · macOS 14+</p>
+      <h1>在 Mac 上截图翻译表格，并保留行列</h1>
+      <p class="guide-lead">TranslateHUD 是菜单栏翻译工具。遇到屏幕上的表格时，可以框选这块区域，在本机识别文字，再把带行列结构的译文显示在浮窗里。</p>
+
+      <article class="guide-card">
+        <h2>适合什么情况</h2>
+        <p>课程表、日程、对照表这类内容，复制出来常常会丢掉格子。TranslateHUD 的截图翻译会尽量把表格当作表格处理：译文保留行列、空格子和部分合并单元格。宽表可以在浮窗里横向滚动。</p>
+        <p>这不等于还原原表的全部排版。复杂截图仍可能出现错字、漏字或合并关系偏差，翻译后请对照原图检查。</p>
+      </article>
+
+      <article class="guide-card">
+        <h2>操作步骤</h2>
+        <ol>
+          <li>安装官网提供的公证版 TranslateHUD 0.4.14（构建号 24），系统需为 macOS 14 或更高版本。</li>
+          <li>在「系统设置 → 隐私与安全性 → 录屏与系统录音」中允许 TranslateHUD。截图翻译需要这项权限。</li>
+          <li>确认当前没有选中文字。默认快捷键 Option + W 在有选区时会走划词翻译；没有选区时才会开始框选。</li>
+          <li>按下 Option + W，或从菜单栏选择「截取屏幕区域翻译」，拖出要读的表格，然后松开。</li>
+          <li>Mac 在本机识别文字。表格、标题和粗体等结构按批量翻译保留；普通纯文字截图则可以流式显示译文。</li>
+          <li>在浮窗中查看原文表格和译文表格。识别有误时，点原文改好，再点「重新翻译」。</li>
+        </ol>
+      </article>
+
+      <article class="guide-card">
+        <h2>一个对照例子</h2>
+        <p>官网演示里有一张周末日程。框选后，中文译文仍按原来的行列排列，空着的格子也还在：</p>
+        <div class="guide-example">
+          <table>
+            <thead>
+              <tr><th>Time</th><th>Saturday</th><th>Sunday</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>09:00</td><td>Gallery</td><td></td></tr>
+              <tr><td>14:00</td><td>Skating</td><td>Concert</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="guide-example">
+          <table>
+            <thead>
+              <tr><th>时间</th><th>周六</th><th>周日</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>09:00</td><td>画廊</td><td></td></tr>
+              <tr><td>14:00</td><td>滑冰</td><td>音乐会</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="guide-note">这是官网展示用的示例译文，用来说明行列和空格子会留下来，不是对任意表格的准确率承诺。</p>
+      </article>
+
+      <article class="guide-card">
+        <h2>识别之后还能做什么</h2>
+        <ul>
+          <li>宽表可以横向滚动，不必把整张表挤进窗口。</li>
+          <li>可以展开原始截图，对照识别结果。</li>
+          <li>若框选内容带有可靠的倾斜角度，TranslateHUD 会先在本机校正再识别；角度不确定时沿用原截图。</li>
+          <li>整张截图留在本机。自备 API Key 时，识别出的文字直接发给你选择的模型服务商。</li>
+        </ul>
+        <div class="guide-cta">
+          <span class="download-slot" data-download-slot data-invite="inline">
+            <span class="btn-glow">
+              <a class="button large" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.14/TranslateHUD-0.4.14.dmg">下载 macOS 版</a>
+            </span>
+          </span>
+          <a href="../../index.html#feature-table">回到首页看表格示例</a>
+        </div>
+      </article>
+
+      <article class="guide-card" id="faq">
+        <h2>常见问题</h2>
+        <h3>TranslateHUD 翻译表格时会保留哪些结构？</h3>
+        <p>框选表格后，译文会保留行列、空格子和部分合并单元格。宽表可以横向滚动。这并不表示每一种排版细节或每一个合并单元格都能完整保留。</p>
+        <h3>表格识别错了怎么办？</h3>
+        <p>可以在浮窗里直接改原文，再手动重新翻译。译文也可以直接编辑。复杂截图仍可能有错字、漏字或合并单元格偏差，请对照原图检查。</p>
+        <h3>截图表格时，整张图会上传吗？</h3>
+        <p>不会按正常流程上传整张截图。Mac 先在本机识别文字，再把识别出的文字交给你选择的翻译服务。详见 <a href="../../privacy/">隐私声明</a>。</p>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-bar">
+      <a class="brand" href="../../index.html">
+        <img src="../../assets/icon-64.png" srcset="../../assets/icon-64.png 64w, ../../assets/icon-128.png 128w" sizes="32px" width="32" height="32" alt="" aria-hidden="true" loading="lazy">
+        TranslateHUD
+      </a>
+      <a href="../../index.html">回到首页</a>
+      <a href="../byok-ollama/">自备 Key / Ollama</a>
+      <a href="../../privacy/">隐私声明</a>
+      <a href="https://github.com/jisi71/TranslateHUD">GitHub</a>
+    </div>
+  </footer>
+  <script src="../../js/analytics.js?v=0.4.14"></script>
+  <script src="../../js/download.js?v=0.4.14"></script>
+</body>
+</html>

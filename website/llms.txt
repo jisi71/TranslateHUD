@@ -1,0 +1,55 @@
+# TranslateHUD
+
+> TranslateHUD is a macOS 14+ menu-bar translator. Select text, or capture a screen region, then read the translation in an editable floating panel.
+
+Official site: https://translatehud.com/
+English site: https://translatehud.com/en/
+Source: https://github.com/jisi71/TranslateHUD
+Latest version: 0.4.14 (build 24)
+Download: https://github.com/jisi71/TranslateHUD/releases/download/v0.4.14/TranslateHUD-0.4.14.dmg
+
+## What it does
+
+TranslateHUD lives in the macOS menu bar. The default shortcut is Option + W.
+
+- Selection translation: select text, press the shortcut, and read the streamed translation in a floating panel.
+- Screenshot OCR translation: if nothing is selected, the same shortcut starts a screen capture. Text is recognized on the Mac, then sent for translation. The screenshot itself stays on the Mac.
+- Table layout preservation: capturing a table keeps rows, columns, empty cells, and some merged cells. Wide tables can scroll sideways. This does not preserve every typographic detail or every merged cell.
+- Tilted text deskew: when a reliable angle can be determined, the captured region is straightened on the Mac before recognition. If the angle is uncertain, the original capture is used.
+- QR code recognition: capturing just a QR code recognizes the contents on the Mac. The source area stays empty; the contents appear in the translation area and can be copied or opened as a link.
+- Read-aloud: source and translation can be spoken separately, using macOS voices.
+- Term explanation: after translation, term notes can be opened on request. The current app explains up to five names, abbreviations, or domain terms in Chinese.
+- Editable floating HUD: source and translation can be edited in the panel. After editing the source, translate again manually.
+
+Target languages in the panel: Simplified Chinese, English, Japanese, Korean, French, German, Spanish, Italian, Portuguese, Russian, and Arabic.
+
+## Models and access
+
+- OpenAI-compatible APIs, including OpenAI and DeepSeek, plus other compatible providers such as Kimi, Zhipu, Tongyi, OpenRouter, or a custom endpoint.
+- Local Ollama. The app preset address is http://localhost:11434/v1.
+- Optional hosted trial: sign in with a phone number or email for a daily free allowance (up to 1,000 graphemes per request and 3,000 source tokens per day, reset at midnight Beijing time). A phone or email account can redeem invite code translatehud-200 once for ¥2 of trial credit.
+
+API keys are stored in the macOS Keychain.
+
+## Privacy
+
+These commitments match https://translatehud.com/privacy/:
+
+- With your own API key, the Mac sends the text directly to the chosen model provider. The request does not go through TranslateHUD’s CloudBase trial proxy.
+- With local Ollama, requests go to the local address you configure.
+- With the official daily free allowance or invite trial credit, Tencent CloudBase in Shanghai relays source text and required details such as the target language to the current upstream provider, DeepSeek. Usage ledgers and failure logs exclude source and translated text.
+- Screenshot translation recognizes text on device first. The normal flow does not upload the full screenshot. OCR uses on-device Apple Vision / local text recognition.
+- TranslateHUD does not integrate third-party crash or analytics SDKs, including Sentry.
+- The website uses a self-hosted, cookie-free counter. It records page path, referrer host or UTM tags, device/OS type, language, and download/video/invite-copy clicks. It does not store IP addresses or personal identifiers.
+
+## Pages
+
+- Chinese home: https://translatehud.com/
+- English home: https://translatehud.com/en/
+- Privacy: https://translatehud.com/privacy/
+- Release notes: https://translatehud.com/changelog/
+- Table translation guide (Chinese): https://translatehud.com/guides/table-translation/
+- Table translation guide (English): https://translatehud.com/en/guides/table-translation/
+- BYOK and Ollama guide (Chinese): https://translatehud.com/guides/byok-ollama/
+- BYOK and Ollama guide (English): https://translatehud.com/en/guides/byok-ollama/
+- LLM summary: https://translatehud.com/llms.txt

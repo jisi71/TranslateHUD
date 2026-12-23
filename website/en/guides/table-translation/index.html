@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en" data-lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Translate a table from a screenshot on Mac and keep the layout — TranslateHUD</title>
+  <meta name="description" content="Capture a table on macOS with TranslateHUD. Text is recognized on your Mac, then translated while keeping rows, columns, empty cells, and some merged cells.">
+  <meta property="og:type" content="article">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:site_name" content="TranslateHUD">
+  <meta property="og:title" content="Translate a table from a screenshot on Mac and keep the layout — TranslateHUD">
+  <meta property="og:description" content="Capture a table on macOS with TranslateHUD. Text is recognized on your Mac, then translated while keeping rows, columns, empty cells, and some merged cells.">
+  <meta property="og:url" content="https://translatehud.com/en/guides/table-translation/">
+  <meta property="og:image" content="https://translatehud.com/assets/intro-poster-en.jpg">
+  <link rel="canonical" href="https://translatehud.com/en/guides/table-translation/">
+  <link rel="alternate" hreflang="en" href="https://translatehud.com/en/guides/table-translation/">
+  <link rel="alternate" hreflang="zh-Hans" href="https://translatehud.com/guides/table-translation/">
+  <link rel="alternate" hreflang="x-default" href="https://translatehud.com/guides/table-translation/">
+  <link rel="icon" href="../../../assets/icon-32.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="../../../assets/icon-180.png">
+  <link rel="stylesheet" href="../../../css/site.css?v=0.4.9">
+  <link rel="stylesheet" href="../../../css/guides.css?v=geo">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Translate a table from a screenshot on Mac and keep the layout",
+    "description": "Capture a table on macOS with TranslateHUD. Text is recognized on your Mac, then translated while keeping rows, columns, empty cells, and some merged cells.",
+    "inLanguage": "en",
+    "dateModified": "2026-12-22",
+    "mainEntityOfPage": "https://translatehud.com/en/guides/table-translation/",
+    "author": { "@type": "Organization", "name": "TranslateHUD" },
+    "publisher": { "@type": "Organization", "name": "TranslateHUD", "url": "https://translatehud.com/" }
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "What table structure does TranslateHUD keep?",
+        "acceptedAnswer": { "@type": "Answer", "text": "After you capture a table, the translation keeps rows, columns, empty cells, and some merged cells. Wide tables can scroll sideways. This does not preserve every typographic detail or every merged cell." }
+      },
+      {
+        "@type": "Question",
+        "name": "What if the table was recognized incorrectly?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Edit the source in the panel, then translate again. You can also edit the translation directly. Complex screenshots may still have text errors, missing text, or incorrect merged cells, so check the result against the original image." }
+      },
+      {
+        "@type": "Question",
+        "name": "Does TranslateHUD upload the whole screenshot of a table?",
+        "acceptedAnswer": { "@type": "Answer", "text": "The normal flow does not upload the full screenshot. Your Mac recognizes the text first, then sends that text to the translation service you chose." }
+      }
+    ]
+  }
+  </script>
+</head>
+<body class="document-page guide-page">
+  <a class="skip" href="#content">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap bar">
+      <a class="brand" href="../../index.html">
+        <img src="../../../assets/icon-64.png" srcset="../../../assets/icon-64.png 64w, ../../../assets/icon-128.png 128w" sizes="32px" width="32" height="32" alt="" aria-hidden="true">
+        TranslateHUD
+      </a>
+      <nav class="top-nav" aria-label="Pages">
+        <a href="../../index.html#features">Features</a>
+        <a href="../../index.html#faq">FAQ</a>
+        <a href="../../../changelog/">Release notes</a>
+      </nav>
+      <div class="nav-actions">
+        <a class="lang-switch" href="../../../guides/table-translation/" data-lang-toggle aria-label="English is on. Click to switch to Chinese">中文</a>
+        <span class="download-slot" data-download-slot>
+          <span class="btn-glow">
+            <a class="button" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.14/TranslateHUD-0.4.14.dmg">Download</a>
+          </span>
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <main id="content">
+    <div class="wrap">
+      <p class="guide-kicker">Guide · macOS 14+</p>
+      <h1>Translate a table from a screenshot on Mac and keep the rows</h1>
+      <p class="guide-lead">TranslateHUD is a menu-bar translator. When a table is on screen, you can capture that region, recognize the text on your Mac, and read a translation that keeps the table structure in the floating panel.</p>
+
+      <article class="guide-card">
+        <h2>When this helps</h2>
+        <p>Timetables, schedules, and comparison tables often lose their cells if you copy them as plain text. TranslateHUD’s screenshot translation treats a detected table as a table: the translation keeps rows, columns, empty cells, and some merged cells. Wide tables can scroll sideways in the panel.</p>
+        <p>This does not restore every visual detail of the original table. Complex screenshots may still contain recognition errors, missing text, or incorrect merged cells. Check the result against the original image.</p>
+      </article>
+
+      <article class="guide-card">
+        <h2>Steps</h2>
+        <ol>
+          <li>Install the notarized TranslateHUD 0.4.14 build (build 24) from this site. The app requires macOS 14 or later.</li>
+          <li>Allow TranslateHUD in System Settings → Privacy &amp; Security → Screen &amp; System Audio Recording. Screenshot translation needs this permission.</li>
+          <li>Make sure no text is selected. With the default Option + W shortcut, a selection is translated as selected text; with nothing selected, TranslateHUD starts a screen capture.</li>
+          <li>Press Option + W, or choose Translate Screen Area from the menu bar, drag around the table, and release.</li>
+          <li>Your Mac recognizes the text. Screenshots with tables, headings, or bold text use batch translation to preserve layout. Plain-text screenshots can stream the translation as it arrives.</li>
+          <li>Read the source table and the translated table in the panel. If a word was recognized incorrectly, edit the source and choose translate again.</li>
+        </ol>
+      </article>
+
+      <article class="guide-card">
+        <h2>A worked example</h2>
+        <p>The website demo includes a weekend timetable. After capture, the Chinese translation keeps the same rows, columns, and empty cell:</p>
+        <div class="guide-example">
+          <table>
+            <thead>
+              <tr><th>Time</th><th>Saturday</th><th>Sunday</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>09:00</td><td>Gallery</td><td></td></tr>
+              <tr><td>14:00</td><td>Skating</td><td>Concert</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="guide-example">
+          <table>
+            <thead>
+              <tr><th>时间</th><th>周六</th><th>周日</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>09:00</td><td>画廊</td><td></td></tr>
+              <tr><td>14:00</td><td>滑冰</td><td>音乐会</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="guide-note">This is the sample translation used on the website to show that rows, columns, and empty cells stay in place. It is not an accuracy claim for every table.</p>
+      </article>
+
+      <article class="guide-card">
+        <h2>After recognition</h2>
+        <ul>
+          <li>Wide tables can scroll sideways instead of being squeezed into the panel.</li>
+          <li>You can expand the original capture and compare it with the recognized text.</li>
+          <li>If the capture has a reliable tilt, TranslateHUD straightens it on your Mac before recognition. If the angle is uncertain, it uses the original capture.</li>
+          <li>The screenshot stays on your Mac. With your own API key, the recognized text goes directly to the model provider you chose.</li>
+        </ul>
+        <div class="guide-cta">
+          <span class="download-slot" data-download-slot data-invite="inline">
+            <span class="btn-glow">
+              <a class="button large" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.14/TranslateHUD-0.4.14.dmg">Download for macOS</a>
+            </span>
+          </span>
+          <a href="../../index.html#feature-table">See the table example on the home page</a>
+        </div>
+      </article>
+
+      <article class="guide-card" id="faq">
+        <h2>FAQ</h2>
+        <h3>What table structure does TranslateHUD keep?</h3>
+        <p>After you capture a table, the translation keeps rows, columns, empty cells, and some merged cells. Wide tables can scroll sideways. This does not preserve every typographic detail or every merged cell.</p>
+        <h3>What if the table was recognized incorrectly?</h3>
+        <p>Edit the source in the panel, then translate again. You can also edit the translation directly. Complex screenshots may still have text errors, missing text, or incorrect merged cells, so check the result against the original image.</p>
+        <h3>Does TranslateHUD upload the whole screenshot of a table?</h3>
+        <p>The normal flow does not upload the full screenshot. Your Mac recognizes the text first, then sends that text to the translation service you chose. See the <a href="../../../privacy/">privacy statement</a>.</p>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-bar">
+      <a class="brand" href="../../index.html">
+        <img src="../../../assets/icon-64.png" srcset="../../../assets/icon-64.png 64w, ../../../assets/icon-128.png 128w" sizes="32px" width="32" height="32" alt="" aria-hidden="true" loading="lazy">
+        TranslateHUD
+      </a>
+      <a href="../../index.html">Home</a>
+      <a href="../byok-ollama/">API key / Ollama</a>
+      <a href="../../../privacy/">Privacy</a>
+      <a href="https://github.com/jisi71/TranslateHUD">GitHub</a>
+    </div>
+  </footer>
+  <script src="../../../js/analytics.js?v=0.4.14"></script>
+  <script src="../../../js/download.js?v=0.4.14"></script>
+</body>
+</html>

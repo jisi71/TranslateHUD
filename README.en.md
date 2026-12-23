@@ -6,9 +6,11 @@ English | [简体中文](README.md)
 
 A macOS menu bar translation app. Select text, or capture a region of the screen, then press a shortcut to see the translation in a floating panel. TranslateHUD can stream the translation as it arrives, read the source or the translation aloud, and look up names and abbreviations on request.
 
-[What's new in v0.4.14](docs/releases/v0.4.14.md) · [Website](https://translatehud.com) · [English walkthrough](https://translatehud.com/assets/intro-walkthrough-en.mp4) · [Website files](website/README.md)
+[What's new in v0.4.14](docs/releases/v0.4.14.md) · [Website](https://translatehud.com/en/) · [中文官网](https://translatehud.com/) · [English walkthrough](https://translatehud.com/assets/intro-walkthrough-en.mp4) · [Website files](website/README.md)
 
 For everyday use, install the Developer ID notarized build from the website or GitHub Releases, and follow [Install](#install) below.
+
+Guides: [Translate a table on Mac and keep its rows and columns](https://translatehud.com/en/guides/table-translation/) · [Translate with your own API key or local Ollama](https://translatehud.com/en/guides/byok-ollama/)
 
 ## Preview
 

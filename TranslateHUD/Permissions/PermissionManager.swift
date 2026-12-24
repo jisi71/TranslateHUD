@@ -74,7 +74,7 @@ final class PermissionManager {
         }
     }
 
-    /// 现有的手动入口。试用里的「去授权」另用权限页链接，不改这里。
+    /// 手动打开系统设置。 「去授权」另用权限页链接，并显示拖拽卡片。
     func systemSettingsURL(for permission: Permission) -> URL? {
         URL(string: "x-apple.systempreferences:com.apple.preference.security?\(permission.settingsAnchor)")
     }

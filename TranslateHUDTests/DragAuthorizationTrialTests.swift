@@ -24,15 +24,12 @@ final class DragAuthorizationTrialTests: XCTestCase {
         )
     }
 
-    func testDropReadingDoesNotTreatAnAcceptedDropAsProofOfThisCopy() {
-        XCTAssertFalse(DragAuthorizationDrop.isAccepted(operationRawValue: 0))
-        XCTAssertTrue(DragAuthorizationDrop.isAccepted(operationRawValue: NSDragOperation.copy.rawValue))
-        XCTAssertTrue(DragAuthorizationDrop.acceptedMessage.contains("不能证明"))
-        XCTAssertFalse(DragAuthorizationDrop.acceptedMessage.contains("已授权"))
-        XCTAssertFalse(DragAuthorizationDrop.missedMessage.contains("已授权"))
+    func testSystemRegistrationIsRequestedOnlyWhenThePermissionIsMissing() {
+        XCTAssertTrue(DragAuthorization.shouldRegisterWithSystem(granted: false))
+        XCTAssertFalse(DragAuthorization.shouldRegisterWithSystem(granted: true))
     }
 
-    func testTrialCopyLocalizesIntoEnglish() throws {
+    func testAuthorizationCopyLocalizesIntoEnglish() throws {
         let name = "TranslateHUD.DragAuthorizationTrialTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
@@ -43,15 +40,8 @@ final class DragAuthorizationTrialTests: XCTestCase {
         XCTAssertEqual(store.text("去授权：屏幕录制"), "Authorize: Screen Recording")
         XCTAssertEqual(
             store.format(DragAuthorizationCopy.dragInstruction, store.text("辅助功能")),
-            "Drag TranslateHUD into the list above to allow Accessibility."
+            "Drag TranslateHUD into the permission list to allow Accessibility."
         )
-        XCTAssertEqual(store.text(DragAuthorizationDrop.missedTitle), "Not added to the list")
-        XCTAssertEqual(
-            store.text(DragAuthorizationDrop.missedMessage),
-            "The drop did not land on the permission list."
-        )
-        XCTAssertEqual(store.text(DragAuthorizationDrop.acceptedTitle), "Drop accepted")
-        XCTAssertTrue(store.text(DragAuthorizationDrop.acceptedMessage).contains("does not prove"))
     }
 
     func testLocatorPrefersTheSettingsProcessAndFallsBackToLocalizedWindowName() {
@@ -103,34 +93,57 @@ final class DragAuthorizationTrialTests: XCTestCase {
         XCTAssertEqual(onUpper.visibleFrame, upper.visibleFrame)
     }
 
-    func testCardSitsBelowTheSettingsWindowAndDoesNotCoverIt() {
+    func testCardStaysInsideTheVisibleScreenAndDoesNotCoverThePermissionList() {
         let visible = CGRect(x: 0, y: 0, width: 1440, height: 900)
         let settings = CGRect(x: 100, y: 200, width: 800, height: 600)
         let origin = DragAuthorizationGeometry.anchoredOrigin(settingsFrame: settings, visibleFrame: visible)
         let card = CGRect(origin: origin, size: DragAuthorizationMetrics.cardSize)
         XCTAssertEqual(settings.minY - card.maxY, DragAuthorizationMetrics.cardGap, accuracy: 0.01)
-        XCTAssertFalse(card.intersects(settings))
         XCTAssertEqual(origin.x, 357, accuracy: 0.01)
         XCTAssertEqual(origin.y, 120, accuracy: 0.01)
+        assertCardIsVisibleAndClear(card, settings: settings, visible: visible)
 
         let lowWindow = CGRect(x: 100, y: 20, width: 800, height: 700)
         let lowOrigin = DragAuthorizationGeometry.anchoredOrigin(settingsFrame: lowWindow, visibleFrame: visible)
         let lowCard = CGRect(origin: lowOrigin, size: DragAuthorizationMetrics.cardSize)
-        XCTAssertEqual(lowWindow.minY - lowCard.maxY, DragAuthorizationMetrics.cardGap, accuracy: 0.01)
-        XCTAssertFalse(lowCard.intersects(lowWindow))
-        XCTAssertLessThan(lowOrigin.y, visible.minY)
+        XCTAssertEqual(lowCard.minY - lowWindow.maxY, DragAuthorizationMetrics.cardGap, accuracy: 0.01)
+        assertCardIsVisibleAndClear(lowCard, settings: lowWindow, visible: visible)
+
+        let dockVisible = CGRect(x: 0, y: 50, width: 1280, height: 750)
+        let lowOnAir = CGRect(x: 40, y: 60, width: 900, height: 640)
+        let airOrigin = DragAuthorizationGeometry.anchoredOrigin(settingsFrame: lowOnAir, visibleFrame: dockVisible)
+        let airCard = CGRect(origin: airOrigin, size: DragAuthorizationMetrics.cardSize)
+        XCTAssertEqual(airCard.minY - lowOnAir.maxY, DragAuthorizationMetrics.cardGap, accuracy: 0.01)
+        assertCardIsVisibleAndClear(airCard, settings: lowOnAir, visible: dockVisible)
 
         let offscreenX = DragAuthorizationGeometry.anchoredOrigin(
             settingsFrame: CGRect(x: -400, y: 200, width: 400, height: 500),
             visibleFrame: visible
         )
         XCTAssertEqual(offscreenX.x, DragAuthorizationMetrics.edgeMargin, accuracy: 0.01)
-
-        let fallback = DragAuthorizationGeometry.fallbackOrigin(
-            visibleFrame: CGRect(x: 0, y: 80, width: 1440, height: 800)
+        assertCardIsVisibleAndClear(
+            CGRect(origin: offscreenX, size: DragAuthorizationMetrics.cardSize),
+            settings: CGRect(x: -400, y: 200, width: 400, height: 500),
+            visible: visible
         )
+
+        let tallWindow = CGRect(x: 200, y: 20, width: 700, height: 860)
+        let tallOrigin = DragAuthorizationGeometry.anchoredOrigin(settingsFrame: tallWindow, visibleFrame: visible)
+        let tallCard = CGRect(origin: tallOrigin, size: DragAuthorizationMetrics.cardSize)
+        assertCardIsVisibleAndClear(tallCard, settings: tallWindow, visible: visible)
+
+        let fallbackVisible = CGRect(x: 0, y: 80, width: 1440, height: 800)
+        let fallback = DragAuthorizationGeometry.fallbackOrigin(visibleFrame: fallbackVisible)
         XCTAssertEqual(fallback.x, 500, accuracy: 0.01)
         XCTAssertEqual(fallback.y, 104, accuracy: 0.01)
+        XCTAssertTrue(fallbackVisible.insetBy(dx: DragAuthorizationMetrics.edgeMargin, dy: DragAuthorizationMetrics.edgeMargin)
+            .contains(CGRect(origin: fallback, size: DragAuthorizationMetrics.cardSize)))
+    }
+
+    private func assertCardIsVisibleAndClear(_ card: CGRect, settings: CGRect, visible: CGRect) {
+        let inset = visible.insetBy(dx: DragAuthorizationMetrics.edgeMargin, dy: DragAuthorizationMetrics.edgeMargin)
+        XCTAssertTrue(inset.contains(card))
+        XCTAssertFalse(card.intersects(settings))
     }
 
     func testCardStaysUntilTheSettingsWindowIsGone() {

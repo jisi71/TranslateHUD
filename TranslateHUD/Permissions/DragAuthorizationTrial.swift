@@ -1,12 +1,17 @@
 import AppKit
 import CoreGraphics
 
-/// 本机试用：点「去授权」后打开对应的系统设置权限页，并在窗口外的下方贴一条小卡片。
-/// 拖动时放上剪贴板的是当前正在运行的 .app。正式产品尚未决定借用开源实现还是自写，这里不引入第三方权限库。
-enum DragAuthorizationTrial {
+/// 点「去授权」后打开对应的系统设置权限页，并在窗口外侧贴一条可拖拽的小卡片。
+/// 拖动时放上剪贴板的是当前正在运行的 .app。
+enum DragAuthorization {
     @MainActor
     static func begin(_ permission: PermissionManager.Permission) {
         DragAuthorizationSession.shared.begin(permission)
+    }
+
+    /// 还没授权时先向系统登记，这样即使拖拽没有成功，应用也会出现在权限列表里。
+    static func shouldRegisterWithSystem(granted: Bool) -> Bool {
+        !granted
     }
 }
 
@@ -28,20 +33,7 @@ enum DragAuthorizationLinks {
 }
 
 enum DragAuthorizationCopy {
-    static let dragInstruction = "把 TranslateHUD 拖进上方列表，以允许「%@」。"
-}
-
-/// 松手后的只读结果。operation 为 0 表示没有落到接受文件的目标上。
-/// 非 0 只表示有目标接受了这次放下，不能证明权限列表里新增的是这一份。
-enum DragAuthorizationDrop {
-    static let missedTitle = "没有放进列表"
-    static let missedMessage = "松手时没有落到权限列表上。"
-    static let acceptedTitle = "放下被接受"
-    static let acceptedMessage = "这只说明有目标接受了这次放下。已经授权过其他 TranslateHUD 时，不能证明列表里新增的是这一份。"
-
-    static func isAccepted(operationRawValue: UInt) -> Bool {
-        operationRawValue != 0
-    }
+    static let dragInstruction = "把 TranslateHUD 拖进权限列表，以允许「%@」。"
 }
 
 enum DragAuthorizationMetrics {
@@ -142,16 +134,51 @@ enum DragAuthorizationGeometry {
         return DragAuthorizationWindow(ownerPID: ownerPID, frame: frame, visibleFrame: matched.visibleFrame)
     }
 
-    /// 卡片贴在设置窗口外的下方，不把纵坐标抬进窗口里。
+    /// 优先放在设置窗口下方。下方会超出可见区域时改到窗口上方；仍放不下就贴在可见区域里，并且不盖住窗口。
     static func anchoredOrigin(settingsFrame: CGRect, visibleFrame: CGRect) -> CGPoint {
         let card = DragAuthorizationMetrics.cardSize
         let contentMinX = settingsFrame.minX + DragAuthorizationMetrics.sidebarWidth
         let contentWidth = max(settingsFrame.width - DragAuthorizationMetrics.sidebarWidth, card.width)
         let preferredX = contentMinX + ((contentWidth - card.width) / 2) - DragAuthorizationMetrics.horizontalNudge
-        return CGPoint(
-            x: clampedX(preferredX, visibleFrame: visibleFrame),
-            y: settingsFrame.minY - DragAuthorizationMetrics.cardGap - card.height
+        let x = clampedX(preferredX, visibleFrame: visibleFrame)
+        let gap = DragAuthorizationMetrics.cardGap
+        let below = CGRect(x: x, y: settingsFrame.minY - gap - card.height, width: card.width, height: card.height)
+        if isUsable(below, settingsFrame: settingsFrame, visibleFrame: visibleFrame) {
+            return below.origin
+        }
+        let above = CGRect(x: x, y: settingsFrame.maxY + gap, width: card.width, height: card.height)
+        if isUsable(above, settingsFrame: settingsFrame, visibleFrame: visibleFrame) {
+            return above.origin
+        }
+        let margin = DragAuthorizationMetrics.edgeMargin
+        let bottom = CGRect(x: x, y: visibleFrame.minY + margin, width: card.width, height: card.height)
+        if isUsable(bottom, settingsFrame: settingsFrame, visibleFrame: visibleFrame) {
+            return bottom.origin
+        }
+        let top = CGRect(
+            x: x,
+            y: visibleFrame.maxY - margin - card.height,
+            width: card.width,
+            height: card.height
         )
+        if isUsable(top, settingsFrame: settingsFrame, visibleFrame: visibleFrame) {
+            return top.origin
+        }
+        let sideY = visibleFrame.minY + margin
+        let right = CGRect(x: settingsFrame.maxX + gap, y: sideY, width: card.width, height: card.height)
+        if isUsable(right, settingsFrame: settingsFrame, visibleFrame: visibleFrame) {
+            return right.origin
+        }
+        let left = CGRect(x: settingsFrame.minX - gap - card.width, y: sideY, width: card.width, height: card.height)
+        if isUsable(left, settingsFrame: settingsFrame, visibleFrame: visibleFrame) {
+            return left.origin
+        }
+        return clampedOrigin(CGPoint(x: x, y: visibleFrame.minY + margin), visibleFrame: visibleFrame)
+    }
+
+    static func isUsable(_ card: CGRect, settingsFrame: CGRect, visibleFrame: CGRect) -> Bool {
+        let visible = visibleFrame.insetBy(dx: DragAuthorizationMetrics.edgeMargin, dy: DragAuthorizationMetrics.edgeMargin)
+        return visible.contains(card) && !card.intersects(settingsFrame)
     }
 
     static func fallbackOrigin(visibleFrame: CGRect) -> CGPoint {
@@ -281,25 +308,21 @@ private final class DragAuthorizationSession {
                 self?.dragInProgress = dragging
             }
         }
-        card.onDrop = { [weak self] operation in
-            MainActor.assumeIsolated {
-                self?.reportDrop(operation)
-            }
-        }
         let panel = Self.makePanel(card: card)
         self.card = card
         self.panel = panel
 
         let url = DragAuthorizationLinks.settingsURL(for: permission)
         let pathNote = bundleURL.pathExtension == "app" ? bundleURL.path : "\(bundleURL.path)（不是 .app，系统设置可能不接受）"
-        AppLog.info("拖拽授权试用：打开\(permission.title)，拖拽文件 \(pathNote)")
+        AppLog.info("拖拽授权：打开\(permission.title)，拖拽文件 \(pathNote)")
+        Self.registerWithSystemIfNeeded(permission)
         refreshCard(permission: permission)
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true
         configuration.addsToRecentItems = false
         NSWorkspace.shared.open(url, configuration: configuration) { _, error in
             if let error {
-                AppLog.error("拖拽授权试用：打开系统设置失败 \(error.localizedDescription)")
+                AppLog.error("拖拽授权：打开系统设置失败 \(error.localizedDescription)")
             }
         }
 
@@ -352,7 +375,7 @@ private final class DragAuthorizationSession {
         case .show(let window):
             if !loggedWindow {
                 loggedWindow = true
-                AppLog.info("拖拽授权试用：已找到系统设置窗口")
+                AppLog.info("拖拽授权：已找到系统设置窗口")
             }
             place(origin: DragAuthorizationGeometry.anchoredOrigin(
                 settingsFrame: window.frame,
@@ -361,7 +384,7 @@ private final class DragAuthorizationSession {
         case .showFallback:
             if !loggedFallback {
                 loggedFallback = true
-                AppLog.info("拖拽授权试用：超时后仍未找到系统设置窗口")
+                AppLog.info("拖拽授权：超时后仍未找到系统设置窗口")
             }
             let visible = NSScreen.main?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1280, height: 800)
             place(origin: DragAuthorizationGeometry.fallbackOrigin(visibleFrame: visible))
@@ -391,12 +414,15 @@ private final class DragAuthorizationSession {
         card.update(title: language.format(DragAuthorizationCopy.dragInstruction, language.text(permission.title)))
     }
 
-    private func reportDrop(_ operationRawValue: UInt) {
-        let accepted = DragAuthorizationDrop.isAccepted(operationRawValue: operationRawValue)
-        let title = accepted ? DragAuthorizationDrop.acceptedTitle : DragAuthorizationDrop.missedTitle
-        let message = accepted ? DragAuthorizationDrop.acceptedMessage : DragAuthorizationDrop.missedMessage
-        AppLog.info("拖拽授权试用：\(title)。\(message) operation=\(operationRawValue)")
-        ToastCenter.shared.show(title: title, message: message, duration: 6)
+    private static func registerWithSystemIfNeeded(_ permission: PermissionManager.Permission) {
+        let granted = PermissionManager.shared.status().allows(permission)
+        guard DragAuthorization.shouldRegisterWithSystem(granted: granted) else { return }
+        switch permission {
+        case .accessibility:
+            _ = PermissionManager.shared.requestAccessibility()
+        case .screenRecording:
+            _ = CGRequestScreenCaptureAccess()
+        }
     }
 
     private func end(reason: String) {
@@ -406,12 +432,11 @@ private final class DragAuthorizationSession {
             return
         }
         generation += 1
-        AppLog.info("拖拽授权试用：收起卡片（\(reason)）")
+        AppLog.info("拖拽授权：收起卡片（\(reason)）")
         timer?.invalidate()
         timer = nil
         dragInProgress = false
         card?.onDragChange = { _ in }
-        card?.onDrop = { _ in }
         panel?.orderOut(nil)
         panel = nil
         card = nil
@@ -508,7 +533,6 @@ private final class DragAuthorizationPanel: NSPanel {
 
 private final class DragAuthorizationCardView: NSView {
     var onDragChange: (Bool) -> Void = { _ in }
-    var onDrop: (UInt) -> Void = { _ in }
 
     private let titleLabel = NSTextField(labelWithString: "")
     private let dragRow: DragAuthorizationDragRow
@@ -544,9 +568,6 @@ private final class DragAuthorizationCardView: NSView {
         dragRow.translatesAutoresizingMaskIntoConstraints = false
         dragRow.onDragChange = { [weak self] dragging in
             self?.onDragChange(dragging)
-        }
-        dragRow.onDrop = { [weak self] operation in
-            self?.onDrop(operation)
         }
         material.addSubview(dragRow)
 
@@ -585,7 +606,6 @@ private final class DragAuthorizationCardView: NSView {
 
 private final class DragAuthorizationDragRow: NSView, NSDraggingSource {
     var onDragChange: (Bool) -> Void = { _ in }
-    var onDrop: (UInt) -> Void = { _ in }
 
     private let bundleURL: URL
     private let appName: String
@@ -671,7 +691,6 @@ private final class DragAuthorizationDragRow: NSView, NSDraggingSource {
         operation: NSDragOperation
     ) {
         onDragChange(false)
-        onDrop(operation.rawValue)
     }
 
     private func renderSnapshot() -> NSImage? {

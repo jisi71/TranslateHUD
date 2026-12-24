@@ -94,7 +94,7 @@ final class PermissionIntroTests: XCTestCase {
         let selection = PermissionIntro.makeFeatureAlert(language: store, permission: .accessibility)
         XCTAssertEqual(selection.messageText, "Accessibility Access Required")
         XCTAssertEqual(selection.buttons.map(\.title), ["Authorize", "Later"])
-        XCTAssertTrue(selection.informativeText.contains("below the window"))
+        XCTAssertTrue(selection.informativeText.contains("beside the window"))
 
         let screenshot = PermissionIntro.makeFeatureAlert(language: store, permission: .screenRecording)
         XCTAssertEqual(screenshot.messageText, "Screen Recording Required")
@@ -103,7 +103,6 @@ final class PermissionIntroTests: XCTestCase {
         store.language = .chinese
         let chinese = PermissionIntro.makeFirstLaunchAlert(language: store, permissions: PermissionManager.Status())
         XCTAssertEqual(chinese.buttons.map(\.title), ["去授权：辅助功能", "去授权：屏幕录制", "先不授权"])
-        XCTAssertEqual(store.text(PermissionIntro.trialPreviewTitle), "试用：查看首次权限提醒")
     }
 
     private func englishStore() throws -> (InterfaceLanguageStore, UserDefaults, String) {

@@ -15,13 +15,12 @@ enum PermissionIntro {
 
     static let stateKey = "permissionIntro.state"
     static let deferTitle = "先不授权"
-    static let trialPreviewTitle = "试用：查看首次权限提醒"
-    static let firstLaunchBody = "辅助功能用于划词翻译，屏幕录制用于截图翻译。点「去授权」会打开对应的系统设置，窗口下方会出现 TranslateHUD，拖进上方列表即可。"
+    static let firstLaunchBody = "辅助功能用于划词翻译，屏幕录制用于截图翻译。点「去授权」会打开对应的系统设置，窗口外侧会出现 TranslateHUD，拖进权限列表即可。"
     static let bothGrantedTitle = "两项权限都已打开"
     static let bothGrantedBody = "辅助功能和屏幕录制都已允许 TranslateHUD。"
     static let screenRecordingTitle = "需要屏幕录制权限"
-    static let accessibilityBody = "划词翻译需要辅助功能，用来读取其他应用中的选中文字。点「去授权」会打开系统设置，窗口下方会出现 TranslateHUD。"
-    static let screenRecordingBody = "截图翻译需要屏幕录制，用来截取你选定的区域。点「去授权」会打开系统设置，窗口下方会出现 TranslateHUD。"
+    static let accessibilityBody = "划词翻译需要辅助功能，用来读取其他应用中的选中文字。点「去授权」会打开系统设置，窗口外侧会出现 TranslateHUD。"
+    static let screenRecordingBody = "截图翻译需要屏幕录制，用来截取你选定的区域。点「去授权」会打开系统设置，窗口外侧会出现 TranslateHUD。"
 
     static func showsDragAuthorization(
         _ permission: PermissionManager.Permission,
@@ -145,17 +144,12 @@ enum PermissionIntroPresenter {
         presentFirstLaunch(permissions: permissions, store: store)
     }
 
-    /// 只在这个测试版的菜单里。不清除引导记录、登录或系统权限。
-    static func showTrialPreview() {
-        presentFirstLaunch(permissions: PermissionManager.shared.status(), store: PermissionIntroStore())
-    }
-
     static func promptForMissing(_ permission: PermissionManager.Permission) {
         let permissions = PermissionManager.shared.status()
         guard PermissionIntro.shouldPromptForFeature(permission, status: permissions) else { return }
         let alert = PermissionIntro.makeFeatureAlert(language: .shared, permission: permission)
         if alert.runModal() == .alertFirstButtonReturn {
-            DragAuthorizationTrial.begin(permission)
+            DragAuthorization.begin(permission)
         }
     }
 
@@ -168,7 +162,7 @@ enum PermissionIntroPresenter {
         switch choice {
         case .authorize(let permission):
             store.record = .opened
-            DragAuthorizationTrial.begin(permission)
+            DragAuthorization.begin(permission)
         case .later:
             store.record = .deferred
         }
@@ -180,5 +174,34 @@ enum PermissionIntroPresenter {
         return settings.hasOwnAPIKey
             || TrialAccountStore.shared.isLoggedIn
             || TranslationRoute.isLocalHost(settings.baseURL)
+    }
+}
+
+/// 菜单栏权限项依赖可观察状态。打开菜单时重新查询，避免停留在旧的授权结果。
+@MainActor
+final class PermissionMenuStatus: ObservableObject {
+    static let shared = PermissionMenuStatus()
+    @Published private(set) var status = PermissionManager.Status()
+    private var timer: Timer?
+
+    private init() {
+        refresh()
+    }
+
+    func refresh() {
+        let next = PermissionManager.shared.status()
+        if next != status { status = next }
+    }
+
+    func startWatching() {
+        refresh()
+        guard timer == nil else { return }
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                self?.refresh()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
     }
 }

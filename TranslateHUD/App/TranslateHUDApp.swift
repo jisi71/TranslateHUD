@@ -20,6 +20,7 @@ private struct MenuBarMenu: View {
     @ObservedObject private var interfaceLanguage = InterfaceLanguageStore.shared
     @ObservedObject private var trial = TrialAccountStore.shared
     @ObservedObject private var settings = SettingsStore.shared
+    @ObservedObject private var permissionMenu = PermissionMenuStatus.shared
 
     var body: some View {
         Group {
@@ -36,6 +37,16 @@ private struct MenuBarMenu: View {
             Button("检查权限…") {
                 PermissionManager.shared.openSystemPanels()
             }
+            if PermissionIntro.showsDragAuthorization(.accessibility, status: permissionMenu.status) {
+                Button("去授权：辅助功能") {
+                    DragAuthorization.begin(.accessibility)
+                }
+            }
+            if PermissionIntro.showsDragAuthorization(.screenRecording, status: permissionMenu.status) {
+                Button("去授权：屏幕录制") {
+                    DragAuthorization.begin(.screenRecording)
+                }
+            }
             UpdateActionButton()
             Divider()
             Button("退出 TranslateHUD") {
@@ -44,6 +55,9 @@ private struct MenuBarMenu: View {
             .keyboardShortcut("q")
         }
         .environment(\.locale, interfaceLanguage.locale)
+        .onAppear {
+            permissionMenu.startWatching()
+        }
     }
 
     private var trialLabel: String {

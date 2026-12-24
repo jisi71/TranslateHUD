@@ -54,8 +54,10 @@ struct OnboardingView: View {
                 .foregroundStyle(granted ? Color.green : Color.secondary)
                 .font(.caption)
             Spacer()
-            Button(language.text(permission.settingsButton)) {
-                PermissionManager.shared.openSystemSettings(for: permission)
+            if PermissionIntro.showsDragAuthorization(permission, status: controller.setup.permissions) {
+                Button(language.text("去授权")) {
+                    DragAuthorization.begin(permission)
+                }
             }
         }
     }

@@ -104,7 +104,10 @@ struct SelectionFormatPrepared: Sendable {
         }
         for (offset, block) in codeBlocksToExplain.enumerated() {
             if let storeIndex = block.storeIndex, codeExplanations.indices.contains(offset) {
-                translatedStore[storeIndex] = codeExplanations[offset]
+                // 混排要留下原代码块和围栏，作用说明写在代码块下面，不能用说明替换原代码。
+                let original = block.rawSource.trimmingCharacters(in: .newlines)
+                let explanation = codeExplanations[offset].trimmingCharacters(in: .whitespacesAndNewlines)
+                translatedStore[storeIndex] = original + "\n\n" + explanation
             }
         }
         return MarkdownStructureGuard.restore(outParts.joined(separator: "\n"), store: translatedStore)

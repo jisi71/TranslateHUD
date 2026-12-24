@@ -691,23 +691,37 @@ extension TranslationQualityTests {
         XCTAssertTrue(strict.contains("Stripe - 一家做在线支付的公司"))
 
         let batch = OpenAICompatibleTranslator.batchSystemPrompt(target: .chinese, strict: true)
-        XCTAssertTrue(batch.contains("Standalone name"))
-        XCTAssertTrue(batch.contains("one JSON item's text"))
+        XCTAssertTrue(batch.contains("Batch names"))
+        XCTAssertTrue(batch.contains("screenshot table cells"))
+        XCTAssertTrue(batch.contains("Do not add a one-sentence introduction"))
+        XCTAssertTrue(batch.contains("Stripe（在线支付）"))
+        XCTAssertTrue(batch.contains("`London` → `伦敦`"))
+        XCTAssertTrue(batch.contains("`Musk` → `马斯克`"))
         XCTAssertTrue(batch.contains("NEVER translate outer protocol keys"))
+        XCTAssertFalse(batch.contains("Standalone name"))
+        XCTAssertFalse(batch.contains("Stripe - 一家做在线支付的公司"))
+        XCTAssertFalse(batch.contains("one JSON item's text"))
 
         for target in [TargetLanguage.japanese, .german, .korean, .arabic] {
-            for prompt in [
-                OpenAICompatibleTranslator.streamSystemPrompt(target: target, strict: true),
-                OpenAICompatibleTranslator.batchSystemPrompt(target: target, strict: false)
-            ] {
-                XCTAssertTrue(prompt.contains("Standalone name"), target.rawValue)
-                XCTAssertFalse(prompt.contains("一家做在线支付"), target.rawValue)
-                XCTAssertFalse(prompt.contains("伦敦"), target.rawValue)
-                XCTAssertFalse(
-                    prompt.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) },
-                    target.rawValue
-                )
-            }
+            let streamPrompt = OpenAICompatibleTranslator.streamSystemPrompt(target: target, strict: true)
+            XCTAssertTrue(streamPrompt.contains("Standalone name"), target.rawValue)
+            XCTAssertFalse(streamPrompt.contains("一家做在线支付"), target.rawValue)
+            XCTAssertFalse(streamPrompt.contains("伦敦"), target.rawValue)
+            XCTAssertFalse(
+                streamPrompt.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) },
+                target.rawValue
+            )
+
+            let batchPrompt = OpenAICompatibleTranslator.batchSystemPrompt(target: target, strict: false)
+            XCTAssertTrue(batchPrompt.contains("Batch names"), target.rawValue)
+            XCTAssertFalse(batchPrompt.contains("Standalone name"), target.rawValue)
+            XCTAssertFalse(batchPrompt.contains("一家做在线支付"), target.rawValue)
+            XCTAssertFalse(batchPrompt.contains("在线支付"), target.rawValue)
+            XCTAssertFalse(batchPrompt.contains("伦敦"), target.rawValue)
+            XCTAssertFalse(
+                batchPrompt.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) },
+                target.rawValue
+            )
         }
 
         let terms = OpenAICompatibleTermExplainer.systemPrompt(language: .chinese, strict: true)

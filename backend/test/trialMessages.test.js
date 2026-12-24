@@ -296,7 +296,9 @@ test('non-Chinese strict batch and stream prompts contain no Chinese examples an
     assert.match(streamSys, /Priority 1/)
     assert.match(streamSys, /Preserve the EXACT number of input lines/)
     assert.equal(/[\u4E00-\u9FFF]/.test(streamSys), false, `stream ${language} leaked Chinese characters`)
-    assert.match(batchSys, /Standalone name/)
+    assert.match(batchSys, /Batch names/)
+    assert.match(batchSys, /Do not add a one-sentence introduction/)
+    assert.equal(batchSys.includes('Standalone name'), false)
     assert.match(streamSys, /Standalone name/)
     assert.equal(batchSys.includes('一家做在线支付'), false)
     assert.equal(streamSys.includes('伦敦'), false)
@@ -340,10 +342,13 @@ test('Chinese prompts ask a standalone brand for a dash introduction and leave t
     ]
   }, 'Stripe')
   const batchSys = systemContent(batch)
-  assert.match(batchSys, /Standalone name/)
-  assert.match(batchSys, /one JSON item's text/)
+  assert.match(batchSys, /Batch names/)
+  assert.match(batchSys, /screenshot table cells/)
+  assert.match(batchSys, /Do not add a one-sentence introduction/)
   assert.match(batchSys, /NEVER translate outer protocol keys/)
-  assert.match(batchSys, /Stripe - 一家做在线支付的公司/)
+  assert.match(batchSys, /Stripe（在线支付）/)
+  assert.equal(batchSys.includes('Standalone name'), false)
+  assert.equal(batchSys.includes('Stripe - 一家做在线支付的公司'), false)
 
   const terms = prepare({
     model: 'trial',
@@ -466,4 +471,40 @@ test('multi-line code, a standalone brand, and an ordinary sentence stay on sepa
   assert.equal(proseSys.includes('Do NOT translate the code word-for-word'), false)
   assert.equal(proseSys.startsWith('Explain what the following code does'), false)
   assert.equal(userContent(prose), sentence)
+
+  const batchBrand = prepare({
+    model: 'trial',
+    messages: [
+      { role: 'system', content: 'Translate into Simplified Chinese (简体中文).' },
+      { role: 'user', content: JSON.stringify([{ i: 0, text: 'Stripe' }]) }
+    ]
+  }, 'Stripe')
+  const batchBrandSys = systemContent(batchBrand)
+  assert.match(batchBrandSys, /Batch names/)
+  assert.match(batchBrandSys, /screenshot table cells and screenshot lines/)
+  assert.equal(batchBrandSys.includes('Stripe - 一家做在线支付的公司'), false)
+  assert.equal(batchBrandSys.includes('Standalone name'), false)
+})
+
+test('code explanation with surrounding context asks to explain the code and does not demand a verbatim translation', () => {
+  const code = 'func hello() {\n    print("Hello")\n}'
+  const passage = `before<<<${code}>>>after`
+  const prepared = prepare({
+    model: 'trial',
+    stream: true,
+    messages: [
+      {
+        role: 'system',
+        content: 'Explain what the following code does and its runtime effect in Simplified Chinese (简体中文). Call that language L.\nTranslate ONLY the exact characters between <translate> and </translate>.'
+      },
+      { role: 'user', content: frame(passage, code) }
+    ]
+  }, code)
+  const sys = systemContent(prepared)
+  assert.match(sys, /^Explain what the following code does/)
+  assert.match(sys, /Explain ONLY the code between <translate> and <\/translate>/)
+  assert.match(sys, /surrounding context and domain disambiguation/)
+  assert.equal(sys.includes('Translate ONLY the exact characters'), false)
+  assert.equal(sys.includes('exact number of input lines'), false)
+  assert.equal(userContent(prepared).includes(code), true)
 })

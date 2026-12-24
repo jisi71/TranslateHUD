@@ -128,8 +128,26 @@ final class CodeSnippetExplanationTests: XCTestCase {
         let translator = FormatPreservingTranslator(base: spy, prepared: prepared)
         let results = try await translator.translate([source], to: .chinese, context: nil)
         XCTAssertEqual(results.count, 1)
-        XCTAssertEqual(results[0], "代码片段之前：\n\n定义一个 greet 函数，接收姓名并打印问候语。\n\n代码片段之后。")
-        XCTAssertFalse(results[0].contains("```"))
+        XCTAssertEqual(
+            results[0],
+            """
+            代码片段之前：
+
+            ```swift
+            func greet(name: String) {
+                print("Hello, \\(name)")
+            }
+            ```
+
+            定义一个 greet 函数，接收姓名并打印问候语。
+
+            代码片段之后。
+            """
+        )
+        XCTAssertTrue(results[0].contains("```swift"))
+        XCTAssertTrue(results[0].contains("func greet(name: String)"))
+        let fenceEnd = results[0].range(of: "```\n\n定义一个 greet")
+        XCTAssertNotNil(fenceEnd, "作用说明应写在原代码块下面")
     }
 
     func testMixedProseQCStillRejectsEchoedProseWhenCodeBlockIsExplained() async {
@@ -304,6 +322,18 @@ final class CodeSnippetExplanationTests: XCTestCase {
             languageHint: nil
         )
         XCTAssertFalse(japaneseExplain.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) })
+
+        let context = SelectionFetcher.TextContext(before: "See the helper below.", after: "Call it after login.")
+        let frame = try XCTUnwrap(TranslationContextPrompt.frame(marked: code, translating: code, context: context))
+        let byokExplain = explainPrompt + frame.codeExplanationAddendum
+        XCTAssertTrue(byokExplain.contains("Explain ONLY the code between"))
+        XCTAssertTrue(byokExplain.contains("surrounding context and domain disambiguation"))
+        XCTAssertFalse(byokExplain.contains("Translate ONLY the exact characters"))
+        XCTAssertFalse(frame.codeExplanationAddendum.contains("exact number of input lines"))
+        XCTAssertTrue(frame.translationAddendum.contains("Translate ONLY the exact characters"))
+        let byokTranslate = translatePrompt + frame.translationAddendum
+        XCTAssertTrue(byokTranslate.contains("Translate ONLY the exact characters"))
+        XCTAssertFalse(byokTranslate.contains("Explain ONLY the code between"))
 
         let stats = await spy.counts()
         XCTAssertEqual(stats.explainCalls, 1)

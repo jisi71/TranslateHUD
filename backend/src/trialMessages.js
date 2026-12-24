@@ -301,23 +301,35 @@ function explanationAddendum() {
 }
 
 // Keep this aligned with OpenAICompatibleTranslator.standaloneNameRule / standaloneNameRetry.
+// The dash introduction is only for a normal selection of one name. Batch items, including
+// screenshot table cells and screenshot lines, use BATCH_NAME_RULE and must not get that sentence.
 // Chinese examples stay in the Chinese example line only, so other target languages do not leak Han characters.
 const STANDALONE_NAME_RULE = [
-  'Standalone name — use this ONLY when the entire text being translated (the selection, or one JSON item\'s text), ignoring surrounding quotes and punctuation, is one name. Do not rewrite a sentence or paragraph to insert an introduction for every name inside it. This overrides the TitleCase dictionary-word rule and the parenthetical category rule for that standalone name only.',
+  'Standalone name — use this ONLY when the entire selection being translated, ignoring surrounding quotes and punctuation, is one name. Do not rewrite a sentence or paragraph to insert an introduction for every name inside it. This overrides the TitleCase dictionary-word rule and the parenthetical category rule for that standalone name only.',
   '- Brand, product, company, organization, or uncommon person name: keep the original name, then ` - ` (space, hyphen, space), then one sentence in L introducing what it is. Do not return the bare name, and do not translate that name as an ordinary dictionary word.',
   '- Common place or famous person who already has an established name in L: output only that established name. Do not add ` - ` or an introduction.',
   '- Do not use the `original - one sentence` form for medical terms, drug names, or abbreviations. Translate medical terms and drug names into L normally. Leave abbreviations under the other rules, with no introduction.',
   '- URLs, emails, file paths, code, and version numbers stay verbatim and never get an introduction.'
 ].join('\n')
 
-const STANDALONE_NAME_RETRY = 'If the entire input is one standalone name, do not echo it and do not translate it as a dictionary word. A brand, product, company, organization, or uncommon person name must be the original name, then ` - `, then one sentence in L. A common place or famous person with an established L name must be only that L name. Never use that introduction for medical terms, drug names, abbreviations, URLs, emails, file paths, code, or version numbers.'
+const STANDALONE_NAME_RETRY = 'If the entire selection is one standalone name, do not echo it and do not translate it as a dictionary word. A brand, product, company, organization, or uncommon person name must be the original name, then ` - `, then one sentence in L. A common place or famous person with an established L name must be only that L name. Never use that introduction for medical terms, drug names, abbreviations, URLs, emails, file paths, code, or version numbers.'
+
+const BATCH_NAME_RULE = [
+  'Batch names — this request translates JSON items, including screenshot table cells and screenshot lines. Do not add a one-sentence introduction to any item.',
+  '- If one item\'s entire text, ignoring surrounding quotes and punctuation, is one brand, product, company, organization, or uncommon person name: keep the original name. Do not add ` - ` and a sentence. Do not translate that name as an ordinary dictionary word. If it has no established name in L, keep the original and append a short L category in parentheses.',
+  '- If one item\'s entire text is a common place or famous person who already has an established name in L: output only that established name. Do not add an introduction.',
+  '- Medical terms, drug names, and abbreviations: translate normally. Do not add an introduction.',
+  '- A name inside a phrase or sentence follows the ordinary rules above. Do not insert an introduction for it.'
+].join('\n')
+
+const BATCH_NAME_RETRY = 'Do not add a one-sentence introduction to any JSON item, including a screenshot table cell or a screenshot line that is only a brand name. A common place or famous person with an established L name must be only that L name. A brand, product, company, organization, or uncommon person name with no established L name stays the original name, and may add a short L category in parentheses. Never use the `original - one sentence` form. Medical terms, drug names, and abbreviations follow the normal translation rules, with no introduction.'
 
 const BATCH_STRICT = [
   'CRITICAL RETRY: A previous attempt failed because translatable non-L text was echoed unchanged.',
   'Translate EVERY meaningful non-L word and identifier inside each item\'s "text" value—including non-L words embedded in L sentences, ALL-CAPS or TitleCase dictionary words used as project/product names, bare function/variable/component names, camelCase/PascalCase/snake_case identifiers, and JSON keys *inside* cell text.',
   'STILL keep all Priority 1 items strictly verbatim: URLs, file paths, emails, random/opaque alphanumeric strings, hashes, numbers, dates, versions, structural punctuation, and text already in L.',
   'NEVER translate outer protocol keys (`results`, `i`, `t`).',
-  STANDALONE_NAME_RETRY
+  BATCH_NAME_RETRY
 ].join('\n')
 
 const BATCH_RULES = [
@@ -332,12 +344,12 @@ const BATCH_RULES = [
   '',
   'Priority 2 — Translate EVERY remaining non-L token with clear meaning into L:',
   '- Ordinary words, phrases, sentences, and common everyday measurement units (translate units naturally into L when idiomatic for L readers), including non-L words embedded inside L sentences (never leave a mixed L + non-L cell unchanged).',
-  '- Inside a phrase or sentence, ALL-CAPS or TitleCase dictionary words in the source language, even when used as a project, product, or codename: always translate their word meaning. A selection that is only one standalone name follows the standalone-name rule instead.',
+  '- Inside a phrase or sentence, ALL-CAPS or TitleCase dictionary words in the source language, even when used as a project, product, or codename: always translate their word meaning. A JSON item that is only one name follows the batch-name rule instead.',
   '- Code identifiers and UI/code labels: `camelCase`, `PascalCase`, `snake_case`, `kebab-case`, function/variable/component names, and JSON keys appearing *inside* a cell\'s text value (translate into L when L differs from the identifier\'s language).',
   '- Mixed cells: when a cell combines translatable text with Priority 1 items, translate only the meaningful non-L text and keep every Priority 1 item verbatim.',
   '- Only for proper nouns with NO ordinary dictionary meaning that appear inside a phrase or sentence: use the established L name; if none exists, keep the original and append a short L category in parentheses.',
   '',
-  STANDALONE_NAME_RULE
+  BATCH_NAME_RULE
 ].join('\n')
 
 const BATCH_TAIL = [
@@ -345,7 +357,7 @@ const BATCH_TAIL = [
   '- Output ONLY a strict JSON object: {"results":[{"i": <index>, "t": <translated>}]}.',
   '- Include every input index exactly once.',
   '- NEVER translate or rename outer protocol keys (`results`, `i`, `t`); only translate keys found *inside* a cell\'s `"text"` string.',
-  '- No markdown code fences, and no notes outside the JSON. A standalone name\'s one-sentence introduction belongs inside that item\'s translation.'
+  '- No markdown code fences, and no notes outside the JSON. Do not add a one-sentence introduction to any item.'
 ].join('\n')
 
 const STREAM_STRICT = [
@@ -389,7 +401,7 @@ const TERMS_BODY = [
 
 function batchExample(language) {
   if (language === 'Simplified Chinese (简体中文)') {
-    return 'Examples: `在 LOLLIPOP 里的例子` → `在棒棒糖里的例子`; `PageHeader MessageInput` → `页面头部 消息输入`; `useAudioCapture` → `使用音频捕获`; `350mm` → `350毫米`; `See https://example.invalid/a?b=2 for qZk7mX91V` → `查看 https://example.invalid/a?b=2 了解 qZk7mX91V`; standalone `Stripe` → `Stripe - 一家做在线支付的公司`; `London` → `伦敦`; `Musk` → `马斯克`.'
+    return 'Examples: `在 LOLLIPOP 里的例子` → `在棒棒糖里的例子`; `PageHeader MessageInput` → `页面头部 消息输入`; `useAudioCapture` → `使用音频捕获`; `350mm` → `350毫米`; `See https://example.invalid/a?b=2 for qZk7mX91V` → `查看 https://example.invalid/a?b=2 了解 qZk7mX91V`; a table cell or batch line that is only `Stripe` → `Stripe（在线支付）`; `London` → `伦敦`; `Musk` → `马斯克`.'
   }
   if (language === 'English') {
     return 'Examples: `CLTC续航（km）` → `CLTC Range (km)`; `73.6kWh 弗迪刀片电池` → `73.6kWh FinDreams Blade Battery`; `查看 https://example.invalid/a?b=2 了解 qZk7mX91V` → `See https://example.invalid/a?b=2 for qZk7mX91V`.'
@@ -398,6 +410,9 @@ function batchExample(language) {
 }
 
 function streamExample(language) {
+  if (language === 'Simplified Chinese (简体中文)') {
+    return 'Examples: `在 LOLLIPOP 里的例子` → `在棒棒糖里的例子`; `PageHeader MessageInput` → `页面头部 消息输入`; `useAudioCapture` → `使用音频捕获`; `350mm` → `350毫米`; `See https://example.invalid/a?b=2 for qZk7mX91V` → `查看 https://example.invalid/a?b=2 了解 qZk7mX91V`; standalone `Stripe` → `Stripe - 一家做在线支付的公司`; `London` → `伦敦`; `Musk` → `马斯克`.'
+  }
   return batchExample(language)
 }
 

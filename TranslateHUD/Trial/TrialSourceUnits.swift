@@ -17,6 +17,12 @@ import Foundation
 /// Cyrillic, Greek, Arabic, Hebrew, Thai, and other letters stay one grapheme
 /// each. A base letter plus a combining mark is one grapheme.
 ///
+/// Script checks use Unicode scalar ranges that match
+/// `backend/src/sourceUnits.js` (`\p{Script=Latin|Han|Hiragana|Katakana|Hangul}`).
+/// Letter, mark, and emoji checks keep using `generalCategory`, `isEmoji`,
+/// and `isEmojiPresentation`. Han detection follows Script=Han ranges so the
+/// counted set stays identical to the backend.
+///
 /// The destination of a Markdown link or image is not counted. The visible
 /// label or alt text is. Bare `http://` and `https://` URLs, `www.` hostnames
 /// with another dot, and `<https://…>` autolinks are not counted. A URL stuck
@@ -32,6 +38,48 @@ enum TrialSourceUnits {
     private static let closeBracket: UInt32 = 0x27E7
     private static let connectors: Set<UInt32> = [0x27, 0x2019, 0x02BC, 0x2D, 0x2010, 0x2011, 0xAD]
     private static let placeholderKinds = ["fence", "icode", "link", "table", "bound", "pipe"]
+
+    /// Unicode Script=Latin ranges, matching `\p{Script=Latin}` in the backend.
+    private static let latinScriptRanges: [ClosedRange<UInt32>] = [
+        0x41...0x5A, 0x61...0x7A, 0xAA...0xAA, 0xBA...0xBA, 0xC0...0xD6, 0xD8...0xF6,
+        0xF8...0x2B8, 0x2E0...0x2E4, 0x1D00...0x1D25, 0x1D2C...0x1D5C, 0x1D62...0x1D65,
+        0x1D6B...0x1D77, 0x1D79...0x1DBE, 0x1E00...0x1EFF, 0x2071...0x2071, 0x207F...0x207F,
+        0x2090...0x209C, 0x212A...0x212B, 0x2132...0x2132, 0x214E...0x214E, 0x2160...0x2188,
+        0x2C60...0x2C7F, 0xA722...0xA787, 0xA78B...0xA7DC, 0xA7F1...0xA7FF, 0xAB30...0xAB5A,
+        0xAB5C...0xAB64, 0xAB66...0xAB69, 0xFB00...0xFB06, 0xFF21...0xFF3A, 0xFF41...0xFF5A,
+        0x10780...0x10785, 0x10787...0x107B0, 0x107B2...0x107BA, 0x1DF00...0x1DF1E,
+        0x1DF25...0x1DF2A
+    ]
+
+    /// Unicode Script=Han ranges, matching `\p{Script=Han}` in the backend.
+    private static let hanScriptRanges: [ClosedRange<UInt32>] = [
+        0x2E80...0x2E99, 0x2E9B...0x2EF3, 0x2F00...0x2FD5, 0x3005...0x3005, 0x3007...0x3007,
+        0x3021...0x3029, 0x3038...0x303B, 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xF900...0xFA6D,
+        0xFA70...0xFAD9, 0x16FE2...0x16FE3, 0x16FF0...0x16FF6, 0x20000...0x2A6DF,
+        0x2A700...0x2B81D, 0x2B820...0x2CEAD, 0x2CEB0...0x2EBE0, 0x2EBF0...0x2EE5D,
+        0x2F800...0x2FA1D, 0x30000...0x3134A, 0x31350...0x33479
+    ]
+
+    /// Unicode Script=Hiragana ranges, matching `\p{Script=Hiragana}` in the backend.
+    private static let hiraganaScriptRanges: [ClosedRange<UInt32>] = [
+        0x3041...0x3096, 0x309D...0x309F, 0x1B001...0x1B11F, 0x1B132...0x1B132,
+        0x1B150...0x1B152, 0x1F200...0x1F200
+    ]
+
+    /// Unicode Script=Katakana ranges, matching `\p{Script=Katakana}` in the backend.
+    private static let katakanaScriptRanges: [ClosedRange<UInt32>] = [
+        0x30A1...0x30FA, 0x30FD...0x30FF, 0x31F0...0x31FF, 0x32D0...0x32FE, 0x3300...0x3357,
+        0xFF66...0xFF6F, 0xFF71...0xFF9D, 0x1AFF0...0x1AFF3, 0x1AFF5...0x1AFFB,
+        0x1AFFD...0x1AFFE, 0x1B000...0x1B000, 0x1B120...0x1B122, 0x1B155...0x1B155,
+        0x1B164...0x1B167
+    ]
+
+    /// Unicode Script=Hangul ranges, matching `\p{Script=Hangul}` in the backend.
+    private static let hangulScriptRanges: [ClosedRange<UInt32>] = [
+        0x1100...0x11FF, 0x302E...0x302F, 0x3131...0x318E, 0x3200...0x321E, 0x3260...0x327E,
+        0xA960...0xA97C, 0xAC00...0xD7A3, 0xD7B0...0xD7C6, 0xD7CB...0xD7FB, 0xFFA0...0xFFBE,
+        0xFFC2...0xFFC7, 0xFFCA...0xFFCF, 0xFFD2...0xFFD7, 0xFFDA...0xFFDC
+    ]
 
     private static func codePoints(_ text: String) -> [UInt32] {
         text.unicodeScalars.map(\.value)
@@ -81,21 +129,27 @@ enum TrialSourceUnits {
         }
     }
 
+    private static func isInScript(_ code: UInt32, ranges: [ClosedRange<UInt32>]) -> Bool {
+        ranges.contains { $0.contains(code) }
+    }
+
+    private static func isLatinScript(_ code: UInt32) -> Bool {
+        isInScript(code, ranges: latinScriptRanges)
+    }
+
     private static func isLatinLetter(_ code: UInt32) -> Bool {
-        scalar(code)?.properties.script == .latin && isLetter(code)
+        isLatinScript(code) && isLetter(code)
     }
 
     private static func isCJKLetter(_ code: UInt32) -> Bool {
-        switch scalar(code)?.properties.script {
-        case .han, .hiragana, .katakana, .hangul:
-            return true
-        default:
-            return false
-        }
+        isInScript(code, ranges: hanScriptRanges)
+            || isInScript(code, ranges: hiraganaScriptRanges)
+            || isInScript(code, ranges: katakanaScriptRanges)
+            || isInScript(code, ranges: hangulScriptRanges)
     }
 
     private static func isOtherLetter(_ code: UInt32) -> Bool {
-        isLetter(code) && scalar(code)?.properties.script != .latin
+        isLetter(code) && !isLatinScript(code)
     }
 
     private static func starts(_ codes: [UInt32], at index: Int, with ascii: String) -> Bool {

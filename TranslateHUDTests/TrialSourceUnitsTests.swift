@@ -71,6 +71,33 @@ final class TrialSourceUnitsTests: XCTestCase {
         XCTAssertEqual(TrialSourceUnits.count("你好👍"), 3)
     }
 
+    func testScriptBoundariesForEnglishChineseJapaneseAndKorean() {
+        XCTAssertEqual(TrialSourceUnits.count("hello"), 1)
+        XCTAssertEqual(TrialSourceUnits.count("Hello World"), 2)
+        XCTAssertEqual(TrialSourceUnits.count("ＡＢＣ"), 1)
+        XCTAssertEqual(TrialSourceUnits.count("café latte"), 2)
+        XCTAssertEqual(TrialSourceUnits.count("日本語"), 3)
+        XCTAssertEqual(TrialSourceUnits.count("日本語です"), 5)
+        XCTAssertEqual(TrialSourceUnits.count("カタカナ"), 4)
+        XCTAssertEqual(TrialSourceUnits.count("ひらがな"), 4)
+        XCTAssertEqual(TrialSourceUnits.count("ﾊﾝｶｸ"), 4)
+        XCTAssertEqual(TrialSourceUnits.count("안녕하세요"), 5)
+        XCTAssertEqual(TrialSourceUnits.count("ㄱㄴㄷ"), 3)
+        XCTAssertEqual(TrialSourceUnits.count("한글ABC"), 3)
+        XCTAssertEqual(TrialSourceUnits.count("Hello世界"), 3)
+        XCTAssertEqual(TrialSourceUnits.count("中英mix测试"), 5)
+        XCTAssertEqual(TrialSourceUnits.count("你好, hello!"), 3)
+        XCTAssertEqual(TrialSourceUnits.count("see https://example.com"), 1)
+        XCTAssertEqual(TrialSourceUnits.count("Visit www.example.com please"), 2)
+        XCTAssertEqual(TrialSourceUnits.count("々"), 1)
+        XCTAssertEqual(TrialSourceUnits.count("〇"), 1)
+        XCTAssertEqual(TrialSourceUnits.count("〆"), 1)
+        XCTAssertEqual(TrialSourceUnits.count("ー"), 1)
+        XCTAssertEqual(TrialSourceUnits.count("𠀀"), 1)
+        XCTAssertEqual(TrialSourceUnits.count("Ⅰ"), 0)
+        XCTAssertEqual(TrialSourceUnits.count("𝐀"), 1)
+    }
+
     func testMarkdownLinksAndBareURLsDoNotCountTheURL() {
         let long = String(repeating: "a", count: 4000)
         XCTAssertEqual(TrialSourceUnits.count("[visible text](https://example.com/\(long))"), 2)

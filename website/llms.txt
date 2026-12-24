@@ -27,7 +27,7 @@ Target languages in the panel: Simplified Chinese, English, Japanese, Korean, Fr
 
 - OpenAI-compatible APIs, including OpenAI and DeepSeek, plus other compatible providers such as Kimi, Zhipu, Tongyi, OpenRouter, or a custom endpoint.
 - Local Ollama. The app preset address is http://localhost:11434/v1.
-- Optional hosted trial: sign in with a phone number or email for a daily free allowance (up to 1,000 graphemes per request and 3,000 source tokens per day, reset at midnight Beijing time). A phone or email account can redeem invite code translatehud-200 once for ¥2 of trial credit.
+- Optional hosted trial: sign in with a phone number or email for a daily free allowance (up to 1,000 per request: each English word counts as one, each Chinese character counts as one, and link addresses are not counted; 3,000 source tokens per day, reset at midnight Beijing time). A phone or email account can redeem invite code translatehud-200 once for ¥2 of trial credit.
 
 API keys are stored in the macOS Keychain.
 

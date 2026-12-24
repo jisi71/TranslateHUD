@@ -16,7 +16,7 @@ final class InterfaceLanguageTests: XCTestCase {
         XCTAssertEqual(store.text("翻译完成"), "Translation complete")
         XCTAssertEqual(store.text("手机号或邮箱"), "Phone number or email")
         XCTAssertEqual(store.text("验证码已发送，请查看邮箱。"), "Verification code sent. Check your email.")
-        XCTAssertEqual(store.text(TrialCopy.lengthLimit), "This translation exceeds the trial limit of 1000 characters.")
+        XCTAssertEqual(store.text(TrialCopy.lengthLimit), "This translation exceeds the trial limit of 1,000. Each English word counts as one.")
         XCTAssertEqual(store.text("超出单次翻译上限（体验额度单次最多 500 字）"), "This translation exceeds the trial limit of 500 characters.")
         XCTAssertTrue(store.error(TranslationTimeoutError(reason: .request, seconds: 45), operation: "翻译").contains("45 seconds"))
         XCTAssertTrue(store.error(NSError(domain: NSURLErrorDomain, code: -777), operation: "翻译").contains("-777"))

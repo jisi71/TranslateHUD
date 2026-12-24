@@ -231,6 +231,18 @@ kbd { font: 550 .85em/1.6 var(--sans); white-space: nowrap; border-radius: 5px; 
 .help-answers dt { font-weight: 600; }
 .help-answers dd { margin: 4px 0 0; color: var(--muted); }
 .help-answers dd + dt { margin-top: 18px; }
+.faq { padding-block: clamp(58px, 6.8vw, 100px); background: var(--soft); }
+.faq-intro { margin: 16px 0 0; max-width: 40em; color: var(--muted); font-size: 16px; line-height: 1.65; }
+.faq-list { margin-top: 28px; }
+.faq-item { border-bottom: 1px solid var(--line); }
+.faq-item:first-child { border-top: 1px solid var(--line); }
+.faq-item summary { cursor: pointer; padding: 18px 0; font-size: 18px; font-weight: 600; list-style: none; }
+.faq-item summary::-webkit-details-marker { display: none; }
+.faq-item summary::after { content: ""; display: inline-block; width: 8px; height: 8px; margin: 0 0 3px 10px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.faq-item[open] summary::after { transform: rotate(225deg); margin-bottom: -2px; }
+.faq-item p { margin: 0 0 18px; max-width: 46em; color: var(--muted); font-size: 16px; line-height: 1.7; }
+.faq-guides { display: flex; flex-wrap: wrap; gap: 10px 22px; margin: 24px 0 0; }
+.faq-guides a { font-size: 15px; }
 .setup-stage img { display: block; margin-top: 16px; border-radius: 10px; }
 @media (min-width: 761px) and (max-width: 1080px) {
   .hero-scene { aspect-ratio: 1.03; }

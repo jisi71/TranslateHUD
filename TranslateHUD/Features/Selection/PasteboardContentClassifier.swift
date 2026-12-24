@@ -111,7 +111,10 @@ enum PasteboardContentClassifier {
               !isImageOnlyMarkdown(trimmed),
               !isBracketedMediaPlaceholder(trimmed) else { return false }
         let prepared = SelectionFormatPipeline.prepare(text)
-        return !prepared.segmentsToTranslate.allSatisfy { TranslationValidator.isProtectedLiteral($0) }
+        if !prepared.codeBlocksToExplain.isEmpty { return true }
+        return !prepared.segmentsToTranslate.allSatisfy {
+            TranslationValidator.isProtectedLiteral($0) && !TranslationValidator.isOnlyRetainedIdentifierText($0)
+        }
     }
 
     /// Matches app-generated bracketed media placeholders such as `[图片]`, `【图片】`, `(图片)`, `[Image]`.

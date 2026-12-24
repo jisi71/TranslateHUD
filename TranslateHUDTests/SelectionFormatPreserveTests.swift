@@ -278,22 +278,22 @@ final class SelectionFormatPreserveTests: XCTestCase {
     }
 
     func testFenceLanguageEmptyLinesAndIndentationArePreserved() {
-        let source = "Before\n\n```swift\n  hello world\n\n    second line\n```\n\nAfter"
+        let source = "Before\n\n```Plain Text\n  hello world\n\n    second line\n```\n\nAfter"
         let prepared = SelectionFormatPipeline.prepare(source)
         XCTAssertTrue(prepared.segmentsToTranslate.contains("hello world"))
         XCTAssertTrue(prepared.segmentsToTranslate.contains("second line"))
-        XCTAssertFalse(prepared.segmentsToTranslate.contains("swift"))
+        XCTAssertFalse(prepared.segmentsToTranslate.contains("Plain Text"))
         let translated = prepared.segmentsToTranslate.map { "译:\($0)" }
         XCTAssertEqual(prepared.restore(translatedSegments: translated),
-                       "译:Before\n\n```swift\n  译:hello world\n\n    译:second line\n```\n\n译:After")
+                       "译:Before\n\n```Plain Text\n  译:hello world\n\n    译:second line\n```\n\n译:After")
     }
 
     func testUnclosedFenceBodyIsTranslatedWithoutInventingClosingFence() {
-        let source = "```python\n  hello world\n\nnext line"
+        let source = "```text\n  hello world\n\nnext line"
         let prepared = SelectionFormatPipeline.prepare(source)
         XCTAssertEqual(prepared.segmentsToTranslate, ["hello world", "next line"])
         XCTAssertEqual(prepared.restore(translatedSegments: ["你好", "下一行"]),
-                       "```python\n  你好\n\n下一行")
+                       "```text\n  你好\n\n下一行")
     }
 
     func testMultipleBacktickDelimitersArePreserved() {
@@ -458,7 +458,7 @@ final class SelectionFormatPreserveTests: XCTestCase {
             ("[中文说明](https://example.com/docs)", .chinese),
             ("https://example.com/docs", .chinese),
             ("/tmp/report.txt", .chinese),
-            ("```swift\nlet value = 1\n```", .english),
+            ("```Plain Text\nlet value = 1\n```", .english),
             ("`get_value()`", .english)
         ]
         for (source, target) in fixtures {

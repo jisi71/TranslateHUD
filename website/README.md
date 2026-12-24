@@ -1,6 +1,6 @@
 # TranslateHUD 官网
 
-静态页面，没有后端，也没有构建步骤。默认语言是简体中文，页面上的「English」会切换到英文，选择记在这个浏览器的 `localStorage`（键名 `translatehud.lang`）。
+静态页面，没有后端，也没有构建步骤。中文首页在 `/`，英文首页在 `/en/`。首页上的语言切换会打开对应语言的独立页面，普通打开 `/` 不会自动跳转。只有主动访问 `/?lang=en` 时，首页才会转到 `/en/`。隐私声明和更新说明仍在同一页内切换中英文，选择记在这个浏览器的 `localStorage`（键名 `translatehud.lang`）。
 
 下载按钮指向首次安装用的已公证 DMG：
 
@@ -81,7 +81,7 @@ python3 -m http.server 8080
 
 ## Preview and hosting (English)
 
-Static files only. Chinese is the default; English is the in-page toggle and is stored in `localStorage`.
+Static files only. The Chinese home page is `/` and the English home page is `/en/`. The language switch on those pages opens the other language’s URL. Opening `/` does not redirect. Only an explicit `/?lang=en` visit is sent to `/en/`. Privacy and release notes still switch language in place and store the choice in `localStorage`.
 
 ```bash
 cd website

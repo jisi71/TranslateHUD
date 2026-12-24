@@ -2,3 +2,5 @@ User-agent: *
 Allow: /
 
 Sitemap: https://translatehud.com/sitemap.xml
+
+# LLM summary: https://translatehud.com/llms.txt

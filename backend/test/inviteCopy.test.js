@@ -34,6 +34,7 @@ test('public invite wording no longer limits redemption to a mainland China phon
 
 test('the website still shows only the public code, the remaining count, and the daily allowance', () => {
   const page = read('website/index.html')
+  const english = read('website/en/index.html')
   const script = read('website/js/download.js')
   assert.equal(page.includes('translatehud-200'), true)
   assert.equal(script.includes('var DEFAULT_INVITE_CODE = "translatehud-200"'), true)
@@ -43,11 +44,11 @@ test('the website still shows only the public code, the remaining count, and the
   assert.match(script, /手机号或邮箱账号可凭邀请码领取一次2元体验额度/)
   assert.match(script, /A phone or email account can redeem ¥2 of trial credit once/)
   assert.match(page, /手机号或邮箱账号可用 <strong>translatehud-200<\/strong> 领取一次/)
-  assert.match(page, /A phone or email account can redeem <strong>translatehud-200<\/strong> once/)
+  assert.match(english, /A phone or email account can redeem <strong>translatehud-200<\/strong> once/)
   assert.match(page, /手机号或邮箱账号可用邀请码领取一次体验额度/)
-  assert.match(page, /Phone or email accounts can redeem trial credit once with an invite code/)
+  assert.match(english, /Phone or email accounts can redeem trial credit once with an invite code/)
   assert.match(page, /每天提供 3000 个原文 token，北京时间零点重置/)
-  assert.match(page, /3,000 source tokens per day, reset at midnight Beijing time/)
+  assert.match(english, /3,000 source tokens per day, reset at midnight Beijing time/)
 })
 
 test('privacy policy and user agreement match phone or email redemption', () => {

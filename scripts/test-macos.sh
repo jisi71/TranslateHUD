@@ -17,7 +17,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT_DIR"
 
-XCCONFIG="$ROOT_DIR/Config/Tests.xcconfig"
+XCCONFIG="${ROOT_DIR}/Config/Tests.xcconfig"
 DERIVED_DATA="${TRANSLATEHUD_TEST_DERIVED_DATA:-/tmp/thud-test}"
 
 if [[ "$(uname -s)" != "Darwin" ]]; then
@@ -27,7 +27,7 @@ fi
 
 for command_name in xcodegen xcodebuild; do
     if ! command -v "$command_name" >/dev/null 2>&1; then
-        echo "需要先安装 $command_name。" >&2
+        echo "需要先安装 ${command_name}。" >&2
         if [[ "$command_name" == "xcodegen" ]]; then
             echo "可执行：brew install xcodegen" >&2
         fi
@@ -43,7 +43,7 @@ fi
 echo "→ 生成 Xcode 工程..."
 xcodegen generate
 
-echo "→ 运行客户端单元测试（DerivedData: $DERIVED_DATA）..."
+echo "→ 运行客户端单元测试（DerivedData: ${DERIVED_DATA}）..."
 XCODE_XCCONFIG_FILE="$XCCONFIG" xcodebuild test \
     -project TranslateHUD.xcodeproj \
     -scheme TranslateHUD \

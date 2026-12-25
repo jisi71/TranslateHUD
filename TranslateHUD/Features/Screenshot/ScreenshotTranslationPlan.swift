@@ -191,11 +191,124 @@ struct ScreenshotTranslationPlan: Sendable {
     }
 
     fileprivate func renderStreamingResult(_ text: String) throws -> String {
-        let paragraphs = text.components(separatedBy: "\n\n")
-        guard paragraphs.count == blocks.count, paragraphs.allSatisfy(Self.isStreamingParagraph) else {
-            throw TranslationError.parse("完整译文的段落无法与截图对应，请手动重译。")
+        var paragraphs = Self.streamingParagraphs(from: text)
+        guard !paragraphs.isEmpty else {
+            throw TranslationError.parse("服务返回了空译文，请重试或更换模型。")
         }
-        return try render(paragraphs.map { .init(text: $0, boldRanges: []) })
+        if paragraphs.count > blocks.count {
+            paragraphs = Self.mergeStreamingParagraphs(paragraphs, into: blocks.count)
+        }
+        if paragraphs.count == blocks.count,
+           let rendered = try? render(paragraphs.map { .init(text: $0, boldRanges: []) }) {
+            return rendered
+        }
+        // Keep a usable translation visible when paragraph counts still cannot be aligned.
+        return Self.streamingMarkdown(paragraphs.joined(separator: "\n\n"))
+    }
+
+    /// Split model output into display paragraphs. Blank lines separate paragraphs;
+    /// a single newline inside a paragraph is treated as a wrapped line and joined.
+    private static func streamingParagraphs(from text: String) -> [String] {
+        let normalized = text
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+        var paragraphs: [String] = []
+        var lines: [String] = []
+        func flush() {
+            let joined = joinStreamingLines(lines)
+            if !joined.isEmpty { paragraphs.append(joined) }
+            lines = []
+        }
+        for line in normalized.components(separatedBy: "\n") {
+            if line.trimmingCharacters(in: .whitespaces).isEmpty {
+                flush()
+            } else {
+                lines.append(line.trimmingCharacters(in: .whitespaces))
+            }
+        }
+        flush()
+        return paragraphs
+    }
+
+    private static func mergeStreamingParagraphs(_ paragraphs: [String], into target: Int) -> [String] {
+        var merged = paragraphs
+        while merged.count > target {
+            guard let index = bestStreamingMergeIndex(in: merged) else { break }
+            merged[index] = joinStreamingFragments(merged[index], merged[index + 1])
+            merged.remove(at: index + 1)
+        }
+        return merged
+    }
+
+    private static func bestStreamingMergeIndex(in paragraphs: [String]) -> Int? {
+        var bestIndex: Int?
+        var bestScore = 0
+        for index in 0..<(paragraphs.count - 1) {
+            let score = streamingMergeScore(left: paragraphs[index], right: paragraphs[index + 1])
+            if score > bestScore {
+                bestScore = score
+                bestIndex = index
+            }
+        }
+        return bestScore >= 4 ? bestIndex : nil
+    }
+
+    private static func streamingMergeScore(left: String, right: String) -> Int {
+        let leftOpen = !endsWithSentenceTerminator(left)
+        let rightFragment = right.trimmingCharacters(in: .whitespaces).count <= 8
+        let continuation = startsWithContinuation(right)
+        guard leftOpen || rightFragment || continuation else { return 0 }
+        var score = 0
+        if rightFragment && (leftOpen || continuation) { score += 4 }
+        if continuation { score += 3 }
+        if leftOpen { score += 2 }
+        if endsWithClausePunctuation(left) { score += 1 }
+        return score
+    }
+
+    private static func endsWithSentenceTerminator(_ text: String) -> Bool {
+        let closers: Set<Character> = ["\"", "'", "”", "’", "」", "』", "）", ")", "]", "》", "〉"]
+        var characters = Array(text.trimmingCharacters(in: .whitespaces))
+        while let last = characters.last, closers.contains(last) { characters.removeLast() }
+        guard let last = characters.last else { return false }
+        return "。！？.!?…".contains(last)
+    }
+
+    private static func endsWithClausePunctuation(_ text: String) -> Bool {
+        guard let last = text.trimmingCharacters(in: .whitespaces).last else { return false }
+        return "，、,;；:：".contains(last)
+    }
+
+    private static func startsWithContinuation(_ text: String) -> Bool {
+        guard let first = text.trimmingCharacters(in: .whitespaces).first else { return false }
+        if first.isLowercase { return true }
+        return "，、,.;；:：)）]".contains(first)
+    }
+
+    private static func joinStreamingLines(_ lines: [String]) -> String {
+        lines.reduce(into: "") { partial, line in
+            partial = partial.isEmpty ? line : joinStreamingFragments(partial, line)
+        }
+    }
+
+    private static func joinStreamingFragments(_ left: String, _ right: String) -> String {
+        guard let last = left.last, let first = right.first else { return left + right }
+        if last.isWhitespace || first.isWhitespace { return left + right }
+        return needsStreamingJoinSpace(last, first) ? left + " " + right : left + right
+    }
+
+    private static func needsStreamingJoinSpace(_ left: Character, _ right: Character) -> Bool {
+        if isCJKCharacter(left) || isCJKCharacter(right) { return false }
+        return (left.isLetter || left.isNumber) && (right.isLetter || right.isNumber)
+    }
+
+    private static func isCJKCharacter(_ character: Character) -> Bool {
+        character.unicodeScalars.contains { scalar in
+            (0x4E00...0x9FFF).contains(scalar.value)
+                || (0x3400...0x4DBF).contains(scalar.value)
+                || (0x3040...0x30FF).contains(scalar.value)
+                || (0xAC00...0xD7AF).contains(scalar.value)
+        }
     }
 
     fileprivate static func streamingMarkdown(_ text: String) -> String {
@@ -454,6 +567,8 @@ struct ScreenshotPlanTranslator: Translator {
     let plan: ScreenshotTranslationPlan
 
     var allowsAutomaticLineFallback: Bool { false }
+    /// Paragraph alignment is handled by `renderStreamingResult`, including fallback display.
+    var expectsLineAlignment: Bool { false }
 
     func translateStreaming(
         _ text: String,

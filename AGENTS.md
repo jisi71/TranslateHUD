@@ -7,3 +7,4 @@
 - 安装到用户电脑的 TranslateHUD 测试版统一使用正式 Developer ID Application 签名（Team `T3G57RCDLQ`、包标识 `com.qi.TranslateHUD`），安装到 `/Applications/TranslateHUD.app`；不得用 `TranslateHUD Local Sign`、ad-hoc 或 Apple Development 签名覆盖或运行同包标识的测试副本。
 - 安装前核验新旧应用的签名有效且指定要求相互兼容，备份旧应用并保留配置；正式签名不可用或不兼容时停止，不降级签名、不自动重置隐私权限。测试版默认关闭在线更新；Developer ID 签名不等于已公证或已发布。
 - 以后涉及翻译提示词、校验器、模型或发版改动，上线前必须按 [发布前测试基线](docs/发布前测试基线.md) 执行对应门禁并记录实测结果，达标后方可上线。
+- 在 macOS 上跑客户端单元测试，推荐使用 `./scripts/test-macos.sh`（或配合 `XCODE_XCCONFIG_FILE=Config/Tests.xcconfig`）。

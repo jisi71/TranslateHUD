@@ -1,0 +1,6 @@
+// Xcode 27.2+ 在 Debug 下默认逐文件编译。第三方库 ExyteGrid 1.5.0 的 Grid
+// 含私有 @State（isLoaded / positions / alignments），逐文件编译时不会导出
+// __isLoaded、__positions、__alignments 的初始化符号，链接会失败。
+// 通过环境变量 XCODE_XCCONFIG_FILE 把本文件传给 xcodebuild，使含 SPM 包在内的
+// 全部 target 改为整体编译（wholemodule），从而生成这些符号。不改动第三方源码。
+SWIFT_COMPILATION_MODE = wholemodule

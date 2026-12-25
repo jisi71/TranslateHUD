@@ -189,6 +189,8 @@ backend/                # 体验额度账本和翻译代理，部署说明见 ba
 
 单元测试位于 `TranslateHUDTests/`，覆盖路由、选区抓取与上下文、翻译质量、错误分类与隐私、TLS 恢复与请求额度、取消与超时、名词解释、朗读分段和提示尺寸。
 
+在 macOS 上跑客户端单元测试，推荐使用 `./scripts/test-macos.sh`（或配合 `XCODE_XCCONFIG_FILE=Config/Tests.xcconfig`）。
+
 ## 关键设计决策
 
 - **路由策略**：`HotkeyManager` 注册两个 `KeyboardShortcuts.Name`，共用同一组合时 handler 会双触发；`HotkeyManager` 用 100ms debounce 合并，再交给 `ModeRouter` 按 AX 选区状态判路由。

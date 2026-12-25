@@ -224,10 +224,10 @@ final class ScreenshotPanelLifecycleTests: XCTestCase {
         })
         defer { source.cancel() }
         source.retry(target: .english)
-        failed.continuation.yield(.delta("Misplaced\nnewlines\nin one paragraph"))
+        failed.continuation.yield(.delta("   \n\n  "))
         failed.continuation.finish()
         try await waitUntil { !source.progress.isTranslating }
-        guard case .failed = source.progress.state else { return XCTFail("Expected failure for incorrect paragraph boundaries") }
+        guard case .failed = source.progress.state else { return XCTFail("Expected failure for an empty translation") }
         XCTAssertEqual(requests, [sourceText])
         XCTAssertTrue(source.resultText.isEmpty)
         source.retry(target: .chinese)

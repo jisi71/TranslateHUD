@@ -104,6 +104,25 @@ final class MarkdownDisplayTests: XCTestCase {
         XCTAssertEqual(MarkdownDisplay.plainText(from: text), "One bold\nTwo lines")
     }
 
+    func testMixedProseAndOrderedListKeepAllAuthoredLineBoundaries() {
+        let raw = "Summary\n**Next** steps\nStatus\n1. Check ports\nRead the log\n2. Run checks\nClose the window"
+        let shown = "Summary\nNext steps\nStatus\n1. Check ports\nRead the log\n2. Run checks\nClose the window"
+        for role in [MarkdownDisplay.Role.source, .translation] {
+            let styled = MarkdownDisplay.styled(raw, role: role, colors: .dark)
+            XCTAssertEqual(MarkdownDisplay.textKitString(styled).string, shown)
+            XCTAssertTrue(styled.runs.contains { $0.inlinePresentationIntent?.contains(.stronglyEmphasized) == true })
+        }
+        XCTAssertEqual(DirectMarkdownDocument.replacing(raw, displayed: shown, selection: NSRange(location: 0, length: 7),
+                                                       with: "Title"), raw.replacingOccurrences(of: "Summary", with: "Title"))
+    }
+
+    func testHeadingAndExplicitBreaksDoNotDuplicateOrCollapseLineBoundaries() {
+        let raw = "# Summary\n\nFirst line\nSecond line  \nThird line\n\nLast line"
+        let expected = "Summary\n\nFirst line\nSecond line\nThird line\n\nLast line"
+        XCTAssertEqual(MarkdownDisplay.plainText(from: raw), expected)
+        XCTAssertEqual(String(MarkdownDisplay.panelContent(raw).characters), expected)
+    }
+
     func testPurifyChoiceSurvivesRendering() {
         let source = "The line was\nbroken in the middle."
         let kept = SelectionFormatPipeline.prepare(source, options: SelectionFormatOptions(smartPurify: false, preserveMarkdown: true))

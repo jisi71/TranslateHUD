@@ -93,6 +93,20 @@ enum MarkdownDisplay {
                 options.appliesSourcePositionAttributes = false
                 if let plain = try? AttributedString(markdown: markdown, options: options) { return plain }
             }
+            // A heading or a numbered item switches the whole field to full
+            // Markdown. Foundation represents existing within-block newlines
+            // as soft-break spaces. Preserve those boundaries, without adding
+            // any breaks for ordinary spaces or wrapping at the window edge.
+            if markdown.contains("\n") {
+                let breaks = parsed.runs.compactMap { run -> Range<AttributedString.Index>? in
+                    guard run.inlinePresentationIntent?.contains(.softBreak) == true,
+                          parsed[run.range].characters.elementsEqual(" ") else { return nil }
+                    return run.range
+                }
+                for range in breaks.reversed() {
+                    parsed.characters.replaceSubrange(range, with: "\n")
+                }
+            }
             reinjectBlockBreaks(&parsed, source: markdown)
             // Source positions are only needed while restoring block breaks.
             parsed.markdownSourcePosition = nil

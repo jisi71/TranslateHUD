@@ -12,6 +12,8 @@ final class ContentFittingWindow: NSObject, NSWindowDelegate {
     private var scheduled = false
     private var pendingMeasure: (@MainActor (NSSize) -> NSSize?)?
     private var minimumHeight: CGFloat = PopoverContent.minHeight
+    private var applyingFrame = false
+    private var feedbackAnchor: (original: NSRect, displayed: NSRect)?
 
     init(window: NSWindow, sizeBudget: PanelSizeBudget, placement: PopoverPlacementContext?) {
         self.window = window
@@ -28,11 +30,15 @@ final class ContentFittingWindow: NSObject, NSWindowDelegate {
 
     func windowWillStartLiveResize(_ notification: Notification) {
         guard let window else { return }
+        feedbackAnchor = nil
         sizeBudget.beginWindowResize(window.frame.size)
     }
 
     func windowDidResize(_ notification: Notification) {
-        guard let window, sizeBudget.userSize != nil else { return }
+        guard let window, !applyingFrame, sizeBudget.userSize != nil else { return }
+        // AppKit can also report an intermediate intrinsic resize. Keep it out
+        // of the saved manual dimensions when feedback is opening or closing.
+        if !window.inLiveResize, sizeBudget.feedbackHeight > 0 || feedbackAnchor != nil { return }
         sizeBudget.setUserSize(window.frame.size)
     }
 
@@ -87,19 +93,31 @@ final class ContentFittingWindow: NSObject, NSWindowDelegate {
             return
         }
 
+        // Restore the original top edge after a temporary screen-edge adjustment.
+        // AppKit can change the height first, so compare only the top-left corner.
+        var anchor = window.frame
+        if let saved = feedbackAnchor, abs(saved.displayed.minX - anchor.minX) < 0.5,
+           abs(saved.displayed.maxY - anchor.maxY) < 1 {
+            anchor = saved.original
+        }
+        applyingFrame = true
+        defer {
+            applyingFrame = false
+            feedbackAnchor = sizeBudget.feedbackHeight > 0 ? (anchor, window.frame) : nil
+        }
         let available = screen.visibleFrame.insetBy(dx: 8, dy: 8).size
         window.minSize = NSSize(width: min(420, available.width), height: min(minimumHeight, available.height))
         window.maxSize = available
 
-        if let userSize = sizeBudget.userSize {
+        if let userSize = sizeBudget.presentedSize {
             let frame = ContentFittingFrame.resized(
-                current: window.frame, newSize: clampedSize(userSize, available: available),
+                current: anchor, newSize: clampedSize(userSize, available: available),
                 visible: screen.visibleFrame, margin: 8
             )
             if !nearlyEqual(window.frame, frame) {
                 window.setFrame(frame, display: true, animate: false)
             }
-            sizeBudget.setUserSize(frame.size)
+            if sizeBudget.feedbackHeight == 0 { sizeBudget.setUserSize(frame.size) }
             return
         }
 
@@ -109,10 +127,10 @@ final class ContentFittingWindow: NSObject, NSWindowDelegate {
         guard var height = measure(probe)?.height, height.isFinite, !height.isNaN else { return }
         height = min(max(height.rounded(.up), PopoverContent.minHeight), panelMax)
         // A short panel must be able to return to its automatically fitted height.
-        minimumHeight = min(320, height)
+        minimumHeight = min(320, max(PopoverContent.minHeight, height - sizeBudget.feedbackHeight))
         window.minSize.height = min(minimumHeight, available.height)
         let size = NSSize(width: PopoverContent.fixedWidth, height: height)
-        let frame = nextFrame(for: window, size: size, screen: screen)
+        let frame = nextFrame(from: anchor, size: size, screen: screen)
         let contentSize = window.contentRect(forFrameRect: frame).size
         if !nearlyEqual(window.frame, frame) {
             window.setFrame(frame, display: true, animate: false)
@@ -123,10 +141,10 @@ final class ContentFittingWindow: NSObject, NSWindowDelegate {
 
     private func clampedSize(_ size: NSSize, available: NSSize) -> NSSize {
         NSSize(width: min(max(size.width, 420), available.width),
-               height: min(max(size.height, minimumHeight), available.height))
+               height: min(max(size.height, minimumHeight + sizeBudget.feedbackHeight), available.height))
     }
 
-    private func nextFrame(for window: NSWindow, size: NSSize, screen: NSScreen) -> NSRect {
+    private func nextFrame(from anchor: NSRect, size: NSSize, screen: NSScreen) -> NSRect {
         let screens = NSScreen.screens
         if !hasPlaced, let placement {
             let descriptors = screens.map {
@@ -156,7 +174,7 @@ final class ContentFittingWindow: NSObject, NSWindowDelegate {
             )
         }
         return ContentFittingFrame.resized(
-            current: window.frame,
+            current: anchor,
             newSize: size,
             visible: screen.visibleFrame,
             margin: 8
@@ -228,13 +246,31 @@ final class PanelSizeBudget: ObservableObject {
     @Published private(set) var visibleHeight: CGFloat
     @Published private(set) var userSize: NSSize?
     @Published private(set) var translationHeight: CGFloat?
+    @Published private(set) var feedbackHeight: CGFloat = 0
 
     init(visibleHeight: CGFloat) {
         self.visibleHeight = visibleHeight
     }
 
     var budget: PanelHeightBudget {
-        PopoverContent.heightBudget(visibleHeight: visibleHeight, requestedHeight: userSize?.height)
+        let outer = PopoverContent.heightBudget(visibleHeight: visibleHeight, requestedHeight: presentedSize?.height)
+        guard feedbackHeight > 0 else { return outer }
+        // Keep the controls accessible at the height cap. The translation scrolls first.
+        var inner = PopoverContent.heightBudget(visibleHeight: visibleHeight,
+                                               requestedHeight: max(1, outer.panelMax - feedbackHeight))
+        inner.panelMax = outer.panelMax
+        return inner
+    }
+
+    var presentedSize: NSSize? {
+        guard var size = userSize else { return nil }
+        size.height = min(size.height + feedbackHeight, max(PopoverContent.minHeight, visibleHeight - 16))
+        return size
+    }
+
+    func setFeedbackHeight(_ height: CGFloat) {
+        guard height.isFinite, height >= 0, height != feedbackHeight else { return }
+        feedbackHeight = height
     }
 
     var width: CGFloat { userSize?.width ?? PopoverContent.fixedWidth }
@@ -251,8 +287,9 @@ final class PanelSizeBudget: ObservableObject {
 
     func setUserSize(_ size: NSSize) {
         guard size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0 else { return }
-        guard userSize != size else { return }
-        userSize = size
+        guard presentedSize != size else { return }
+        userSize = feedbackHeight == 0 ? size :
+            NSSize(width: size.width, height: max(PopoverContent.minHeight, size.height - feedbackHeight))
     }
 
     @discardableResult

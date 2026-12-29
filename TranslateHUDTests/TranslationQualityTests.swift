@@ -678,7 +678,7 @@ extension TranslationQualityTests {
 
     func testStandaloneNamePromptAsksForDashIntroductionWithoutChineseLeakage() {
         let stream = OpenAICompatibleTranslator.streamSystemPrompt(target: .chinese, strict: false)
-        XCTAssertTrue(stream.contains("Stripe - 一家做在线支付的公司"))
+        XCTAssertTrue(stream.contains("原名 - 一句简明介绍"))
         XCTAssertTrue(stream.contains("`London` → `伦敦`"))
         XCTAssertTrue(stream.contains("`Musk` → `马斯克`"))
         XCTAssertTrue(stream.contains("` - ` (space, hyphen, space)"))
@@ -688,18 +688,18 @@ extension TranslationQualityTests {
 
         let strict = OpenAICompatibleTranslator.streamSystemPrompt(target: .chinese, strict: true)
         XCTAssertTrue(strict.contains("do not echo it and do not translate it as a dictionary word"))
-        XCTAssertTrue(strict.contains("Stripe - 一家做在线支付的公司"))
+        XCTAssertTrue(strict.contains("原名 - 一句简明介绍"))
 
         let batch = OpenAICompatibleTranslator.batchSystemPrompt(target: .chinese, strict: true)
         XCTAssertTrue(batch.contains("Batch names"))
         XCTAssertTrue(batch.contains("screenshot table cells"))
         XCTAssertTrue(batch.contains("Do not add a one-sentence introduction"))
-        XCTAssertTrue(batch.contains("Stripe（在线支付）"))
+        XCTAssertTrue(batch.contains("exact original name only"))
         XCTAssertTrue(batch.contains("`London` → `伦敦`"))
         XCTAssertTrue(batch.contains("`Musk` → `马斯克`"))
         XCTAssertTrue(batch.contains("NEVER translate outer protocol keys"))
         XCTAssertFalse(batch.contains("Standalone name"))
-        XCTAssertFalse(batch.contains("Stripe - 一家做在线支付的公司"))
+        XCTAssertFalse(batch.contains("原名 - 一句简明介绍"))
         XCTAssertFalse(batch.contains("one JSON item's text"))
 
         for target in [TargetLanguage.japanese, .german, .korean, .arabic] {
@@ -727,5 +727,18 @@ extension TranslationQualityTests {
         let terms = OpenAICompatibleTermExplainer.systemPrompt(language: .chinese, strict: true)
         XCTAssertFalse(terms.contains("Standalone name"))
         XCTAssertFalse(terms.contains("Stripe -"))
+    }
+}
+
+extension TranslationQualityTests {
+    func testEmbeddedInitialsDoNotSwitchUnrelatedBatchItemsToLabelRules() {
+        let source = ["Project overview", "Export PDF to ⟦MD:link:0⟧"]
+        for strict in [false, true] {
+            let prose = OpenAICompatibleTranslator.batchSystemPrompt(target: .chinese, strict: strict, texts: source)
+            let labels = OpenAICompatibleTranslator.batchSystemPrompt(target: .chinese, strict: strict, texts: source + ["ADD"])
+            XCTAssertFalse(prose.contains("大写词在此处"))
+            XCTAssertTrue(labels.contains("大写词在此处"))
+            XCTAssertTrue(labels.contains("Copy each ⟦MD:"))
+        }
     }
 }

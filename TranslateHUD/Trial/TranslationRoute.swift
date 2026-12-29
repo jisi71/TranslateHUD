@@ -59,6 +59,11 @@ enum TranslationRoute {
     }
 
     static func gate(_ input: TranslationRouteInput) -> TranslationGate {
+        // Count emoji for pricing in mixed text, but never send a symbols-only selection.
+        if let source = input.sourceText, !source.isEmpty,
+           !source.contains(where: { ($0.isLetter || $0.isNumber) && !$0.unicodeScalars.contains("\u{20E3}") }) {
+            return .block(title: "没有可翻译的文字", message: TrialCopy.empty)
+        }
         if prefersOwnEndpoint(hasOwnAPIKey: input.hasOwnAPIKey, baseURL: input.baseURL) {
             return .allowOwnKey
         }

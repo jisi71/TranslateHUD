@@ -113,6 +113,7 @@ struct ScreenshotTranslationPlan: Sendable {
 
     let blocks: [Block]
     var tableStylesNeedReview = false
+    var isCodeListing = false
 
     var sourceItems: [ScreenshotStyledText] {
         blocks.flatMap { block -> [ScreenshotStyledText] in
@@ -183,7 +184,7 @@ struct ScreenshotTranslationPlan: Sendable {
             guard item.boldRanges.isEmpty, Self.isStreamingParagraph(item.text) else { return nil }
             paragraphs.append(item.text)
         }
-        return paragraphs.joined(separator: "\n\n")
+        return paragraphs.joined(separator: isCodeListing ? "\n" : "\n\n")
     }
 
     private static func isStreamingParagraph(_ text: String) -> Bool {
@@ -191,9 +192,15 @@ struct ScreenshotTranslationPlan: Sendable {
     }
 
     fileprivate func renderStreamingResult(_ text: String) throws -> String {
+        if isCodeListing, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return Self.streamingMarkdown(text)
+        }
         var paragraphs = Self.streamingParagraphs(from: text)
         guard !paragraphs.isEmpty else {
             throw TranslationError.parse("服务返回了空译文，请重试或更换模型。")
+        }
+        if blocks.count >= IndexedTranslationLines.minimumCount, paragraphs.count != blocks.count {
+            throw TranslationError.qualityFailures([.lineStructureChanged])
         }
         if paragraphs.count > blocks.count {
             paragraphs = Self.mergeStreamingParagraphs(paragraphs, into: blocks.count)
@@ -323,7 +330,7 @@ struct ScreenshotTranslationPlan: Sendable {
             case .table(let rows, _, let spans): return .table(rows: rows, spans: spans)
             }
         }
-        return ScreenshotTranslationPlan(blocks: plainBlocks, tableStylesNeedReview: tableStylesNeedReview)
+        return ScreenshotTranslationPlan(blocks: plainBlocks, tableStylesNeedReview: tableStylesNeedReview, isCodeListing: isCodeListing)
     }
 
     var originalMarkdown: String {
@@ -562,7 +569,7 @@ struct ScreenshotTranslationPlan: Sendable {
     }
 }
 
-struct ScreenshotPlanTranslator: Translator {
+struct ScreenshotPlanTranslator: BatchPreviewTranslator {
     let base: any Translator
     let plan: ScreenshotTranslationPlan
 
@@ -581,8 +588,13 @@ struct ScreenshotPlanTranslator: Translator {
                     guard let source = plan.streamingSource else {
                         throw TranslationError.parse("截图内容无法按纯文本流式翻译。")
                     }
-                    let stream = (base as? TrialProxyTranslator)?.translateScreenshotStreaming(source, to: target, context: context)
-                        ?? base.translateStreaming(source, to: target, context: context)
+                    let stream: AsyncThrowingStream<TranslationStreamEvent, Error>
+                    if plan.isCodeListing {
+                        stream = base.explainCodeStreaming(source, languageHint: nil, to: target, context: context)
+                    } else {
+                        stream = (base as? TrialProxyTranslator)?.translateScreenshotStreaming(source, to: target, context: context)
+                            ?? base.translateStreaming(source, to: target, context: context)
+                    }
                     var result = ""
                     do {
                         for try await event in stream {
@@ -626,6 +638,31 @@ struct ScreenshotPlanTranslator: Translator {
 
     func translate(_ texts: [String], to target: TargetLanguage,
                    context: SelectionFetcher.TextContext?) async throws -> [String] {
+        try await translatePlan(texts, to: target, context: context, preview: nil)
+    }
+
+    var supportsBatchPreview: Bool {
+        guard (base as? OpenAICompatibleTranslator)?.supportsStructuredStream == true,
+              !plan.supportsStreaming else { return false }
+        let items = plan.sourceItems
+        return items.count > 1 && items.allSatisfy { $0.boldRanges.isEmpty }
+    }
+
+    func translateWithPreview(
+        _ texts: [String], to target: TargetLanguage, context: SelectionFetcher.TextContext?,
+        onPreview: @escaping @Sendable (String) async -> Void
+    ) async throws -> [String] {
+        try await translatePlan(texts, to: target, context: context) { slots in
+            guard !slots.isEmpty else { await onPreview(""); return }
+            let draft = slots.map { ScreenshotStyledText(text: $0 ?? "…", boldRanges: []) }
+            // Keep empty/covered cells out of the translated slots. The exact
+            // same grid, escaping and display round-trip apply to every frame.
+            if let markdown = try? plan.render(draft) { await onPreview(markdown) }
+        }
+    }
+
+    private func translatePlan(_ texts: [String], to target: TargetLanguage,
+                               context: SelectionFetcher.TextContext?, preview: BatchPreviewSink?) async throws -> [String] {
         guard texts.count == 1 else { throw TranslationError.parse("截图翻译输入不完整。") }
         guard plan.sourceIsRepresentable else { throw TranslationError.parse("粗体位置无法可靠对应，请重试。") }
         if base is TrialProxyTranslator && plan.sourceTexts.count > 600 {
@@ -639,6 +676,13 @@ struct ScreenshotPlanTranslator: Translator {
                 let result = try await trial.translateScreenshot(items, to: target, context: context)
                 translated = result.items
                 didSettle = result.didSettle
+            } else if let client = base as? OpenAICompatibleTranslator, let preview, supportsBatchPreview {
+                if items.contains(where: \.isTableCell) {
+                    translated = try await client.translateStyled(items, to: target, context: context, preview: preview)
+                } else {
+                    translated = try await client.translateBatch(plan.sourceTexts, to: target, context: context, preview: preview)
+                        .map { .init(text: $0, boldRanges: []) }
+                }
             } else if let styled = base as? any ScreenshotStyledTranslator,
                       items.contains(where: { !$0.boldRanges.isEmpty }) || plan.blocks.contains(where: { block in
                           if case .table = block { return true }

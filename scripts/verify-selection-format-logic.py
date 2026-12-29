@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""对照 TranslateHUD 划词保格式规则的纯逻辑自检（与 Swift 实现对齐）。未使用 CopyTranslator 源码。"""
+"""对照 TranslateHUD 划词保格式规则的基础逻辑自检（复杂链接、代码分类和译文校验以 Swift 单测为准）。未使用 CopyTranslator 源码。"""
 from __future__ import annotations
 
 import re
@@ -359,16 +359,22 @@ def prepare(text: str, smart_purify: bool = True, preserve_markdown: bool = True
             part_maps.append(("cells", [fragments(cell, segments_to_translate) for cell in cells]))
         elif is_non_translatable_segment(p):
             part_maps.append(("keep", None))
-        elif re.search(r"⟦MD:icode:\d+⟧", p):
-            part_maps.append(("fragments", fragments(p, segments_to_translate)))
         else:
             part_maps.append(("single", len(segments_to_translate)))
             send = re.sub(r"⟦MD:bound:\d+⟧", "", p)
             segments_to_translate.append(send)
     code_maps = {
         idx: code_fragments(store[idx], kind, segments_to_translate)
-        for idx, kind in enumerate(kinds) if kind in ("icode", "fence")
+        for idx, kind in enumerate(kinds)
+        if kind == "fence" or (kind == "icode" and working.strip() == f"⟦MD:icode:{idx}⟧")
     }
+    for idx, kind in enumerate(kinds):
+        if kind == "link":
+            prefix, label, suffix = re.fullmatch(r"(!?\[)([^\]]*)(\].*)", store[idx]).groups()
+            pieces = [("literal", prefix)]
+            append_text(label, pieces, segments_to_translate)
+            pieces.append(("literal", suffix))
+            code_maps[idx] = pieces
     readable = restore_markdown(working, store)
     return {
         "display": text,
@@ -400,11 +406,7 @@ def append_text(text, result, segments):
 
 def fragments(text, segments):
     result = []
-    for part in re.split(r"(⟦MD:icode:\d+⟧)", text):
-        if re.fullmatch(r"⟦MD:icode:\d+⟧", part):
-            result.append(("literal", part))
-        else:
-            append_text(part, result, segments)
+    append_text(text, result, segments)
     return result
 
 
@@ -474,8 +476,6 @@ def restore(prepared, translated_segments: list[str]) -> str:
         elif kind == "cells":
             cells = [render_fragments(cell, translated_segments) for cell in payload]
             out_parts.append(rebuild_pipe_protected_row(p, cells))
-        elif kind == "fragments":
-            out_parts.append(render_fragments(payload, translated_segments))
         else:
             out_parts.append(p)
     store = list(prepared["store"])
@@ -538,9 +538,9 @@ def main() -> int:
     )
 
     p = prepare("Run `hello world` now.")
-    translated = ["你好世界" if s == "hello world" else s for s in p["segments_to_translate"]]
+    translated = [s.replace("Run", "运行") for s in p["segments_to_translate"]]
     restored = restore(p, translated)
-    ok &= check("inline code body translated", "hello world" in p["segments_to_translate"] and "`你好世界`" in restored, repr(restored))
+    ok &= check("inline code kept in context", len(translated) == 1 and restored == "运行 `hello world` now.", repr(restored))
 
     p = prepare("```swift\n  hello\n\nnext line")
     restored = restore(p, [f"译:{s}" for s in p["segments_to_translate"]])
@@ -548,8 +548,8 @@ def main() -> int:
 
     src = "Read the [docs](https://example.com/path) now"
     p = prepare(src)
-    restored = restore(p, list(p["segments_to_translate"]))
-    ok &= check("E10 link", "[docs](https://example.com/path)" in restored, repr(restored))
+    restored = restore(p, ["文档" if s == "docs" else s for s in p["segments_to_translate"]])
+    ok &= check("E10 link", "[文档](https://example.com/path)" in restored, repr(restored))
 
     p = prepare("中文软\n换行 and English\nsoft break")
     ok &= check(

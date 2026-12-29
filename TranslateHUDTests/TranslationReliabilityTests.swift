@@ -30,10 +30,10 @@ final class TranslationReliabilityTests: XCTestCase {
     }
 
     func testInlineCodeBatchHTTPBodyMatchesBilledSource() async throws {
-        let source = "Run `hello world` now."
+        let source = "Run `hello world` now.\n\nCheck the result."
         let prepared = SelectionFormatPipeline.prepare(source)
-        XCTAssertEqual(prepared.segmentsToTranslate, ["Run", "now.", "hello world"])
-        let response = #"{"results":[{"i":0,"t":"运行"},{"i":1,"t":"现在"},{"i":2,"t":"你好世界"}]}"#
+        XCTAssertEqual(prepared.segmentsToTranslate, ["Run ⟦MD:icode:0⟧ now.", "Check the result."])
+        let response = #"{"results":[{"i":0,"t":"现在运行 ⟦MD:icode:0⟧。"},{"i":1,"t":"检查结果。"}]}"#
         TranslationURLProtocol.reset([.batch(response)])
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [TranslationURLProtocol.self]
@@ -45,7 +45,7 @@ final class TranslationReliabilityTests: XCTestCase {
         )
         let translator = FormatPreservingTranslator(base: client, prepared: prepared)
         let result = try await translator.translate([source], to: .chinese, context: nil)
-        XCTAssertEqual(result, ["运行 `你好世界` 现在"])
+        XCTAssertEqual(result, ["现在运行 `hello world`。\n\n检查结果。"])
         let request = try XCTUnwrap(TranslationURLProtocol.requests().first)
         let header = try XCTUnwrap(request.value(forHTTPHeaderField: TrialHeaders.source))
         XCTAssertEqual(String(data: try XCTUnwrap(Data(base64Encoded: header)), encoding: .utf8), billed)
@@ -108,6 +108,8 @@ final class TranslationReliabilityTests: XCTestCase {
         let scenarios: [(String, [String], [String], TargetLanguage, Bool, Outcome)] = [
             ("translated header", ["云盘", "百度网盘", "腾讯微云", "115网盘", "icloud", "onedrive"],
              ["Cloud drive", "Baidu Netdisk", "Tencent Weiyun", "115 Drive", "icloud", "onedrive"], .english, true, .pass),
+            ("base model with variant", ["型号", "ZX42", "ZX42 Ultra"], ["Model", "ZX42", "ZX42 Ultra"], .english, true, .pass),
+            ("unrelated untranslated words", ["ZX42", "Bonjour Monde"], ["ZX42", "Bonjour Monde"], .english, true, .quality),
             ("brand and numbers", ["iCloud", "OneDrive", "123"], ["iCloud", "OneDrive", "123"], .english, true, .pass),
             ("links and paths", ["https://example.com/文档", "/Users/资料/a.txt"],
              ["https://example.com/文档", "/Users/资料/a.txt"], .english, true, .pass),
@@ -1327,12 +1329,12 @@ final class TranslationReliabilityTests: XCTestCase {
     }
 
     func testFormatPreservingSelectionShowsTranslationBeforeTrialAccountRefresh() async throws {
-        let source = "Run `hello world` now."
+        let source = "Run `hello world` now.\n\nCheck the result."
         let prepared = SelectionFormatPipeline.prepare(source)
-        XCTAssertEqual(prepared.segmentsToTranslate, ["Run", "now.", "hello world"])
-        let translations = ["运行", "现在", "你好世界"]
+        XCTAssertEqual(prepared.segmentsToTranslate, ["Run ⟦MD:icode:0⟧ now.", "Check the result."])
+        let translations = ["现在运行 ⟦MD:icode:0⟧。", "检查结果。"]
         let expected = prepared.restore(translatedSegments: translations)
-        XCTAssertEqual(expected, "运行 `你好世界` 现在")
+        XCTAssertEqual(expected, "现在运行 `hello world`。\n\n检查结果。")
         let generation = UUID()
         let refresh = TrialStreamGate()
         let receipts = SettlementCollector()
@@ -1420,17 +1422,17 @@ final class TranslationReliabilityTests: XCTestCase {
     }
 
     func testEditedSelectionRetranslateShowsTranslationBeforeTrialAccountRefresh() async throws {
-        let source = "Run `hello world` now."
+        let source = "Run `hello world` now.\n\nCheck the result."
         let options = SelectionFormatOptions(smartPurify: false, preserveMarkdown: true)
         let prepared = SelectionFormatPipeline.prepare(source, options: options)
-        XCTAssertEqual(prepared.segmentsToTranslate, ["Run", "now.", "hello world"])
-        let expected = prepared.restore(translatedSegments: ["运行", "现在", "你好世界"])
+        XCTAssertEqual(prepared.segmentsToTranslate, ["Run ⟦MD:icode:0⟧ now.", "Check the result."])
+        let expected = prepared.restore(translatedSegments: ["现在运行 ⟦MD:icode:0⟧。", "检查结果。"])
         let generation = UUID()
         let refresh = TrialStreamGate()
         let receipts = SettlementCollector()
         defer { Task { await refresh.release() } }
         let base = trialSelectionTranslator(
-            response: selectionBatchResponse(["运行", "现在", "你好世界"]),
+            response: selectionBatchResponse(["现在运行 ⟦MD:icode:0⟧。", "检查结果。"]),
             generation: generation,
             refresh: refresh,
             receipts: receipts
@@ -2684,5 +2686,516 @@ extension TranslationReliabilityTests {
             XCTFail("Unexpected error: \(error)")
         }
         XCTAssertEqual(TranslationURLProtocol.requests().count, 1)
+    }
+}
+
+extension TranslationReliabilityTests {
+    func testIndexedStreamRequiresOneNonemptyFieldPerID() throws {
+        let source = (1...9).map { "item \($0)" }.joined(separator: "\n\n")
+        let rows = (1...9).map { "[\($0)] 项目\($0)" }
+        for bad in [Array(rows.dropLast()), [rows[1], rows[0]] + Array(rows.dropFirst(2)),
+                    Array(rows.dropLast()) + [rows[7]], Array(rows.dropLast()) + ["[9] "], rows + ["extra"]] {
+            var decoder = try XCTUnwrap(IndexedTranslationLines(source))
+            _ = decoder.append(bad.joined(separator: "\n"))
+            XCTAssertNil(decoder.result)
+        }
+        var decoder = try XCTUnwrap(IndexedTranslationLines(source))
+        for char in rows.joined(separator: "\r\n").unicodeScalars {
+            XCTAssertFalse(decoder.append(String(char))?.contains("[") ?? false)
+        }
+        XCTAssertEqual(decoder.result, (1...9).map { "项目\($0)" }.joined(separator: "\n\n"))
+    }
+
+    func testIndexedStreamRetriesMissingRowWithoutLeakingIDs() async throws {
+        let source = (1...9).map { "Apple tree \($0)" }.joined(separator: "\n\n")
+        func response(_ count: Int) -> TranslationURLProtocol.Response {
+            let wire = (1...count).map { "[\($0)] 苹果树\($0)" }.joined(separator: "\\n")
+            return .init(body: "data: {\"choices\":[{\"delta\":{\"content\":\"\(wire)\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+        }
+        for trial in [false, true] {
+            let translator = mockTranslator(responses: trial ? [response(9)] : [response(8), response(9)], trial: trial)
+            var result = ""
+            for try await event in translator.translateStreaming(source, to: .chinese) {
+                switch event {
+                case .delta(let s), .validated(let s): result = s
+                case .reset: result = ""
+                }
+                XCTAssertFalse(result.contains("["))
+            }
+            XCTAssertEqual(result, (1...9).map { "苹果树\($0)" }.joined(separator: "\n\n"))
+            XCTAssertEqual(TranslationURLProtocol.requests().count, trial ? 1 : 2)
+        }
+    }
+
+    func testTrialLegacyMultilineStreamPreservesPlainRowsAndSourceNumbering() async throws {
+        for prefix in ["", "[", "2026. "] {
+            let source = (1...10).map { prefix == "[" ? "[\($0)] Open section \($0)" : "\(prefix)Open section \($0)" }
+            let target = (1...10).map { prefix == "[" ? "[\($0)] 打开第 \($0) 节" : "\(prefix)打开第 \($0) 节" }
+            let text = source.joined(separator: "\n\n")
+            let expected = target.joined(separator: "\n\n")
+            let client = mockTranslator(responses: [streamResult(expected)], trial: true)
+            var final = ""
+            for try await event in client.translateStreaming(text, to: .chinese) {
+                if case .delta(let value) = event { final = value }
+            }
+            XCTAssertEqual(final, expected)
+            let requests = TranslationURLProtocol.requests()
+            XCTAssertEqual(requests.count, 1)
+            let body = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(requests.first?.httpBody)) as? [String:Any])
+            let messages = try XCTUnwrap(body["messages"] as? [[String:String]])
+            XCTAssertEqual(messages.last?["content"], text)
+        }
+    }
+
+    func testTrialMultilineCompatibilityRejectsDroppedRowsAndBrokenNumberingWithoutReceipt() async throws {
+        let text = (1...10).map { "Restart node \($0)" }.joined(separator: "\n")
+        let rows = (1...10).map { "重启节点 \($0)" }
+        let indexed = rows.enumerated().map { "[\($0.offset + 1)] \($0.element)" }
+        for corrupt in [Array(rows.dropLast()), [""] + Array(rows.dropFirst()), [indexed[0]] + Array(rows.dropFirst()),
+                        [rows[0]] + Array(indexed.dropFirst()),
+                        [indexed[1], indexed[0]] + Array(indexed.dropFirst(2)), rows + ["额外一行"]] {
+            let client = mockTranslator(responses: [streamResult(corrupt.joined(separator: "\n"))], trial: true)
+            do {
+                for try await _ in client.translateStreaming(text, to: .chinese) {}
+                XCTFail("Incomplete or misnumbered content must fail validation")
+            } catch TranslationError.service {}
+            XCTAssertEqual(TranslationURLProtocol.requests().count, 1)
+        }
+    }
+
+    func testTrialNegotiatesFragmentedLinePrefixesBeforeDisplayingThem() async throws {
+        let source = (1...8).map { "Press key \($0)" }.joined(separator: "\n")
+        let rows = (1...8).map { "按下按钮 \($0)" }
+        let numbered = rows.enumerated().map { "[\($0.offset + 1)] \($0.element)" }.joined(separator: "\n")
+        for chunks in [["[", "1", "]", String(numbered.dropFirst(3))],
+                       ["[", "提示] ", rows.joined(separator: "\n")]] {
+            let body = chunks.map { streamResult($0).body.replacingOccurrences(of: "data: [DONE]\n\n", with: "") }
+                .joined() + "data: [DONE]\n\n"
+            let translator = mockTranslator(responses: [.init(body: body)], trial: true)
+            var final = ""
+            for try await event in translator.translateStreaming(source, to: .chinese) {
+                if case .delta(let value) = event {
+                    XCTAssertFalse(["[", "[1", "[1]"].contains(value))
+                    XCTAssertFalse(value.contains("[1] "))
+                    final = value
+                }
+            }
+            let lead = chunks.count == 3 ? "[提示] " : ""
+            XCTAssertEqual(final, lead + rows.joined(separator: "\n"))
+        }
+    }
+}
+
+extension TranslationReliabilityTests {
+    func testUppercaseBatchKeepsInputAndFormattingOnRetry() async throws {
+        let originals = ["下载POSTER模板", "View ⟦MD:link:0⟧"]
+        let client = mockTranslator(responses: [
+            .batch(#"{"results":[]}"#),
+            .batch(#"{"results":[{"i":0,"t":"下载海报模板"},{"i":1,"t":"查看 ⟦MD:link:0⟧"}]}"#)
+        ])
+        let result = try await client.translate(originals, to: .chinese)
+        XCTAssertEqual(result, ["下载海报模板", "查看 ⟦MD:link:0⟧"])
+        let requests = TranslationURLProtocol.requests()
+        XCTAssertEqual(requests.count, 2)
+        for (index, request) in requests.enumerated() {
+            let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? [String: Any])
+            let messages = try XCTUnwrap(body["messages"] as? [[String: String]])
+            let system = try XCTUnwrap(messages.first?["content"])
+            XCTAssertTrue(system.contains("大写词在此处"))
+            XCTAssertTrue(system.contains("Copy each ⟦MD:"))
+            XCTAssertFalse(system.contains("POSTER"))
+            XCTAssertEqual(system.contains("CRITICAL RETRY"), index == 1)
+            let user = try XCTUnwrap(messages.last?["content"])
+            let items = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(user.utf8)) as? [[String: Any]])
+            XCTAssertEqual(items.compactMap { $0["text"] as? String }, originals)
+        }
+    }
+}
+
+extension TranslationReliabilityTests {
+    func testShippedLexiconKeepsWordsAndCodeSeparate() throws {
+        let lexicon = TranslationLexicon.shared
+        XCTAssertNotNil(Bundle.main.url(forResource: "translationLexicon", withExtension: "json"))
+        XCTAssertEqual(lexicon.matches(["请用VS Code和GitHub Copilot", "VS Code"]).map(\.name),
+                       ["VS Code", "GitHub Copilot"])
+        XCTAssertEqual(lexicon.exact("Spotify")?.role, .brand)
+        XCTAssertEqual(lexicon.exact("Arc")?.role, .ambiguous("浏览器"))
+        XCTAssertEqual(lexicon.exact("RAM")?.role, .abbreviation("随机存取存储器"))
+        XCTAssertNil(lexicon.exact("ram"))
+        XCTAssertTrue(lexicon.matches(["exampleDocker NEXT_ID foo@Slack.com /tmp/Spotify",
+                                      "https://host.invalid/Apple/Zoom `GitHub` ⟦MD:link:0⟧"]).isEmpty)
+        XCTAssertFalse(lexicon.matches(["Google", "Drive"]).contains { $0.name == "Google Drive" })
+    }
+
+    func testBrandCorrectionIsLimitedToWholeBatchItems() async throws {
+        let client = mockTranslator(responses: [
+            .batch(#"{"results":[{"i":0,"t":"索尼"},{"i":1,"t":"苹果"},{"i":2,"t":"下载 Spotify 的报告。"},{"i":3,"t":"内存容量"}]}"#)
+        ])
+        let translated = try await client.translate(["SONY", "Apple", "Download the report from Spotify.", "RAM capacity"], to: .chinese)
+        XCTAssertEqual(translated, ["SONY", "苹果", "下载 Spotify 的报告。", "内存容量"])
+        let requests = TranslationURLProtocol.requests()
+        XCTAssertEqual(requests.count, 1)
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(requests[0].httpBody)) as? [String: Any])
+        let messages = try XCTUnwrap(body["messages"] as? [[String: String]])
+        let system = try XCTUnwrap(messages.first?["content"])
+        XCTAssertTrue(system.contains("Spotify"))
+        XCTAssertFalse(system.contains("Samsung"))
+        XCTAssertTrue(system.contains("Apple（苹果公司）"))
+        XCTAssertTrue(system.contains("RAM（随机存取存储器）"))
+        XCTAssertTrue(TranslationValidator.validate(input: "Spotify", output: "Spotify", target: .chinese)
+            .contains(.missingTargetLanguageContent), "A standalone lookup still needs an introduction")
+    }
+}
+
+extension TranslationReliabilityTests {
+    func testMissingDistinctiveBrandLeavesVisibleTranslationWithoutAnotherRequest() async throws {
+        let client = mockTranslator(responses: [.batch(#"{"results":[{"i":0,"t":"请在此处查看图表。"}]}"#)])
+        do {
+            _ = try await client.translate(["View the diagram in Figma."], to: .chinese)
+            XCTFail("A missing brand should be reported")
+        } catch let warning as TranslationSoftWarning {
+            XCTAssertEqual(warning.outputs, ["请在此处查看图表。"])
+            XCTAssertTrue(warning.hasOnlySoftFailures)
+        }
+        XCTAssertEqual(TranslationURLProtocol.requests().count, 1)
+        XCTAssertFalse(TranslationLexicon.shared.missingBrand(in: "Pick an Apple.", output: "摘一个苹果。"))
+        XCTAssertEqual(TranslationLexicon.shared.guidance(["检查 CPU 状态"]), "")
+    }
+}
+
+extension TranslationReliabilityTests {
+    func testPlainTermAvoidsNetworkOnlyForUnambiguousContextFreeSelection() async throws {
+        let base = mockTranslator(responses: [streamResult("原文里的域名系统")])
+        let prepared = SelectionFormatPipeline.prepare("DNS")
+        let translator = FormatPreservingTranslator(base: base, prepared: prepared)
+        let result = try await translator.translate(["DNS"], to: .chinese, context: nil)
+        XCTAssertEqual(result, ["域名系统"])
+        var visible = ""
+        for try await event in translator.translateStreaming("DNS", to: .chinese, context: nil) {
+            if case .delta(let value) = event { visible = value }
+        }
+        XCTAssertEqual(visible, "域名系统")
+        XCTAssertTrue(TranslationURLProtocol.requests().isEmpty)
+        for try await _ in translator.translateStreaming("DNS", to: .chinese, context: .init(before: "Check ", after: " records")) {}
+        XCTAssertEqual(TranslationURLProtocol.requests().count, 1)
+        for term in ["RAM", "CAN", "IT", "dns", "DNS server", "DNS/UDP", "Figma"] {
+            XCTAssertNil(TranslationLexicon.shared.standaloneTranslation(term))
+        }
+        let blocked = FormatPreservingTranslator(base: FailingTranslator(message: "blocked"), prepared: prepared)
+        do {
+            _ = try await blocked.translate(["DNS"], to: .chinese, context: nil)
+            XCTFail("Blocked routes must stay blocked")
+        } catch { XCTAssertTrue(error.localizedDescription.contains("blocked")) }
+    }
+
+    func testShortSentencePromptScopeAndProtectedInputs() {
+        XCTAssertTrue(OpenAICompatibleTranslator.isPlainSentence("The parcel arrived before noon."))
+        XCTAssertTrue(OpenAICompatibleTranslator.isPlainSentence("Please visit us Monday."))
+        for input in ["Please check the CAN bus.", "The parcel arrived.\nTry again.", "An ID of ABC123 is required.", "Reset **all** fields!",
+                      "Museum of Modern Art.", "State-of-the-art.", "Send well-written replies.",
+                      "See https://example.invalid/help now please.", "New York", "Keep ⟦MD:link:1⟧ in place."] {
+            XCTAssertFalse(OpenAICompatibleTranslator.isPlainSentence(input), input)
+        }
+    }
+
+    private var plainTable: [ScreenshotStyledText] {
+        ["Name", "Color", "Height", "Width", "Price", "Weight", "Size", "Quantity"].map {
+            ScreenshotStyledText(text: $0, boldRanges: [], isTableCell: true)
+        }
+    }
+
+    private func requestedIndexedPairs() throws -> Bool {
+        XCTAssertEqual(TranslationURLProtocol.requests().count, 1)
+        let data = try XCTUnwrap(TranslationURLProtocol.requests().first?.httpBody)
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let messages = try XCTUnwrap(body["messages"] as? [[String: String]])
+        return try XCTUnwrap(messages.first { $0["role"] == "system" }?["content"]).contains("indexed pairs")
+    }
+
+    func testPlainTableReordersIndexedPairsAndAcceptsLegacyObjects() async throws {
+        let expected = ["名称", "颜色", "高度", "宽度", "价格", "重量", "尺寸", "数量"]
+        let pairs: [[Any]] = expected.indices.reversed().map { [$0, expected[$0]] }
+        let legacy: [[String: Any]] = expected.indices.map { ["i": $0, "t": expected[$0]] }
+        for rows: Any in [pairs as Any, legacy as Any] {
+            let data = try JSONSerialization.data(withJSONObject: ["results": rows])
+            let client = mockTranslator(responses: [.batch(String(decoding: data, as: UTF8.self))])
+            let result = try await client.translateStyled(plainTable, to: .chinese, context: nil)
+            XCTAssertEqual(result.map(\.text), expected)
+            XCTAssertTrue(try requestedIndexedPairs())
+        }
+    }
+
+    func testPlainTableRejectsInvalidIndexedPairs() async throws {
+        let rest = (1...7).map { "[\($0),\"译文\"]" }.joined(separator: ",")
+        for first in ["", "[1,\"重复\"],", "[\"0\",\"字符串\"],", "[false,\"布尔\"],",
+                      "[0.5,\"小数\"],", "[0],", "[0,\"多一项\",0],", "[8,\"越界\"],"] {
+            let client = mockTranslator(responses: [.batch("{\"results\":[\(first)\(rest)]}")])
+            do {
+                _ = try await client.translateStyled(plainTable, to: .chinese, context: nil)
+                XCTFail("Accepted invalid pair \(first)")
+            } catch TranslationError.parse {}
+            XCTAssertTrue(try requestedIndexedPairs())
+        }
+    }
+
+    func testIndexedPairsExcludeSmallStyledMixedContextCapsAndTrialBatches() async throws {
+        var bold = plainTable, mixed = plainTable, labels = plainTable
+        bold[0] = .init(text: "Name", boldRanges: [.init(start: 0, end: 4)], isTableCell: true)
+        mixed[0] = .init(text: "Name", boldRanges: [])
+        labels[1] = .init(text: "COLOR", boldRanges: [], isTableCell: true)
+        let context = SelectionFetcher.TextContext(before: "Products", after: "")
+        let cases: [([ScreenshotStyledText], SelectionFetcher.TextContext?, Bool)] = [
+            (Array(plainTable.dropLast()), nil, false), (bold, nil, false), (mixed, nil, false),
+            (plainTable, context, false), (labels, nil, false), (plainTable, nil, true)
+        ]
+        for (items, reference, trial) in cases {
+            let client = mockTranslator(responses: [.batch(#"{"results":[]}"#)], trial: trial)
+            do {
+                _ = try await (trial
+                    ? client.translateStyledTrial(items, to: .chinese, context: reference)
+                    : client.translateStyled(items, to: .chinese, context: reference))
+                XCTFail("An empty response must fail")
+            } catch TranslationError.parse {}
+            XCTAssertFalse(try requestedIndexedPairs())
+        }
+    }
+}
+
+private actor BatchPreviewRecorder {
+    var snapshots: [String] = []
+    func record(_ value: String) { snapshots.append(value) }
+}
+
+@MainActor
+final class BatchPreviewTransportTests: XCTestCase {
+    private func client(_ body: String, mime: String = "text/event-stream") -> OpenAICompatibleTranslator {
+        TranslationURLProtocol.reset([.init(body: body, headers: ["Content-Type": mime])])
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [TranslationURLProtocol.self]
+        return OpenAICompatibleTranslator(
+            config: .init(baseURL: "https://api.deepseek.com/v1", model: "fixture", apiKey: ""),
+            session: URLSession(configuration: config)
+        )
+    }
+
+    private func event(_ content: String, finish: String? = nil) throws -> String {
+        var choice: [String: Any] = ["delta": ["content": content]]
+        if let finish { choice["finish_reason"] = finish }
+        let data = try JSONSerialization.data(withJSONObject: ["choices": [choice]])
+        return "data: " + String(decoding: data, as: UTF8.self) + "\n\n"
+    }
+
+    private var plan: ScreenshotTranslationPlan {
+        .init(blocks: [.table(rows: [["Product", "Price"], ["Lamp", ""]])])
+    }
+
+    func testOutOfOrderCellsPreserveColumnsAndDoNotLeakJSON() async throws {
+        let fixture = try event(#"{"results":[{"i":1,"t":"价格"},"#)
+            + event(#"{"i":0,"t":"商品"},{"i":2,"t":"台灯"}]}"#, finish: "stop")
+        let translator = ScreenshotPlanTranslator(base: client(fixture), plan: plan)
+        let recorder = BatchPreviewRecorder()
+        let result = try await translator.translateWithPreview([plan.originalMarkdown], to: .chinese, context: nil) {
+            await recorder.record($0)
+        }
+        let values = await recorder.snapshots
+        XCTAssertEqual(values.first, "| … | 价格 |\n| --- | --- |\n| … |  |")
+        XCTAssertEqual(result, ["| 商品 | 价格 |\n| --- | --- |\n| 台灯 |  |"])
+        let requests = TranslationURLProtocol.requests()
+        XCTAssertEqual(requests.count, 1)
+        let data = try XCTUnwrap(requests.first?.httpBody)
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(body["stream"] as? Bool, true)
+        XCTAssertEqual((body["response_format"] as? [String: String])?["type"], "json_object")
+    }
+
+    func testTruncationInvalidIndexAndEarlyDoneNeverBecomeAResult() async throws {
+        let head = try event(#"{"results":[{"i":0,"t":"商品"},"#)
+        let rest = #"{"i":1,"t":"价格"},{"i":2,"t":"台灯"}]}"#
+        let bad = try [head, head + "data: [DONE]\n\n", head + event(rest, finish: "length"),
+                       head + event(#"{"i":0,"t":"重复"},{"i":2,"t":"台灯"}]}"#, finish: "stop"),
+                       head + event(#"{"i":true,"t":"价格"},{"i":2,"t":"台灯"}]}"#, finish: "stop"),
+                       head + event(#"{"i":1,"t":"价格"}]}"#, finish: "stop")]
+        for sse in bad {
+            let translator = ScreenshotPlanTranslator(base: client(sse), plan: plan)
+            let recorder = BatchPreviewRecorder()
+            do {
+                _ = try await translator.translateWithPreview([plan.originalMarkdown], to: .chinese, context: nil) {
+                    await recorder.record($0)
+                }
+                XCTFail("Incomplete response was accepted")
+            } catch is TranslationError {}
+            let values = await recorder.snapshots
+            XCTAssertEqual(values.first, "| 商品 | … |\n| --- | --- |\n| … |  |")
+            XCTAssertEqual(TranslationURLProtocol.requests().count, 1)
+        }
+    }
+
+    func testNonStreamingReplyUsesTheSameValidationWithoutASecondRequest() async throws {
+        let content = #"{"results":[{"i":0,"t":"商品"},{"i":1,"t":"价格"},{"i":2,"t":"台灯"}]}"#
+        let api = client(TranslationURLProtocol.Response.batch(content).body, mime: "application/json")
+        let translator = ScreenshotPlanTranslator(base: api, plan: plan)
+        let result = try await translator.translateWithPreview([plan.originalMarkdown], to: .chinese, context: nil) { _ in
+            XCTFail("A buffered reply cannot generate a partial table")
+        }
+        XCTAssertEqual(result, ["| 商品 | 价格 |\n| --- | --- |\n| 台灯 |  |"])
+        XCTAssertEqual(TranslationURLProtocol.requests().count, 1)
+    }
+
+    func testTrialOtherHostsAndStyledSourcesKeepTheirProtocol() {
+        let api = client("")
+        XCTAssertTrue(ScreenshotPlanTranslator(base: api, plan: plan).supportsBatchPreview)
+        let trial = OpenAICompatibleTranslator(config: api.config, onTrialSettlement: { _ in })
+        let custom = OpenAICompatibleTranslator(config: .init(baseURL: "https://example.org/v1", model: "fixture", apiKey: ""))
+        XCTAssertFalse(ScreenshotPlanTranslator(base: trial, plan: plan).supportsBatchPreview)
+        XCTAssertFalse(ScreenshotPlanTranslator(base: custom, plan: plan).supportsBatchPreview)
+        let styled = ScreenshotTranslationPlan(blocks: [.text(runs: [.init(text: "Details", isStrong: true)], heading: 2)] + plan.blocks)
+        XCTAssertFalse(ScreenshotPlanTranslator(base: api, plan: styled).supportsBatchPreview)
+    }
+}
+
+extension BatchPreviewTransportTests {
+    func testLiteralCellSeparatorsAreRestoredBeforePreviewAndCompletion() async throws {
+        let sheet = ScreenshotTranslationPlan(blocks: [.table(rows: [["Option", "Left | Right"], ["Note", ""]])])
+        let body = try event(#"{"results":[{"i":1,"t":"左 ⟦MD:pipe:1⟧ 右"},"#)
+            + event(#"{"i":0,"t":"选项"},{"i":2,"t":"备注"}]}"#, finish: "stop")
+        let translator = ScreenshotPlanTranslator(base: client(body), plan: sheet)
+        let recorder = BatchPreviewRecorder()
+        let result = try await translator.translateWithPreview([sheet.originalMarkdown], to: .chinese, context: nil) {
+            await recorder.record($0)
+        }
+        let values = await recorder.snapshots
+        let render = { (cells: [String]) in
+            try sheet.render(cells.map { ScreenshotStyledText(text: $0, boldRanges: []) })
+        }
+        XCTAssertEqual(values.first, try render(["…", "左 | 右", "…"]))
+        XCTAssertEqual(result[0], try render(["选项", "左 | 右", "备注"]))
+        XCTAssertFalse(result[0].contains("⟦MD:"))
+        let protected = try ScreenshotStyleMarkers(sheet.sourceItems)
+        XCTAssertThrowsError(try protected.restore(["选项", "左或右", "备注"]))
+        XCTAssertThrowsError(try protected.restore(["选项", "左⟦MD:pipe:0⟧右", "备注"]))
+    }
+}
+
+// The replay runner hashes both the recorded bytes and their original OCR inputs.
+// Feed the old (unindexed) stream at the paragraph boundary. Current requests use
+// indexed lines, so pretending this was a response to a new request is invalid.
+private struct RecordedParagraphs: Translator {
+    let output: String
+
+    func translate(_ texts: [String], to target: TargetLanguage,
+                   context: SelectionFetcher.TextContext?) async throws -> [String] {
+        throw TranslationError.parse("Unexpected batch in paragraph replay")
+    }
+
+    func translateStreaming(_ text: String, to target: TargetLanguage,
+                            context: SelectionFetcher.TextContext?) -> AsyncThrowingStream<TranslationStreamEvent, Error> {
+        AsyncThrowingStream { continuation in
+            continuation.yield(.delta(output))
+            continuation.finish()
+        }
+    }
+}
+
+extension TranslationReliabilityTests {
+    private struct Recording: Decodable {
+        struct Span: Decodable { let row, column, rowCount, columnCount: Int }
+        let id, target: String
+        let paragraphs: [String]?
+        let output: String?
+        let rows: [[String]]?
+        let spans: [Span]?
+        let response: String?
+        let headers: [String: String]?
+        let expected: [String]?
+    }
+
+    func testReplayRecordedScreenshotResponses() async throws {
+        guard let path = ProcessInfo.processInfo.environment["TRANSLATEHUD_RECORDED_FIXTURES"] else {
+            throw XCTSkip("Run scripts/test-history.py with the local golden archive")
+        }
+        let fixtures = try JSONDecoder().decode([Recording].self, from: Data(contentsOf: URL(fileURLWithPath: path)))
+        XCTAssertEqual(fixtures.count, 5)
+        XCTAssertEqual(Set(fixtures.map(\.id)), ["RP-15", "RP-37", "RP-39", "RP-40", "RP-42"])
+        for item in fixtures {
+            do {
+                let target = try XCTUnwrap(TargetLanguage(rawValue: item.target))
+                if let paragraphs = item.paragraphs {
+                    let output = try XCTUnwrap(item.output)
+                    let plan = ScreenshotTranslationPlan(blocks: paragraphs.map {
+                        .text(runs: [.init(text: $0, isStrong: false)], heading: nil)
+                    })
+                    let source = try XCTUnwrap(plan.streamingSource)
+                    let translator = ScreenshotPlanTranslator(base: RecordedParagraphs(output: output), plan: plan)
+                    let count = output.components(separatedBy: "\n\n").count
+                    XCTAssertLessThan(count, paragraphs.count)
+                    do {
+                        for try await _ in translator.translateStreaming(source, to: target, context: nil) {}
+                        XCTFail("Incomplete stream was accepted")
+                    } catch TranslationError.qualityFailures(let failures) {
+                        XCTAssertTrue(failures.contains(.lineStructureChanged))
+                        print("RECORDED \(item.id) rejected \(count)/\(paragraphs.count)")
+                    }
+                } else {
+                    try await checkRecordedTable(item, target: target)
+                }
+            } catch {
+                XCTFail("Replay failed for \(item.id) at \(type(of: error))")
+            }
+        }
+    }
+
+    private func checkRecordedTable(_ item: Recording, target: TargetLanguage) async throws {
+        let rows = try XCTUnwrap(item.rows)
+        let spans = try XCTUnwrap(item.spans).map {
+            ScreenshotCellSpan(row: $0.row, column: $0.column, rowCount: $0.rowCount, columnCount: $0.columnCount)
+        }
+        let plan = ScreenshotTranslationPlan(blocks: [.table(rows: rows, spans: spans)])
+        let body = try XCTUnwrap(item.response)
+        let expected = try XCTUnwrap(item.expected)
+        XCTAssertEqual(expected.count, plan.sourceItems.count)
+        let client = mockTranslator(responses: [.init(status: 200, body: body, headers: item.headers)], trial: true)
+        let translator = ScreenshotPlanTranslator(base: ScreenshotTrialHTTPClient(client: client), plan: plan)
+        let outputs: [String]
+        let status: String
+        do {
+            outputs = try await translator.translate([plan.originalMarkdown], to: target, context: nil)
+            status = "rendered"
+        } catch let warning as TranslationSoftWarning {
+            XCTAssertTrue(warning.hasOnlySoftFailures)
+            outputs = warning.outputs
+            status = "warning"
+        }
+        XCTAssertEqual(TranslationURLProtocol.requests().count, 1)
+        XCTAssertEqual(outputs.count, 1)
+        let tables = MarkdownDisplay.segments(from: try XCTUnwrap(outputs.first))
+            .flatMap { MarkdownDisplay.prosePieces(from: $0.markdown) }
+            .compactMap { piece -> [[String]]? in if case .table(let rows) = piece { return rows }; return nil }
+        XCTAssertEqual(tables.count, 1)
+        let actual = try XCTUnwrap(tables.first)
+        guard actual.map(\.count) == rows.map(\.count) else { return XCTFail("Grid changed for \(item.id)") }
+        var index = 0
+        for r in rows.indices {
+            for c in rows[r].indices {
+                let source = rows[r][c]
+                let visible = String(MarkdownDisplay.parse(actual[r][c]).characters)
+                if source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    XCTAssertTrue(visible.isEmpty)
+                    continue
+                }
+                guard expected.indices.contains(index) else { return XCTFail("Missing cell") }
+                XCTAssertFalse(visible.isEmpty)
+                // Table display folds a line break to one space. Preserve all other characters.
+                let reference = String(expected[index].map { $0.isNewline ? " " : $0 })
+                XCTAssertTrue(visible == reference, "\(item.id) r\(r) c\(c) changed")
+                // Swift isNumber includes words like 四 and 五. Compare decimal digits.
+                func digits(_ text: String) -> [String] {
+                    text.components(separatedBy: CharacterSet.decimalDigits.inverted).filter { !$0.isEmpty }.sorted()
+                }
+                XCTAssertTrue(digits(visible) == digits(source), "\(item.id) r\(r) c\(c) number changed")
+                index += 1
+            }
+        }
+        XCTAssertEqual(index, expected.count)
+        print("RECORDED \(item.id) \(status) \(index) cells")
     }
 }

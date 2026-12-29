@@ -141,6 +141,13 @@ final class ScreenshotVisionTableTests: XCTestCase {
             XCTAssertEqual(table.0.count, expected.rows.count, file.lastPathComponent)
             XCTAssertEqual(table.0.map(\.count), expected.rows.map(\.count), file.lastPathComponent)
             XCTAssertEqual(table.1, expected.spans, file.lastPathComponent)
+            // A generated reference has independent geometry even if both Vision
+            // and the app make the same mistake. Preserve the native comparison above.
+            if ProcessInfo.processInfo.environment["TRANSLATEHUD_VARIANT_LAYOUT"] == "10x6-title" {
+                XCTAssertEqual(table.0.count, 10, file.lastPathComponent)
+                XCTAssertTrue(table.0.allSatisfy { $0.count == 6 }, file.lastPathComponent)
+                XCTAssertEqual(table.1, [.init(row: 0, column: 0, rowCount: 1, columnCount: 6)], file.lastPathComponent)
+            }
             print("VISION_DIRECT_VARIANT \(file.lastPathComponent) rows=\(table.0.count) columns=\(table.0.first?.count ?? 0) spans=\(table.1.count)")
         }
     }

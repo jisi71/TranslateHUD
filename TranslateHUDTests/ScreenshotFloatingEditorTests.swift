@@ -29,7 +29,8 @@ final class ScreenshotFloatingEditorTests: XCTestCase {
             .table(rows: [["Name", "Value"], ["Alpha", ""]])
         ]), prepare: { _ in .ready(.init(translator: FloatingEditorStub(),
                                         explainer: FailingTermExplainer(message: "unused"))) })
-        let floating = FloatingScreenshotWindow(image: NSImage(size: NSSize(width: 400, height: 300)), source: source)
+        let floating = FloatingScreenshotWindow(image: NSImage(size: NSSize(width: 400, height: 300)), source: source,
+                                              dismissEvents: ControlledPanelEvents())
         floating.show()
         pump()
         let window = try XCTUnwrap(NSApp.windows.first { !oldWindows.contains(ObjectIdentifier($0)) && $0.isVisible })

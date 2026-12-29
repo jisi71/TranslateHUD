@@ -19,6 +19,7 @@ TranslateHUD 真模型翻译效果回归脚本（--smoke / --full）
 import argparse
 import concurrent.futures
 import datetime
+import hashlib
 import http.client
 import json
 import os
@@ -39,25 +40,27 @@ GOLDEN_CASES_JSON = ROOT / 'docs' / '翻译失败黄金测试集' / 'cases.json'
 HAN_RE = re.compile(r'[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]')
 
 
-def load_backend_prompt(protocol: str, language: str, strict: bool) -> str:
+def load_backend_messages(protocol: str, language: str, strict: bool, source: str):
     js = r'''
 const { bindUpstreamMessages } = require(process.argv[1]);
 const [protocol, language, strictStr] = process.argv.slice(2);
 const strict = strictStr === '1';
-const sysHint = `Translate into ${language}.` + (strict ? ' previous attempt failed' : '');
+const input = require('fs').readFileSync(0, 'utf8');
+const sysHint = `Translate into ${language}.` + (strict ? ' previous attempt failed' : '') + (protocol === 'stream' ? ' Indexed lines v1.' : '');
+const cells = protocol === 'batch' ? JSON.parse(input) : null;
 const body = protocol === 'stream'
-  ? { stream: true, messages: [{ role: 'system', content: sysHint }, { role: 'user', content: 'hello' }] }
-  : { stream: false, messages: [{ role: 'system', content: sysHint }, { role: 'user', content: JSON.stringify([{ i: 0, text: 'hello' }]) }] };
-const res = bindUpstreamMessages(body, 'hello');
-process.stdout.write(res.messages[0].content);
+  ? { stream: true, messages: [{ role: 'system', content: sysHint }, { role: 'user', content: input }] }
+  : { stream: false, messages: [{ role: 'system', content: sysHint }, { role: 'user', content: input }] };
+const res = bindUpstreamMessages(body, cells ? cells.map(c => c.text).join('\n') : input);
+process.stdout.write(JSON.stringify(res.messages));
 '''
     proc = subprocess.run(
         ['node', '-e', js, str(TRIAL_MESSAGES_JS), protocol, language, '1' if strict else '0'],
-        capture_output=True,
+        input=source, capture_output=True,
         text=True,
         check=True,
     )
-    return proc.stdout
+    return json.loads(proc.stdout)
 
 
 def load_provider_config():
@@ -109,8 +112,9 @@ def load_provider_config():
     return endpoint, model, api_key
 
 
-def load_golden_case(case_id: str):
-    raw = json.loads(GOLDEN_CASES_JSON.read_bytes())
+def load_golden_case(case_id: str, raw=None):
+    if raw is None:
+        raw = json.loads(GOLDEN_CASES_JSON.read_bytes())
     c = next(x for x in raw['cases'] if x['id'] == case_id)
     inp = c['input']
     if 'ocrBlocks' in inp and inp['ocrBlocks'][0].get('type') == 'table':
@@ -128,7 +132,17 @@ def load_golden_case(case_id: str):
     return {'id': case_id, 'protocol': 'batch', 'isTable': False, 'cells': [{'i': 0, 'text': txt}], 'target': inp['target']}
 
 
-def build_cases(full: bool):
+def build_cases(full: bool, golden_path=None):
+    raw = json.loads((golden_path or GOLDEN_CASES_JSON).read_bytes())
+    ids = [c['id'] for c in raw['cases']]
+    if not ids or len(ids) != len(set(ids)):
+        raise ValueError('黄金集为空或案例编号重复')
+    if full:
+        required = {'RP-15', 'RP-37', 'RP-39', 'RP-40', 'RP-42', 'E2E-01', 'E2E-02',
+                    'TR-01', 'TR-02', 'TR-03', 'TR-05', 'TR-06', 'TR-07', 'TR-08', 'TR-09'}
+        if required.difference(ids):
+            raise ValueError('全量黄金集缺少 ' + ', '.join(sorted(required.difference(ids))))
+
     unit_protect = {
         'id': 'UNIT-PROTECT',
         'protocol': 'batch',
@@ -205,7 +219,7 @@ def build_cases(full: bool):
             },
         }
 
-    rp42 = load_golden_case('RP-42')
+    rp42 = load_golden_case('RP-42', raw)
     rp42['language'] = 'Simplified Chinese (简体中文)'
     rp42['modes'] = ['first', 'strict']
     rp42['semanticChecks'] = {
@@ -223,14 +237,13 @@ def build_cases(full: bool):
         ]
 
     # --full: all 13 zh-Hans golden cases + RP-37 + RP-15 + unit/stream + 6 non-Chinese strict checks
-    raw = json.loads(GOLDEN_CASES_JSON.read_bytes())
     cases = []
     for c in raw['cases']:
         cid = c['id']
         if cid == 'RP-42':
             cases.append(rp42)
             continue
-        item = load_golden_case(cid)
+        item = load_golden_case(cid, raw)
         item['language'] = 'English' if item['target'] == 'en' else 'Simplified Chinese (简体中文)'
         item['modes'] = ['first', 'strict']
         if item['target'] == 'en':
@@ -280,24 +293,20 @@ class RetryHandshakeHTTPSHandler(urllib.request.HTTPSHandler):
 
 
 def call_model(endpoint, model, api_key, case, mode):
-    sys_prompt = load_backend_prompt(case['protocol'], case['language'], mode == 'strict')
-    user_content = (
-        json.dumps(case['cells'], ensure_ascii=False, separators=(',', ':'))
-        if case['protocol'] == 'batch'
-        else case['text']
-    )
+    source = json.dumps(case['cells'], ensure_ascii=False) if case['protocol'] == 'batch' else case['text']
+    messages = load_backend_messages(case['protocol'], case['language'], mode == 'strict', source)
     body = {
         'model': model,
-        'messages': [
-            {'role': 'system', 'content': sys_prompt},
-            {'role': 'user', 'content': user_content},
-        ],
+        'messages': messages,
         'thinking': {'type': 'disabled'},
         'temperature': 0.4 if mode == 'strict' else 0.2,
         'max_tokens': 2048,
     }
     if case['protocol'] == 'batch':
         body['response_format'] = {'type': 'json_object'}
+    else:
+        body['stream'] = True
+        body['stream_options'] = {'include_usage': True}
     data = json.dumps(body, ensure_ascii=False).encode()
 
     start = time.monotonic()
@@ -312,31 +321,56 @@ def call_model(endpoint, model, api_key, case, mode):
         'usage': None,
         'error': None,
     }
-    for attempt in range(6):
-        req = urllib.request.Request(
-            endpoint,
-            data,
-            {'Authorization': 'Bearer ' + api_key, 'Content-Type': 'application/json'},
+    # Never resend once a provider may have received the request. Only connect() retries TLS setup.
+    rec['inputID'] = hashlib.sha256((case['language']+'\0'+source).encode()).hexdigest()
+    rec['firstMS'] = None
+    req = urllib.request.Request(endpoint, data,
+        {'Authorization': 'Bearer ' + api_key, 'Content-Type': 'application/json'})
+    try:
+        opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}), NoRedirect(), RetryHandshakeHTTPSHandler()
         )
-        try:
-            opener = urllib.request.build_opener(
-                urllib.request.ProxyHandler({}), NoRedirect(), RetryHandshakeHTTPSHandler()
-            )
-            with opener.open(req, timeout=90) as resp:
-                rec['status'] = resp.status
+        with opener.open(req,timeout=90) as resp:
+            rec['status'] = resp.status
+            if body.get('stream'):
+                parts, finish, done = [], None, False
+                rec['indexed'] = 'Indexed lines v1.' in messages[0]['content']
+                for line in resp:
+                    if not line.startswith(b'data:'):
+                        continue
+                    event_data = line[5:].strip()
+                    if event_data == b'[DONE]':
+                        done = True
+                        break
+                    if not event_data:
+                        continue
+                    event = json.loads(event_data)
+                    if event.get('usage'):
+                        rec['usage'] = event['usage']
+                    if 'error' in event:
+                        finish = 'error'
+                        break
+                    if event.get('choices'):
+                        choice = event['choices'][0]
+                        finish = choice.get('finish_reason') or finish
+                        chunk = choice.get('delta',{}).get('content') or ''
+                        parts.append(chunk)
+                        if rec['firstMS'] is None and chunk.strip():
+                            visible = ''.join(parts).lstrip()
+                            if not rec['indexed'] or re.match(r'^\[1\]\s+\S', visible):
+                                rec['firstMS'] = (time.monotonic() - start) * 1000
+                rec['content'] = ''.join(parts)
+                rec['finish'] = finish if done else 'truncated'
+            else:
                 payload = json.loads(resp.read(500000))
                 rec['content'] = payload['choices'][0]['message']['content']
                 rec['usage'] = payload.get('usage')
-                rec['error'] = None
-                break
-        except urllib.error.HTTPError as err:
-            rec['status'] = err.code
-            rec['error'] = f'HTTPError {err.code}'
-            break
-        except (OSError, ValueError, http.client.HTTPException) as err:
-            rec['error'] = f'{type(err).__name__}: {err}'
-            if attempt < 5:
-                time.sleep(0.3 * (attempt + 1))
+    except urllib.error.HTTPError as err:
+        rec['status'] = err.code
+        rec['error'] = f'HTTPError {err.code}'
+    except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError, http.client.HTTPException) as err:
+        rec['error'] = type(err).__name__
+    rec['totalMS'] = (time.monotonic() - start) * 1000
     rec['seconds'] = round(time.monotonic() - start, 3)
     print(f"  {rec['id']:22s} HTTP {rec['status']} ({rec['seconds']}s) {rec['error'] or ''}", flush=True)
     return rec
@@ -345,6 +379,8 @@ def call_model(endpoint, model, api_key, case, mode):
 def build_validator_binary(work_dir: Path) -> Path:
     src_root = ROOT / 'TranslateHUD'
     lang_src = (src_root / 'Translation' / 'TargetLanguage.swift').read_text()
+    lexicon_src = (src_root / 'Translation' / 'TranslationLexicon.swift').read_text()
+    (work_dir / 'translationLexicon.json').write_bytes((ROOT / 'backend/src/translationLexicon.json').read_bytes())
     val_src = (src_root / 'Translation' / 'TranslationValidator.swift').read_text()
     trans_src = (src_root / 'Translation' / 'OpenAICompatibleTranslator.swift').read_text()
     plan_src = (src_root / 'Features' / 'Screenshot' / 'ScreenshotTranslationPlan.swift').read_text()
@@ -352,7 +388,7 @@ def build_validator_binary(work_dir: Path) -> Path:
     batch_src = trans_src.split('    private struct BatchQuality', 1)[1].split('    // MARK: - 流式', 1)[0]
     label_src = plan_src.split('    var mayKeepTableLabel:', 1)[1].split('    func ranges()', 1)[0]
 
-    swift_code = lang_src + '\n' + val_src + r'''
+    swift_code = lang_src + '\n' + lexicon_src + '\n' + val_src + r'''
 enum AppLog { static func info(_ message: String) {} }
 struct ScreenshotStyledText {
     let text: String
@@ -393,26 +429,64 @@ FileHandle.standardOutput.write(try JSONEncoder().encode(outcomes))
     return bf
 
 
+def validator_results(inputs, raw_output):
+    rows = json.loads(raw_output)
+    expected = {row['id']: len(row['pairs']) for row in inputs}
+    if (not isinstance(rows, list) or len(rows) != len(inputs) or len(expected) != len(inputs)):
+        raise ValueError('校验器回放结果数量或输入编号异常')
+    results = {}
+    for row in rows:
+        key = row.get('id') if isinstance(row, dict) else None
+        if (not isinstance(key, str) or key in results or key not in expected or
+                row.get('status') not in ('pass', 'warning', 'blocked') or
+                not isinstance(row.get('flags'), list) or len(row['flags']) != expected[key] or
+                not all(isinstance(flags, list) for flags in row['flags'])):
+            raise ValueError('校验器回放编号、状态或逐格标志不完整')
+        results[key] = row
+    return results
+
+
 def main():
     parser = argparse.ArgumentParser(description='TranslateHUD 真模型翻译效果回归脚本')
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument('--smoke', action='store_true', help='轻量抽测（RP-42 + 日常单位/保护项 + 德语严格防串语 + 流式保护项）')
     group.add_argument('--full', action='store_true', help='全量回归（黄金集 15 例 + 日常单位/流式 + 6 种非中文严格防串语）')
+    parser.add_argument('--golden-cases', type=Path, default=GOLDEN_CASES_JSON,
+                        help='使用指定的本机黄金集，默认读取代码仓库内的 cases.json')
+    parser.add_argument('--plan', action='store_true', help='仅核对案例清单和请求数，不访问服务配置或模型')
+    parser.add_argument('--output', type=Path, help='本机专用的新报告目录，不覆盖已有结果')
     args = parser.parse_args()
+    try:
+        cases = build_cases(args.full, args.golden_cases)
+    except (OSError, ValueError, KeyError, TypeError, IndexError, StopIteration) as exc:
+        parser.error(f'未开始，无法读取黄金集，请核对 --golden-cases 和样本内容。{exc}')
+    jobs = [(c, m) for c in cases for m in c['modes']]
+    if args.plan:
+        print(f'仅核对计划，{len(cases)} 个场景，预计 {len(jobs)} 次请求，实际发送 0 次。')
+        return
 
     mode_name = 'full' if args.full else 'smoke'
     ts = datetime.datetime.now().strftime('%Y%m%d-%H%M%S')
-    out_dir = Path(tempfile.gettempdir()) / f'translatehud-regression-{mode_name}-{ts}'
-    out_dir.mkdir(parents=True, exist_ok=True)
+    os.umask(0o077)
+    out_dir = (args.output or Path(tempfile.gettempdir()) / f'translatehud-regression-{mode_name}-{ts}').resolve()
+    if out_dir.is_relative_to(ROOT) and out_dir.relative_to(ROOT).parts[:1] not in (
+            ('build',), ('.translatehud-ci',), ('.local-fixtures',)):
+        parser.error('请将原始结果保存在本机专用目录 build/ 或工作树之外')
+    out_dir.mkdir(mode=0o700, parents=True, exist_ok=False)
+    def provenance():
+        def git(*args):
+            return subprocess.check_output(['git',*args], cwd=ROOT)
+        return (git('rev-parse','HEAD').decode().strip(), bool(git('status','--porcelain')),
+                hashlib.sha256(args.golden_cases.read_bytes()).hexdigest())
+    revision, dirty, golden_sha = provenance()
 
     endpoint, model, api_key = load_provider_config()
-    cases = build_cases(args.full)
-    jobs = [(c, m) for c in cases for m in c['modes']]
     print(f'开始 {mode_name} 回归：模型={model}，共 {len(jobs)} 次真实请求...', flush=True)
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
         records = list(pool.map(lambda jm: call_model(endpoint, model, api_key, jm[0], jm[1]), jobs))
 
+    (out_dir / 'responses.json').write_text(json.dumps(records,ensure_ascii=False), encoding='utf-8')
     case_map = {c['id']: c for c in cases}
     validator_inputs = []
     report_items = []
@@ -443,6 +517,8 @@ def main():
             'status': rec['status'],
             'issues': [],
         }
+        if rec['status'] != 200 or rec['error']:
+            item['issues'].append('请求未正常完成')
         content = rec['content'] or ''
         if rec['protocol'] == 'batch':
             stats['batchTotal'] += 1
@@ -451,8 +527,8 @@ def main():
             try:
                 obj = json.loads(content)
                 res = obj.get('results')
-                if isinstance(res, list) and len(res) == n:
-                    by_i = {it['i']: it['t'] for it in res if isinstance(it, dict) and set(it.keys()) == {'i', 't'}}
+                if set(obj) == {'results'} and isinstance(res, list) and len(res) == n:
+                    by_i = {it['i']: it['t'] for it in res if isinstance(it, dict) and set(it.keys()) == {'i', 't'} and type(it['i']) is int and isinstance(it['t'],str) and it['t'].strip()}
                     if set(by_i.keys()) == set(range(n)):
                         outputs = [by_i[i] for i in range(n)]
                         stats['batchJsonOk'] += 1
@@ -493,9 +569,18 @@ def main():
         else:
             stats['streamTotal'] += 1
             lines = content.splitlines()
-            if len(lines) == case['lineCount']:
+            item['wireOutput'] = content
+            item['finish'] = rec.get('finish')
+            if rec.get('finish') != 'stop':
+                item['issues'].append('流式响应未正常完成')
+            if rec.get('indexed'):
+                if not all(line.startswith(f'[{i}] ') and line.partition(' ')[2].strip()
+                           for i, line in enumerate(lines, 1)):
+                    item['issues'].append('流式编号异常或空译文')
+                content = '\n'.join(line.partition(' ')[2] for line in lines)
+            if len(lines) == case['lineCount'] and not item['issues']:
                 stats['streamLineOk'] += 1
-            else:
+            elif len(lines) != case['lineCount']:
                 item['issues'].append(f'行数不匹配: {len(lines)}/{case["lineCount"]}')
             item['lineCount'] = len(lines)
             for tok in case.get('protectedTokens', []):
@@ -519,9 +604,7 @@ def main():
         val_in = out_dir / 'validator-input.json'
         val_in.write_text(json.dumps(validator_inputs, ensure_ascii=False, indent=2) + '\n')
         raw_out = subprocess.check_output([str(val_bin), str(val_in)], text=True)
-        for o in json.loads(raw_out):
-            val_outcomes[o['id']] = o
-
+        val_outcomes = validator_results(validator_inputs, raw_out)
     val_pass = val_warn = val_blk = 0
     for item in report_items:
         o = val_outcomes.get(item['id'])
@@ -539,7 +622,16 @@ def main():
                 item['validatorFlagged'] = flagged
                 item['issues'].append(f'客户端校验器拦截: {flagged}')
 
+    attempts = []
+    for item, rec in zip(report_items,records):
+        tokens = rec['usage'].get('total_tokens') if isinstance(rec['usage'], dict) else None
+        attempts.append(dict(sample=item['id'],round=1,attempt=1,inputID=rec['inputID'],
+            protocol=rec['protocol'],ok=not item['issues'],firstMS=rec['firstMS'],totalMS=rec['totalMS'],
+            tokens=tokens if type(tokens) is int and tokens>=0 else None))
+    (out_dir/'attempts.json').write_text(json.dumps(attempts,indent=2),encoding='utf-8')
     summary = {
+        'revision': revision, 'dirty': dirty or (revision, dirty, golden_sha) != provenance(),
+        'goldenSHA256': golden_sha, 'planned':len(jobs),'kind':'provider-regression',
         'mode': mode_name,
         'model': model,
         'timestamp': ts,

@@ -9,22 +9,21 @@ final class FloatingTranslationPopover {
     private let progress: TranslationProgress
     private let termProgress: TermExplanationProgress
     private let speech = SpeechController()
-    private var globalMonitor: Any?
-    private var localMonitor: Any?
-    private var keyMonitor: Any?
+    private let dismissal: FloatingPanelDismissal
 
     /// 强引用：window.contentView 只持有 host.view，不持有 controller；weak 时 controller 会被释放掉。
     private var hostingController: NSHostingController<PopoverContent>?
     private let fitter: ContentFittingWindow
-    private var isPinned = false
 
     init(
         original: String,
         progress: TranslationProgress,
         termProgress: TermExplanationProgress,
         rectTopLeft: CGRect?,
-        fallbackPoint: NSPoint
+        fallbackPoint: NSPoint,
+        dismissEvents: (any FloatingPanelEventSource)? = nil
     ) {
+        dismissal = FloatingPanelDismissal(events: dismissEvents)
         self.progress = progress
         self.termProgress = termProgress
         let placement = PopoverPlacementContext(
@@ -80,12 +79,12 @@ final class FloatingTranslationPopover {
         self.hostingController = host
 
         window.closeHandler = { [weak self] in self?.close() }
-        window.escapeHandler = { [weak self] in self?.close() }
+        window.escapeHandler = { [weak self] in self?.close(reason: .escape) }
 
         closeRef = { [weak self] in self?.close() }
         retryRef = { [weak self] in self?.progress.retry() }
         pinRef = { [weak self] pinned in
-            self?.isPinned = pinned
+            self?.dismissal.isPinned = pinned
         }
         layoutRef = { [weak self] in self?.scheduleContentSizeAdjustment() }
     }
@@ -95,16 +94,20 @@ final class FloatingTranslationPopover {
         // 先按内容把窗口放到选区下方，再上屏。后续增高由面板的 onLayoutChange 触发。
         adjustToContentSize()
         window.orderFrontRegardless()
-        installDismissMonitors()
+        dismissal.start(window: window) { [weak self] reason in self?.close(reason: reason) }
         scheduleContentSizeAdjustment()
     }
 
-    func close() {
+    func close() { close(reason: .explicit) }
+
+    private func close(reason: FloatingPanelCloseReason) {
         guard hostingController != nil else { return }
+        if reason == .escape, progress.dismissFeedback() { return }
+        AppLog.info("selection_panel_closed reason=\(reason.logValue) translating=\(progress.isTranslating) pinned=\(dismissal.isPinned) dragging=\(window.isHandlingDrag)")
         progress.cancel()
         termProgress.cancel()
         speech.stop()
-        removeDismissMonitors()
+        dismissal.stop()
         window.closeHandler = nil
         window.escapeHandler = nil
         window.close()
@@ -130,47 +133,6 @@ final class FloatingTranslationPopover {
             guard fitting.width.isFinite, fitting.height.isFinite else { return nil }
             return fitting
         }
-    }
-
-    // MARK: - 自动消失
-
-    private func installDismissMonitors() {
-        let mouseDown = FloatingPanelDismissPolicy.outsideMouseDown
-        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: mouseDown) { [weak self] _ in
-            Task { @MainActor in
-                guard let self else { return }
-                guard FloatingPanelDismissPolicy.shouldCloseOnMouseDown(
-                    isPinned: self.isPinned,
-                    occurredOutsideThisApp: true,
-                    clickedWindow: nil,
-                    panelWindow: self.window
-                ) else { return }
-                self.close()
-            }
-        }
-        localMonitor = NSEvent.addLocalMonitorForEvents(matching: mouseDown) { [weak self] event in
-            if let self, FloatingPanelDismissPolicy.shouldCloseOnMouseDown(
-                isPinned: self.isPinned,
-                occurredOutsideThisApp: false,
-                clickedWindow: event.window,
-                panelWindow: self.window
-            ) {
-                Task { @MainActor in self.close() }
-            }
-            return event
-        }
-        keyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            if FloatingPanelDismissPolicy.shouldCloseOnKeyDown(keyCode: event.keyCode) {
-                Task { @MainActor in self?.close() }
-            }
-        }
-    }
-
-    private func removeDismissMonitors() {
-        if let m = globalMonitor { NSEvent.removeMonitor(m) }
-        if let m = localMonitor  { NSEvent.removeMonitor(m) }
-        if let m = keyMonitor    { NSEvent.removeMonitor(m) }
-        globalMonitor = nil; localMonitor = nil; keyMonitor = nil
     }
 }
 
@@ -212,9 +174,10 @@ struct PopoverContent: View {
             onRetry: onRetry,
             onPin: onPin,
             onLayoutChange: onLayoutChange,
+            onFeedbackResize: sizeBudget.setFeedbackHeight,
             onSourceResizeStart: { sizeBudget.beginSourceResize($0, translationHeight: $1) }
         )
-        .frame(width: sizeBudget.width, height: sizeBudget.userSize?.height, alignment: .topLeading)
+        .frame(width: sizeBudget.width, height: sizeBudget.presentedSize?.height, alignment: .topLeading)
         .fixedSize(horizontal: false, vertical: sizeBudget.userSize == nil)
         .frame(maxHeight: sizeBudget.userSize == nil ? nil : .infinity, alignment: .topLeading)
     }

@@ -17,9 +17,12 @@ final class ScreenshotSourceState: ObservableObject {
     var canTranslate: Bool { !isRecognizing && !isCancelled && !plan.sourceItems.isEmpty }
     var isQRCodeOnly: Bool { !isRecognizing && !codes.isEmpty && plan.sourceItems.isEmpty }
     var resultText: String {
+        // QR codes are complete locally, independent of unverified table cells.
+        let payloads = codes.map(\.displayText)
+        guard progress.tablePreview == nil else { return payloads.joined(separator: "\n\n") }
         let rendered = progress.displayedTranslation
         let translation = plan.supportsStreaming ? ScreenshotTranslationPlan.plainClipboardText(rendered) : rendered
-        return (codes.map(\.displayText) + [translation]).filter { !$0.isEmpty }.joined(separator: "\n\n")
+        return (payloads + [translation]).filter { !$0.isEmpty }.joined(separator: "\n\n")
     }
 
     private let prepare: @MainActor (String) -> TranslationSession.Outcome
@@ -36,14 +39,18 @@ final class ScreenshotSourceState: ObservableObject {
         self.termProgress = Self.makeTerms(plan: plan, progress: progress)
     }
 
-    func beginRecognition() { isRecognizing = true }
+    func beginRecognition() {
+        progress.beginFeedbackRecognition()
+        isRecognizing = true
+    }
 
     func showCodes(_ codes: [ScreenshotQRCode.Code]) {
         guard !isCancelled else { return }
         self.codes = codes
     }
 
-    func finishRecognition(plan: ScreenshotTranslationPlan?, notice: String? = nil, error: String? = nil) {
+    func finishRecognition(plan: ScreenshotTranslationPlan?, notice: String? = nil, error: String? = nil,
+                           recognizedText: String = "", reason: QuickFeedback.RecognitionReason = .unspecified) {
         guard !isCancelled else { return }
         isRecognizing = false
         recognitionNotice = notice
@@ -52,7 +59,7 @@ final class ScreenshotSourceState: ObservableObject {
             termProgress = Self.makeTerms(plan: plan, progress: progress)
             start()
         } else {
-            progress.finishWithoutTranslation(error: error)
+            progress.finishWithoutTranslation(error: error, recognizedText: recognizedText, reason: reason)
         }
     }
 
@@ -124,6 +131,9 @@ final class ScreenshotSourceState: ObservableObject {
         let streamingSource = snapshot.streamingSource
         let source = streamingSource ?? snapshot.sourceForQuota
         let original = snapshot.originalMarkdown
+#if TRANSLATEHUD_LOCAL_FAILURES
+        progress.localFailures?.original = original
+#endif
         progress.mapTranslator = { ScreenshotPlanTranslator(base: $0, plan: snapshot) }
         progress.retrySourceText = source
         let translator: any Translator
@@ -202,7 +212,9 @@ extension ScreenshotSourceState {
                 }
             }
             guard oldTables.isEmpty || tableIndex == oldTables.count else { throw ScreenshotProofreadModel.EditError.unrenderable }
-            let updated = ScreenshotTranslationPlan(blocks: blocks, tableStylesNeedReview: plan.tableStylesNeedReview)
+            var updated = ScreenshotTranslationPlan(blocks: blocks, tableStylesNeedReview: plan.tableStylesNeedReview)
+            updated.isCodeListing = plan.isCodeListing && updated.supportsStreaming
+                && CodeSnippetDetector.isStandaloneCode(updated.sourceForQuota)
             guard updated.sourceIsRepresentable, !updated.sourceItems.isEmpty else { throw ScreenshotProofreadModel.EditError.unrenderable }
             plan = updated
             termProgress.cancel()
@@ -212,6 +224,11 @@ extension ScreenshotSourceState {
             progress.prepareManualRetranslation()
             translate(updated, target: target ?? progress.targetLanguage ?? TargetLanguage.resolved(for: updated.sourceTexts, configured: SettingsStore.shared.targetLanguage))
         } catch {
+#if TRANSLATEHUD_LOCAL_FAILURES
+            if !isCancelled {
+                progress.localFailures?.invalidScreenshotDraft(markdown, target: target ?? progress.targetLanguage)
+            }
+#endif
             editError = "修改尚未送译：请保留截图标题和表格结构，且至少保留一段文字。修改内容仍在本窗口。"
         }
     }

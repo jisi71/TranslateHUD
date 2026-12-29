@@ -44,6 +44,9 @@ enum ModeRouter {
             return
         }
 
+#if TRANSLATEHUD_LOCAL_FAILURES
+        LocalFailureSession.live()?.selection(result)
+#endif
         switch result {
         case .found(let selection):
             guard PasteboardContentClassifier.hasVisibleText(in: selection.text) else {

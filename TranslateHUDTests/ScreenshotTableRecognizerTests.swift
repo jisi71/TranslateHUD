@@ -303,3 +303,27 @@ final class ScreenshotTableRecognizerTests: XCTestCase {
         }
     }
 }
+
+extension ScreenshotTableRecognizerTests {
+    func testPartialRulesJoinWrappedTextOnlyWithinItsCell() throws {
+        func line(_ value: String, _ x: CGFloat, _ y: CGFloat) -> OCRService.Line {
+            .init(text: value, normalizedBox: CGRect(x: x, y: y, width: 0.14, height: 0.04), confidence: 1)
+        }
+        let lines = [
+            line("Team", 0.1, 0.91), line("Task", 0.4, 0.91), line("Notes", 0.7, 0.91),
+            line("North", 0.1, 0.62), line("Build", 0.4, 0.72), line("材料", 0.7, 0.72),
+            line("清单", 0.7, 0.65), line("Review", 0.4, 0.48), line("on site", 0.7, 0.48),
+            line("South", 0.1, 0.2), line("Ship", 0.4, 0.2), line("by train", 0.7, 0.2)
+        ]
+        let rules = [CGRect(x: 0, y: 0.84, width: 1, height: 0.002),
+                     CGRect(x: 0.3, y: 0.56, width: 0.7, height: 0.002),
+                     CGRect(x: 0, y: 0.34, width: 1, height: 0.002)]
+        let table = try XCTUnwrap(ScreenshotTableRecognizer.ruledTable(lines: lines.reversed(), rules: rules))
+        XCTAssertEqual(table.rows, [["Team", "Task", "Notes"], ["North", "Build", "材料清单"],
+                                    ["", "Review", "on site"], ["South", "Ship", "by train"]])
+        XCTAssertEqual(table.spans, [.init(row: 1, column: 0, rowCount: 2, columnCount: 1)])
+        XCTAssertNil(ScreenshotTableRecognizer.ruledTable(lines: lines, rules: []))
+        XCTAssertNil(ScreenshotTableRecognizer.ruledTable(lines: lines + [line("crossing", 0.4, 0.55)], rules: rules))
+        XCTAssertNil(ScreenshotTableRecognizer.ruledTable(lines: Array(lines.dropLast()), rules: rules))
+    }
+}

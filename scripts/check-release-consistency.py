@@ -47,7 +47,7 @@ def setting(project: str, name: str) -> str:
     return values[0].strip("\"'")
 
 
-def validate(root: Path, appcast: Path, download_base: str) -> list[str]:
+def validate(root: Path, appcast: Path, download_base: str, *, pending=False) -> list[str]:
     project = (root / "project.yml").read_text(encoding="utf-8")
     version = setting(project, "MARKETING_VERSION")
     build = setting(project, "CURRENT_PROJECT_VERSION")
@@ -75,19 +75,23 @@ def validate(root: Path, appcast: Path, download_base: str) -> list[str]:
     dmg_names = re.findall(rf"TranslateHUD-({VERSION})\.dmg", readme)
     check(bool(dmg_names) and all(value == version for value in dmg_names), f"README.md 的 DMG 文件名应使用 {version}")
 
-    for path in ("website/index.html", "website/privacy/index.html"):
+    for path, build_label in (
+        ("website/index.html", "构建"),
+        ("website/en/index.html", "Build"),
+        ("website/privacy/index.html", None),
+    ):
         site = Website((root / path).read_text(encoding="utf-8"))
         check(bool(site.download_links) and all(url == dmg for url in site.download_links),
               f"{path} 的 DMG 链接应为 {dmg}")
         check(site.download_scripts == [[version]], f"{path} 的 download.js 版本参数应为 {version}")
-        if path == "website/index.html":
+        if build_label is not None:
             labels = [line for line in site.text if re.fullmatch(rf"v{VERSION}", line)]
             check(labels == [f"v{version}"], f"{path} 的首页版本应为 v{version}")
             installs = [match.groups() for line in site.text if (
                 match := re.match(rf"^v({VERSION}) · (构建|Build) ([0-9]+)\b", line)
             )]
-            check(sorted(installs) == sorted([(version, "构建", build), (version, "Build", build)]),
-                  f"{path} 的中英文安装版本和构建号应为 {version} / {build}")
+            check(installs == [(version, build_label, build)],
+                  f"{path} 的安装版本和构建号应为 {version} / {build}")
 
     script = (root / "website/js/download.js").read_text(encoding="utf-8")
     runtime_links = re.findall(r"""^\s*(?:var|const|let)\s+DOWNLOAD_URL\s*=\s*["']([^"']+)["']""", script, re.MULTILINE)
@@ -101,6 +105,20 @@ def validate(root: Path, appcast: Path, download_base: str) -> list[str]:
         errors.append(f"{appcast.name} 缺少发布条目")
         return errors
     namespace = {"sparkle": SPARKLE_NS}
+    if pending:
+        # A pre-notarization build still has the last public feed. Validate the old
+        # enclosure separately. The actual package must pass the strict default below.
+        prior = item.findtext("sparkle:shortVersionString", "", namespace).strip()
+        prior_build = item.findtext("sparkle:version", "", namespace).strip()
+        check(bool(re.fullmatch(VERSION, prior) and prior_build.isdigit()
+                   and int(prior_build) < int(build)
+                   and tuple(map(int, prior.split("."))) < tuple(map(int, version.split(".")))),
+              f"{appcast.name} 的最新版本和构建号必须低于待公证版本")
+        check((root / "docs/releases" / f"v{version}.md").is_file(), "待公证版本缺少更新说明")
+        prior_url = download_url(download_base, prior, f"TranslateHUD-{prior}.zip")
+        enclosure = item.find("enclosure")
+        check(enclosure is not None and enclosure.get("url") == prior_url, f"{appcast.name} 的更新 ZIP 应为 {prior_url}")
+        return errors
     check(item.findtext("sparkle:shortVersionString", "", namespace).strip() == version
           and item.findtext("sparkle:version", "", namespace).strip() == build,
           f"{appcast.name} 的最新版本和构建号应为 {version} / {build}")
@@ -114,9 +132,11 @@ def main() -> int:
     parser.add_argument("--root", type=Path, default=ROOT, help="要核对的仓库根目录")
     parser.add_argument("--appcast", type=Path, help="候选订阅文件，默认使用仓库根目录的 appcast.xml")
     parser.add_argument("--download-base", default=DEFAULT_DOWNLOAD_BASE, help="更新 ZIP 的下载前缀")
+    parser.add_argument("--pre-package", action="store_true", help="仅核对拟发布资料与上一版订阅，不能替代成品校验")
     args = parser.parse_args()
     try:
-        errors = validate(args.root, args.appcast or args.root / "appcast.xml", args.download_base)
+        errors = validate(args.root, args.appcast or args.root / "appcast.xml", args.download_base,
+                          pending=args.pre_package)
     except (OSError, ValueError, ET.ParseError) as error:
         errors = [str(error)]
 
@@ -124,7 +144,8 @@ def main() -> int:
         for error in errors:
             print(error, file=sys.stderr)
         return 1
-    print("版本、官网 DMG 链接、README 和 Sparkle 订阅一致。")
+    print("已核对拟发布版本和旧订阅，尚未验收成品。" if args.pre_package else
+          "版本、官网 DMG 链接、README 和 Sparkle 订阅一致。")
     return 0
 
 

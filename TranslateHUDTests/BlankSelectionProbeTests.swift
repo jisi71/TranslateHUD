@@ -23,7 +23,8 @@ final class BlankSelectionProbeTests: XCTestCase {
         let popup = FloatingTranslationPopover(
             original: original, progress: progress,
             termProgress: TermExplanationProgress(explainer: FailingTermExplainer(message: "unused"), texts: [original]),
-            rectTopLeft: nil, fallbackPoint: NSPoint(x: 500, y: 800)
+            rectTopLeft: nil, fallbackPoint: NSPoint(x: 500, y: 800),
+            dismissEvents: ControlledPanelEvents()
         )
         popup.show()
         defer { popup.close() }
@@ -41,6 +42,7 @@ final class BlankSelectionProbeTests: XCTestCase {
             return view.subviews.lazy.compactMap(textField).first
         }
         for _ in 0..<100 {
+            try requireLivePanel(window, during: "selection translation")
             content.layoutSubtreeIfNeeded()
             if case .success = progress.state, let field = textField(in: content), field.visibleRect.height > 12 { break }
             try await Task.sleep(for: .milliseconds(20))

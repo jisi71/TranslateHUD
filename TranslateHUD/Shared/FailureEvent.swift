@@ -52,6 +52,24 @@ struct FailureEvent: Equatable, Sendable {
     var httpStatus: Int?
     var summary: String?
 
+    /// Expose only allow-listed categories and numeric error codes to an explicit user report.
+    static func feedbackDiagnostic(_ error: Error) -> (category: String, http: Int, network: Int) {
+        let info = FailureClassification.classify(error)
+        let code = info?.httpStatus ?? 0
+        let network = error as NSError
+        let category = info.flatMap { categories.contains($0.category) ? $0.category : nil } ?? "unknown"
+        return (category, (100...599).contains(code) ? code : 0,
+                network.domain == NSURLErrorDomain && (-9999 ... -1).contains(network.code) ? network.code : 0)
+    }
+
+#if TRANSLATEHUD_LOCAL_FAILURES
+    // Reuse only the classification. No device, account or network metadata is built.
+    static func localCategory(_ error: Error) -> String? { FailureClassification.classify(error)?.category }
+    static func localSelectionCategory(_ result: SelectionFetchResult) -> String? {
+        FailureClassification.classifySelection(result)?.category
+    }
+
+#endif
     static func make(error: Error, meta: FailureReportMeta) -> FailureEvent? {
         guard let draft = FailureClassification.classify(error) else { return nil }
         var event = assemble(draft, meta: meta)

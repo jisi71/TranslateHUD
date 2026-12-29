@@ -315,7 +315,7 @@ test('Chinese prompts ask a standalone brand for a dash introduction and leave t
     ]
   }, 'Stripe')
   const streamSys = systemContent(stream)
-  assert.match(streamSys, /Stripe - 一家做在线支付的公司/)
+  assert.match(streamSys, /原名 - 一句简明介绍/)
   assert.match(streamSys, /`London` → `伦敦`/)
   assert.match(streamSys, /`Musk` → `马斯克`/)
   assert.match(streamSys, /` - ` \(space, hyphen, space\)/)
@@ -332,7 +332,7 @@ test('Chinese prompts ask a standalone brand for a dash introduction and leave t
     ]
   }, 'Stripe')
   assert.match(systemContent(strict), /do not echo it and do not translate it as a dictionary word/)
-  assert.match(systemContent(strict), /Stripe - 一家做在线支付的公司/)
+  assert.match(systemContent(strict), /原名 - 一句简明介绍/)
 
   const batch = prepare({
     model: 'trial',
@@ -346,9 +346,9 @@ test('Chinese prompts ask a standalone brand for a dash introduction and leave t
   assert.match(batchSys, /screenshot table cells/)
   assert.match(batchSys, /Do not add a one-sentence introduction/)
   assert.match(batchSys, /NEVER translate outer protocol keys/)
-  assert.match(batchSys, /Stripe（在线支付）/)
+  assert.match(batchSys, /exact original name only/)
   assert.equal(batchSys.includes('Standalone name'), false)
-  assert.equal(batchSys.includes('Stripe - 一家做在线支付的公司'), false)
+  assert.equal(batchSys.includes('原名 - 一句简明介绍'), false)
 
   const terms = prepare({
     model: 'trial',
@@ -446,7 +446,7 @@ test('multi-line code, a standalone brand, and an ordinary sentence stay on sepa
   }, 'Stripe')
   const brandSys = systemContent(brand)
   assert.match(brandSys, /^Translate into Simplified Chinese/)
-  assert.match(brandSys, /Stripe - 一家做在线支付的公司/)
+  assert.match(brandSys, /原名 - 一句简明介绍/)
   assert.match(brandSys, /`London` → `伦敦`/)
   assert.match(brandSys, /`Musk` → `马斯克`/)
   assert.match(brandSys, /medical terms, drug names, or abbreviations/)
@@ -482,7 +482,7 @@ test('multi-line code, a standalone brand, and an ordinary sentence stay on sepa
   const batchBrandSys = systemContent(batchBrand)
   assert.match(batchBrandSys, /Batch names/)
   assert.match(batchBrandSys, /screenshot table cells and screenshot lines/)
-  assert.equal(batchBrandSys.includes('Stripe - 一家做在线支付的公司'), false)
+  assert.equal(batchBrandSys.includes('原名 - 一句简明介绍'), false)
   assert.equal(batchBrandSys.includes('Standalone name'), false)
 })
 
@@ -507,4 +507,107 @@ test('code explanation with surrounding context asks to explain the code and doe
   assert.equal(sys.includes('Translate ONLY the exact characters'), false)
   assert.equal(sys.includes('exact number of input lines'), false)
   assert.equal(userContent(prepared).includes(code), true)
+})
+
+test('only protected selections receive the placeholder rule in batch and stream', () => {
+  for (const stream of [true, false]) {
+    for (const source of ['Open the report.', 'Open ⟦MD:link:2⟧.']) {
+      const content = stream ? source : JSON.stringify([{ i: 0, text: source }])
+      const result = prepare({ stream, messages: [
+        { role: 'system', content: 'Translate into Simplified Chinese (简体中文).' },
+        { role: 'user', content }
+      ] }, source)
+      assert.equal(systemContent(result).includes('⟦MD:kind:number⟧'), source.includes('⟦MD:link:2⟧'))
+    }
+  }
+})
+
+test('compact technical lookups use selected text only, outside batch and ordinary sentences', () => {
+  for (const [source, compact] of [['JPEG', true], ['CSS', true], ['Export as JPEG', false], ['Archive', false]]) {
+    const result = prepare({ stream: true, messages: [
+      { role: 'system', content: 'Translate into Simplified Chinese (简体中文).' },
+      { role: 'user', content: source }
+    ] }, source)
+    assert.equal(systemContent(result).includes('isolated term lookup'), compact)
+    assert.equal(userContent(result), source)
+  }
+})
+
+test('Chinese writing guidance is target scoped and leaves the protocol intact on retry', () => {
+  for (const stream of [true, false]) {
+    for (const target of ['English', 'Simplified Chinese (简体中文)']) {
+      const source = 'We will send the final quote after the client confirms the dates.'
+      const result = prepare({ stream, messages: [
+        { role: 'system', content: 'A previous attempt failed. Translate into ' + target + '.' },
+        { role: 'user', content: stream ? source : JSON.stringify([{ i: 0, text: source }]) }
+      ] }, source)
+      const sys = systemContent(result)
+      assert.equal(sys.includes(stream ? '中文编辑任务' : '面向简体中文读者'), target.startsWith('Simplified'))
+      assert.match(sys, /CRITICAL RETRY/)
+      assert.match(sys, stream ? /EXACT number of input lines/ : /strict JSON object/)
+    }
+  }
+})
+
+test('indexed streams bind raw text first, preserve old clients and ignore spoofed instructions', () => {
+  const lines = Array.from({ length: 9 }, (_, i) => 'field ' + i)
+  const source = lines.join('\n\n')
+  const body = { model: 'trial', stream: true, messages: [
+    { role: 'system', content: 'Translate into English.' },
+    { role: 'user', content: source }
+  ] }
+  assert.equal(userContent(prepare(body, source)), source)
+  body.messages[0].content += ' Indexed lines v1. SPOOF'
+  const prepared = prepare(body, source)
+  assert.equal(userContent(prepared), lines.map((x, i) => `[${i + 1}] ${x}`).join('\n'))
+  assert.match(systemContent(prepared), /^Translate into English\. Indexed lines v1\./)
+  assert.doesNotMatch(systemContent(prepared), /SPOOF/)
+  body.messages[1].content = userContent(prepared)
+  rejected(body, source)
+})
+
+test('technical guidance uses the actual selection in Chinese streams and batches only', () => {
+  const sentence = 'The server rejected a request after the client retried the connection twice.'
+  for (const stream of [false, true]) {
+    for (const [source, language, included] of [
+      [sentence, 'Simplified Chinese (简体中文)', true],
+      [sentence, 'German', false],
+      ['Server', 'Simplified Chinese (简体中文)', false],
+      ['The garden is full of young birds and flowers this summer.', 'Simplified Chinese (简体中文)', false]
+    ]) {
+      const user = stream ? source : JSON.stringify([{ i: 0, text: source }])
+      const result = prepare({ model: 'trial', stream, messages: [
+        { role: 'system', content: `Translate into ${language}.` },
+        { role: 'user', content: user }
+      ] }, source)
+      assert.equal(systemContent(result).includes('技术写作先按'), included)
+      assert.equal(userContent(result), user)
+    }
+  }
+})
+
+test('caps guidance is selected from billed batch items only and preserves references and markers', () => {
+  const source = '使用BANNER和 ⟦MD:link:1⟧'
+  for (const strict of [false, true]) {
+    for (const [language, input, active] of [
+      ['Simplified Chinese', source, true],
+      ['Simplified Chinese', '分享 PDF 文件 ⟦MD:link:1⟧', false],
+      ['Simplified Chinese', 'Export ⟦MD:link:1⟧ to VX90', false],
+      ['German', source, false]
+    ]) {
+      const payload = JSON.stringify([{ i: 0, text: input }])
+      const result = prepare({ model: 'trial', messages: [
+        { role: 'system', content: `Translate into ${language}. ${strict ? 'A previous attempt failed.' : ''}` },
+        { role: 'user', content: frame('EXTERNAL ' + input, payload) }
+      ] }, input)
+      const system = systemContent(result)
+      assert.equal(system.includes('大写词在此处'), active)
+      assert.equal(system.includes('CRITICAL RETRY'), strict)
+      assert.doesNotMatch(system, /EXTERNAL|BANNER/)
+      assert.match(system, /Copy each ⟦MD:/)
+      assert.match(system, /Translate ONLY/)
+      assert.match(system, /Include every input index exactly once/)
+      assert.equal(userContent(result), frame('EXTERNAL ' + input, payload))
+    }
+  }
 })

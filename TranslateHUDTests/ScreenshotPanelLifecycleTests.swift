@@ -11,8 +11,9 @@ final class ScreenshotPanelLifecycleTests: XCTestCase {
         try XCTUnwrap(NSApp.windows.first { $0.identifier?.rawValue == "screenshot-translation-panel" && $0.isVisible })
     }
 
-    private func waitUntil(_ done: () -> Bool) async throws {
+    private func waitUntil(in window: NSWindow? = nil, _ done: () -> Bool) async throws {
         for _ in 0..<500 {
+            if let window { try requireLivePanel(window, during: "screenshot recognition or rendering") }
             if done() { return }
             try await Task.sleep(for: .milliseconds(20))
         }
@@ -46,7 +47,7 @@ final class ScreenshotPanelLifecycleTests: XCTestCase {
         var finish: CheckedContinuation<Void, Never>?
         var requests: [String] = []
         let result = ScreenshotFlow.openCaptured(image: NSImage(size: NSSize(width: 400, height: 300)),
-                                                 mouseLocation: pointer, prepare: { text in
+                                                 mouseLocation: pointer, dismissEvents: ControlledPanelEvents(), prepare: { text in
             requests.append(text)
             return .ready(.init(translator: PanelLifecycleTranslator(), explainer: FailingTermExplainer(message: "unused")))
         }, recognize: { _, source in
@@ -74,7 +75,8 @@ final class ScreenshotPanelLifecycleTests: XCTestCase {
 
     func testQRCodeOnlyUsesTranslationPanelWithEmptySourceAndNoAccountRequest() async throws {
         var requestCount = 0
-        let result = ScreenshotFlow.openCaptured(image: try image(withText: false), prepare: { _ in
+        let result = ScreenshotFlow.openCaptured(image: try image(withText: false),
+                                                  dismissEvents: ControlledPanelEvents(), prepare: { _ in
             requestCount += 1
             return .blocked(title: "must not run", message: "must not run")
         })
@@ -99,19 +101,21 @@ final class ScreenshotPanelLifecycleTests: XCTestCase {
 
     func testMixedQRCodeAndTextShareWindowAndNeverTranslateThePayload() async throws {
         var requests: [String] = []
-        let result = ScreenshotFlow.openCaptured(image: try image(withText: true), prepare: { text in
+        let result = ScreenshotFlow.openCaptured(image: try image(withText: true),
+                                                  dismissEvents: ControlledPanelEvents(), prepare: { text in
             requests.append(text)
             return .ready(.init(translator: PanelLifecycleTranslator(), explainer: FailingTermExplainer(message: "unused")))
         })
         defer { result.window.dismiss() }
-        let id = try panel().windowNumber
-        try await waitUntil { if case .success = result.source.progress.state { return !result.source.isRecognizing }; return false }
+        let window = try panel()
+        let id = window.windowNumber
+        try await waitUntil(in: window) { if case .success = result.source.progress.state { return !result.source.isRecognizing }; return false }
         XCTAssertEqual(requests.count, 1)
         XCTAssertTrue(try XCTUnwrap(requests.first).contains("Please restart"))
         XCTAssertFalse(requests.joined().contains(payload))
         XCTAssertFalse(result.source.plan.originalMarkdown.contains(payload))
         XCTAssertFalse(result.source.progress.sourceDraft?.isEmpty == true)
-        try await waitUntil { result.window.contentTextSnapshot().contains { $0.contains("Please restart") } }
+        try await waitUntil(in: window) { result.window.contentTextSnapshot().contains { $0.contains("Please restart") } }
         XCTAssertTrue(result.source.resultText.contains(payload))
         XCTAssertTrue(result.source.resultText.contains("译"))
         XCTAssertEqual(try panel().windowNumber, id)
@@ -129,6 +133,7 @@ final class ScreenshotPanelLifecycleTests: XCTestCase {
         let result = ScreenshotFlow.openCaptured(
             image: NSImage(size: NSSize(width: 400, height: 300)),
             mouseLocation: NSPoint(x: screen.minX + 70, y: screen.maxY - 90),
+            dismissEvents: ControlledPanelEvents(),
             prepare: { source in
                 requests.append(source)
                 return .ready(.init(translator: TestScreenshotStream(stream: feed.stream),
@@ -289,7 +294,8 @@ final class ScreenshotPanelLifecycleTests: XCTestCase {
         var finish: CheckedContinuation<Void, Never>?
         var finished = false
         var requests = 0
-        let result = ScreenshotFlow.openCaptured(image: NSImage(size: NSSize(width: 100, height: 100)), prepare: { _ in
+        let result = ScreenshotFlow.openCaptured(image: NSImage(size: NSSize(width: 100, height: 100)),
+                                                  dismissEvents: ControlledPanelEvents(), prepare: { _ in
             requests += 1
             return .blocked(title: "must not run", message: "must not run")
         }, recognize: { _, source in

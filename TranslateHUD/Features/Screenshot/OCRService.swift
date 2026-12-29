@@ -94,8 +94,17 @@ enum OCRService {
         try await recognize(image: image, detectStyles: false).lines
     }
 
+    static func recognizePlain(cgImage: CGImage) async throws -> [Line] {
+        try await recognize(cg: cgImage, detectStyles: false, automaticallyDetectsLanguage: true).lines
+    }
+
     static func recognizeTableText(image: NSImage) async throws -> [Line] {
-        try await recognize(image: image, detectStyles: false, automaticallyDetectsLanguage: false).lines
+        guard let cg = cgImage(from: image) else { throw OCRError.noCGImage }
+        return try await recognizeTableText(cgImage: cg)
+    }
+
+    static func recognizeTableText(cgImage: CGImage) async throws -> [Line] {
+        try await recognize(cg: cgImage, detectStyles: false, automaticallyDetectsLanguage: false).lines
     }
 
     struct Recognition {
@@ -157,7 +166,7 @@ enum OCRService {
             }
         }
         guard !empty.isEmpty else { return (table, false) }
-        let readings = await tableCellReadings(image: image, table: table, cells: empty)
+        let readings = await tableCellReadings(image: image, table: table, cells: empty, emptyCheck: true)
         return mergeEmptyCellReadings(table: table, cells: empty, readings: readings)
     }
 
@@ -184,12 +193,34 @@ enum OCRService {
         let column: Int
     }
 
-    static func tableCellReadings(image: NSImage, table: ScreenshotTable, cells: [TableCell]) async -> [String?] {
+    /// The cell OCR below rejects text in the outer 3%. Inspect every
+    /// remaining pixel at native resolution, including faint and colored ink.
+    /// On doubt or a large allocation, keep the existing recognition path.
+    static func hasBlankInterior(_ image: CGImage) -> Bool {
+        let w = image.width, h = image.height
+        guard w >= 16, h >= 16, w <= 4096, h <= 4096, w * h <= 1_000_000,
+              let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8,
+                                      bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let buffer = context.data else { return false }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        let pixels = buffer.assumingMemoryBound(to: UInt32.self)
+        let dx = Int(Double(w) * 0.03), dy = Int(Double(h) * 0.03)
+        let background = pixels[dy * w + dx]
+        for y in dy..<(h - dy) {
+            for x in dx..<(w - dx) where pixels[y * w + x] != background { return false }
+        }
+        return true
+    }
+
+    static func tableCellReadings(image: NSImage, table: ScreenshotTable, cells: [TableCell],
+                                  emptyCheck: Bool = false) async -> [String?] {
+        let metrics = ScreenshotOCRMetrics.current
         guard cells.count <= 16, let cg = cgImage(from: image) else { return Array(repeating: nil, count: cells.count) }
         return await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
-                let context = CIContext(options: [.useSoftwareRenderer: true])
-                let output: [String?] = cells.map { cell in
+                var context: CIContext?
+                func read(_ cell: TableCell) -> String? {
                     guard table.cellRects.indices.contains(cell.row), table.cellRects[cell.row].indices.contains(cell.column),
                           let rect = table.cellRects[cell.row][cell.column] else { return nil }
                     let pixels = CGRect(x: rect.minX * CGFloat(cg.width), y: (1 - rect.maxY) * CGFloat(cg.height),
@@ -197,9 +228,16 @@ enum OCRService {
                     guard let crop = cg.cropping(to: pixels), crop.width >= 4, crop.height >= 4 else {
                         return nil
                     }
+                    if emptyCheck && hasBlankInterior(crop) {
+                        metrics?.count("blankSkipped")
+                        // Empty text represents a confirmed blank. Nil signals an
+                        // inconclusive read and would raise a spurious warning.
+                        return ""
+                    }
+                    if context == nil { context = CIContext(options: [.useSoftwareRenderer: true]) }
                     let scale = min(4, max(1, 1_200 / CGFloat(max(crop.width, crop.height))))
                     let enlarged = CIImage(cgImage: crop).transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-                    guard let processed = context.createCGImage(enlarged, from: enlarged.extent) else {
+                    guard let processed = context?.createCGImage(enlarged, from: enlarged.extent) else {
                         return nil
                     }
                     let request = VNRecognizeTextRequest()
@@ -207,6 +245,7 @@ enum OCRService {
                     request.usesLanguageCorrection = false
                     request.automaticallyDetectsLanguage = false
                     request.recognitionLanguages = ["zh-Hans", "zh-Hant", "en-US", "ja-JP", "ko-KR"]
+                    metrics?.count(emptyCheck ? "empty" : "conflict")
                     guard (try? VNImageRequestHandler(cgImage: processed).perform([request])) != nil else {
                         return nil
                     }
@@ -237,9 +276,27 @@ enum OCRService {
                     let ordered = lines.flatMap { $0.sorted { $0.0.minX < $1.0.minX } }
                     return ordered.map(\.1).reduce("") { ScreenshotPlainText.join($0, $1) }
                 }
+                let output = collectCellReadings(table: table, cells: cells, emptyCheck: emptyCheck, read: read)
                 continuation.resume(returning: output)
             }
         }
+    }
+
+    /// For an unmerged table, resolveConflicts can only flag the table for
+    /// review. Once that is certain, later conflict reads cannot change its
+    /// content or the notice. Never short-circuit recoverable cells.
+    static func collectCellReadings(table: ScreenshotTable, cells: [TableCell], emptyCheck: Bool,
+                                    read: (TableCell) -> String?) -> [String?] {
+        var output = Array<String?>(repeating: nil, count: cells.count)
+        for (index, cell) in cells.enumerated() {
+            output[index] = read(cell)
+            if emptyCheck || table.hasMergedCells { continue }
+            guard let text = output[index], table.rows.indices.contains(cell.row),
+                  table.rows[cell.row].indices.contains(cell.column),
+                  ScreenshotTableReconciler.agreesWithFocusedOCR(table.rows[cell.row][cell.column], text)
+            else { break }
+        }
+        return output
     }
 
     static func textRequest(automaticallyDetectsLanguage: Bool = true) -> VNRecognizeTextRequest {
@@ -258,7 +315,11 @@ enum OCRService {
     private static func recognize(image: NSImage, detectStyles: Bool,
                                   automaticallyDetectsLanguage: Bool = true) async throws -> Recognition {
         guard let cg = cgImage(from: image) else { throw OCRError.noCGImage }
+        return try await recognize(cg: cg, detectStyles: detectStyles, automaticallyDetectsLanguage: automaticallyDetectsLanguage)
+    }
 
+    private static func recognize(cg: CGImage, detectStyles: Bool,
+                                  automaticallyDetectsLanguage: Bool) async throws -> Recognition {
         return try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Recognition, Error>) in
             DispatchQueue.global(qos: .userInitiated).async {
                 let request = textRequest(automaticallyDetectsLanguage: automaticallyDetectsLanguage)

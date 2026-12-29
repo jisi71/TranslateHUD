@@ -2,6 +2,7 @@
 """Exercise the offline release check in copies of the release files."""
 
 from pathlib import Path
+import os
 import re
 import shutil
 import subprocess
@@ -14,9 +15,11 @@ from update_appcast import DEFAULT_DOWNLOAD_BASE, SPARKLE_NS
 
 
 SCRIPTS = Path(__file__).resolve().parent
+HOMEPAGES = ("website/index.html", "website/en/index.html")
+DOWNLOAD_PAGES = (*HOMEPAGES, "website/privacy/index.html")
 FILES = (
     "project.yml", "README.md", "appcast.xml", "docs/updates.md",
-    "website/index.html", "website/privacy/index.html", "website/js/download.js",
+    *DOWNLOAD_PAGES, "website/js/download.js",
 )
 
 
@@ -29,10 +32,14 @@ class ReleaseConsistencyTests(unittest.TestCase):
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(SCRIPTS.parent / name, path)
+        self.pending = os.environ.get("TRANSLATEHUD_CI_PRE_PACKAGE") == "1"
+        if self.pending:
+            shutil.copytree(SCRIPTS.parent / "docs/releases", self.root / "docs/releases")
 
     def run_check(self, *args, error=None):
         result = subprocess.run(
-            [sys.executable, str(SCRIPTS / "check-release-consistency.py"), "--root", str(self.root), *args],
+            [sys.executable, str(SCRIPTS / "check-release-consistency.py"), "--root", str(self.root),
+             *(["--pre-package"] if self.pending else []), *args],
             text=True, capture_output=True,
         )
         output = result.stdout + result.stderr
@@ -48,6 +55,15 @@ class ReleaseConsistencyTests(unittest.TestCase):
         self.assertEqual(count, 1, f"{name} missing {pattern}")
         path.write_text(new, encoding="utf-8")
 
+    def check_page_drift(self, pages, pattern, replacement, message):
+        for name in pages:
+            with self.subTest(name=name):
+                try:
+                    self.replace(name, pattern, replacement)
+                    self.run_check(error=f"{name} 的{message}")
+                finally:
+                    shutil.copyfile(SCRIPTS.parent / name, self.root / name)
+
     def test_current_release(self):
         self.run_check()
 
@@ -60,22 +76,36 @@ class ReleaseConsistencyTests(unittest.TestCase):
         self.run_check(error="README.md 的更新说明")
 
     def test_download_links_on_both_pages(self):
-        for name in ("website/index.html", "website/privacy/index.html"):
-            with self.subTest(name=name):
-                self.replace(name, r"releases/download/v[0-9.]+/", "releases/download/v0.0.0/")
-                self.run_check(error=f"{name} 的 DMG 链接")
+        # The JSON-LD downloadUrl precedes the actual button on both homepages.
+        self.check_page_drift(DOWNLOAD_PAGES, r'(href="[^"]*/releases/download/)v[0-9.]+/',
+                              r"\g<1>v0.0.0/", " DMG 链接")
 
     def test_homepage_install_label_drift(self):
-        self.replace("website/index.html", r"Build [0-9]+ · Notarized", "Build 999999 · Notarized")
-        self.run_check(error="中英文安装版本和构建号")
+        self.check_page_drift(HOMEPAGES, r"((?:构建|Build) )[0-9]+ ·", r"\g<1>999999 ·", "安装版本和构建号")
+
+    def test_homepage_install_version_drift(self):
+        self.check_page_drift(HOMEPAGES, r"v[0-9.]+ · (?=构建|Build)", "v0.0.0 · ", "安装版本和构建号")
+
+    def test_homepage_version_drift(self):
+        self.check_page_drift(HOMEPAGES, r'(<p class="compatibility">)v[0-9.]+', r"\g<1>v0.0.0", "首页版本")
+
+    def test_missing_homepage(self):
+        for name in HOMEPAGES:
+            with self.subTest(name=name):
+                path = self.root / name
+                path.unlink()
+                try:
+                    self.run_check(error=name)
+                finally:
+                    shutil.copyfile(SCRIPTS.parent / name, path)
 
     def test_script_overrides_static_links(self):
         self.replace("website/js/download.js", r"TranslateHUD-[0-9.]+\.dmg", "TranslateHUD-0.0.0.dmg")
         self.run_check(error="website/js/download.js 的 DOWNLOAD_URL")
 
     def test_script_cache_parameter_drift(self):
-        self.replace("website/privacy/index.html", r"download\.js\?v=[0-9.]+", "download.js?v=0.0.0")
-        self.run_check(error="website/privacy/index.html 的 download.js 版本参数")
+        self.check_page_drift(DOWNLOAD_PAGES, r"download\.js\?v=[0-9.]+", "download.js?v=0.0.0",
+                              " download.js 版本参数")
 
     def test_empty_feed(self):
         (self.root / "appcast.xml").write_text("<rss><channel /></rss>", encoding="utf-8")

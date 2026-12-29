@@ -255,7 +255,7 @@ extension ScreenshotDirectTranslationTests {
                 observer = nil
             }
             let opened = ScreenshotFlow.openResult(image: image, plan: plan, recognitionNotice: nil,
-                prepare: { _ in .ready(.init(translator: DirectTranslationStub(recorder: recorder),
+                dismissEvents: ControlledPanelEvents(), prepare: { _ in .ready(.init(translator: DirectTranslationStub(recorder: recorder),
                                              explainer: FailingTermExplainer(message: "unused"))) },
                 beforeStart: observer)
             defer { opened.window.dismiss() }

@@ -4,3 +4,8 @@
 // 通过环境变量 XCODE_XCCONFIG_FILE 把本文件传给 xcodebuild，使含 SPM 包在内的
 // 全部 target 改为整体编译（wholemodule），从而生成这些符号。不改动第三方源码。
 SWIFT_COMPILATION_MODE = wholemodule
+
+// Unit-test host only. Its settings and system credential adapter must be
+// isolated before SwiftUI constructs the menu bar or initializes shared stores.
+TRANSLATEHUD_TEST_SUFFIX = .XCTestHost
+TRANSLATEHUD_TEST_CONDITION = TRANSLATEHUD_OFFLINE_TEST_HOST

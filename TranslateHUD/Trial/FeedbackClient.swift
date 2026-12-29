@@ -306,33 +306,95 @@ extension TrialAccountStore {
     }
 }
 
+extension FeedbackImagePrep {
+    // Render fresh pixels in memory only when opening the preview. Do not forward
+    // source metadata, local filenames or a second capture of the current screen.
+    @MainActor
+    static func quickJPEG(_ image: NSImage) -> Data? {
+        let size = pixelSize(of:image)
+        guard size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0 else { return nil }
+        let options: [(CGFloat, CGFloat)] = [(1600,0.82),(1400,0.68),(1152,0.62),(900,0.55),(650,0.52)]
+        for (cap, quality) in options {
+            if let bytes = render(image,pixelSize:size,longestCap:cap,quality:quality),
+               !bytes.isEmpty, bytes.count <= 150 * 1024 {
+                return bytes
+            }
+        }
+        return nil
+    }
+}
+
 struct QualityFeedbackSnapshot: Sendable {
     let resultID: String
     let owner: QualityFeedbackOwner
     let body: Data
     let digest: String
+    let requiresQuickSupport: Bool
+
+    static func warningFields(_ warning: TranslationSoftWarning, ownerID: String) -> [String:Any] {
+        ["schemaVersion":1, "resultID":warning.resultID.uuidString.lowercased(), "ownerID":ownerID,
+         "sourceItems":warning.sourceItems, "providerCandidates":warning.providerCandidates,
+         "displaySources":warning.displaySources, "displayCandidates":warning.outputs,
+         "target":warning.target.rawValue, "itemFailures":warning.itemFailures.map { $0.map { String(describing:$0) } },
+         "additionalFailures":warning.additionalFailures.map { String(describing:$0) },
+         "appVersion":warning.appVersion, "origin":warning.origin, "providerModel":warning.providerModel]
+    }
+
+    static func warningPreview(_ warning: TranslationSoftWarning, english: Bool) -> String {
+        func label(_ zh: String, _ en: String) -> String { english ? en : zh }
+        var lines = [label("入口","Source") + " · " + warning.origin,
+                     label("模型","Model") + " · " + warning.providerModel]
+        for (i, item) in zip(warning.sourceItems, warning.providerCandidates).enumerated() {
+            let flags = warning.itemFailures.indices.contains(i) ? warning.itemFailures[i].map { String(describing:$0) } : []
+            lines += ["",label("原文","Original") + " \(i+1)", item.0, label("候选译文","Candidate"), item.1,
+                      "QC · " + flags.joined(separator:", ")]
+        }
+        for (i,pair) in zip(warning.displaySources,warning.outputs).enumerated() {
+            lines += ["",label("浮窗原文","Displayed source") + " \(i+1)", pair.0, label("浮窗译文","Displayed translation"),pair.1]
+        }
+        lines.append("QC · " + warning.additionalFailures.map { String(describing:$0) }.joined(separator:", "))
+        return lines.joined(separator:"\n")
+    }
 
     init(warning: TranslationSoftWarning, owner: QualityFeedbackOwner) throws {
-        guard warning.hasOnlySoftFailures else { throw QualityFeedbackError.unavailable }
-        let id = warning.resultID.uuidString.lowercased()
-        let payload: [String: Any] = [
-            "schemaVersion": 1, "resultID": id, "ownerID": owner.accountID,
-            "sourceItems": warning.sourceItems, "providerCandidates": warning.providerCandidates,
-            "displaySources": warning.displaySources, "displayCandidates": warning.outputs,
-            "target": warning.target.rawValue, "itemFailures": warning.itemFailures.map { $0.map { String(describing: $0) } },
-            "additionalFailures": warning.additionalFailures.map { String(describing: $0) },
-            "appVersion": warning.appVersion, "origin": warning.origin, "providerModel": warning.providerModel
+        try self.init(report: .init(QuickFeedback(warning: warning, owner: owner)),
+                      owner: owner, jpeg: nil, comment: "")
+    }
+
+    init(report: QuickFeedback.Preview, owner: QualityFeedbackOwner, jpeg: Data?, comment: String) throws {
+        guard report.owner == owner, comment.count <= 500, comment.utf8.count <= 8192, !comment.contains("\0"),
+              (jpeg == nil || report.screenshot), report.warning?.hasOnlySoftFailures != false else {
+            throw QualityFeedbackError.unavailable
+        }
+        if let warning = report.warning, jpeg == nil, comment.isEmpty {
+            // Existing installations keep the old receiver contract.
+            try self.init(payload:Self.warningFields(warning,ownerID:owner.accountID),
+                          id:warning.resultID,owner:owner,requiresQuickSupport:false)
+            return
+        }
+        var payload: [String:Any] = [
+            "schemaVersion":2,"resultID":report.id.uuidString.lowercased(),"ownerID":owner.accountID,
+            "origin":report.origin, "content":report.content, "comment":comment, "screenshot":NSNull()
         ]
-        let data = try JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys, .withoutEscapingSlashes])
+        if let jpeg {
+            guard jpeg.count <= 150 * 1024 else { throw QualityFeedbackError.tooLarge }
+            payload["screenshot"] = ["type":"image/jpeg","data":jpeg.base64EncodedString()]
+        }
+        try self.init(payload:payload,id:report.id,owner:owner,requiresQuickSupport:true)
+    }
+
+    private init(payload: [String:Any],id: UUID,owner: QualityFeedbackOwner,requiresQuickSupport: Bool) throws {
+        let data = try JSONSerialization.data(withJSONObject:payload,options:[.sortedKeys,.withoutEscapingSlashes])
         guard data.count <= 256 * 1024 else { throw QualityFeedbackError.tooLarge }
-        resultID = id
+        resultID = id.uuidString.lowercased()
         self.owner = owner
+        self.requiresQuickSupport = requiresQuickSupport
         body = data
-        digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        digest = SHA256.hash(data:data).map { String(format:"%02x",$0) }.joined()
     }
 }
 
-enum QualityFeedbackError: Error { case unavailable, ownerChanged, tooLarge, invalidAck }
+enum QualityFeedbackError: Error { case unavailable, ownerChanged, tooLarge, invalidAck, rejected(Int) }
 struct QualityFeedbackCapability: Decodable, Sendable {
     let schemaVersion: Int
     let enabled: Bool
@@ -341,6 +403,7 @@ struct QualityFeedbackCapability: Decodable, Sendable {
     let hourlyLimit: Int
     let retentionDays: Int
     let contentTrust: String
+    var quickFeedback: Bool? = nil
 }
 private struct QualityFeedbackAck: Decodable {
     let schemaVersion: Int
@@ -398,6 +461,10 @@ struct QualityFeedbackHTTPClient: QualityFeedbackTransport {
         request.httpBody = snapshot.body
         request.setValue(snapshot.digest, forHTTPHeaderField: "X-Feedback-Snapshot")
         let (data, response) = try await session.data(for: request)
+        if let http = response as? HTTPURLResponse, http.url == request.url,
+           [400, 401, 403, 409, 413, 429].contains(http.statusCode) {
+            throw QualityFeedbackError.rejected(http.statusCode)
+        }
         guard let http = response as? HTTPURLResponse, http.statusCode == 200, http.url == request.url, data.count <= 4096,
               let ack = try? JSONDecoder().decode(QualityFeedbackAck.self, from: data),
               ack.schemaVersion == 1, ack.status == "submitted", ack.resultID == snapshot.resultID,
@@ -406,100 +473,229 @@ struct QualityFeedbackHTTPClient: QualityFeedbackTransport {
     }
 }
 
+/// Public builds offer quick reports only to accounts enabled by the receiver.
+/// Internal builds can preview the UI offline. Submission is always authorized
+/// again against the live session and capability, irrespective of this cache.
+@MainActor
+final class FeedbackAvailability: ObservableObject {
+    #if TRANSLATEHUD_DISTRIBUTION
+    static let shared = FeedbackAvailability(transport: QualityFeedbackHTTPClient())
+    #else
+    static let shared = FeedbackAvailability(transport: nil)
+    #endif
+
+    private let transport: (any QualityFeedbackTransport)?
+    @Published private var allowed: QualityFeedbackOwner?
+    private var checked: QualityFeedbackOwner?
+    private var deadline = Date.distantPast
+    private var task: Task<Void, Never>?
+
+    init(transport: (any QualityFeedbackTransport)?) { self.transport = transport }
+
+    func refresh(owner: QualityFeedbackOwner?, token: () -> String?) {
+        guard let transport else { return }
+        if let owner, checked == owner, Date() < deadline { return }
+        task?.cancel()
+        checked = nil
+        allowed = nil
+        guard let owner, let access = token(), !access.isEmpty else { return }
+        checked = owner
+        deadline = Date().addingTimeInterval(30)
+        task = Task { [weak self] in
+            guard let cap = try? await transport.capability(token: access),
+                  !Task.isCancelled, let self, self.checked == owner,
+                  cap.schemaVersion == 1, cap.ownerID == owner.accountID else { return }
+            deadline = Date().addingTimeInterval(600)
+            if cap.enabled && cap.quickFeedback == true { allowed = owner }
+        }
+    }
+
+    enum Entry { case quick, legacy, hidden }
+    func entry(for result: QuickFeedback, current: QualityFeedbackOwner?) -> Entry {
+        if transport == nil { return .quick }
+        guard let current, current == result.owner else { return .hidden }
+        if allowed == current { return .quick }
+        return result.warning == nil ? .hidden : .legacy
+    }
+}
+
 @MainActor
 final class QualityFeedbackPreview: ObservableObject, Identifiable {
-    enum Phase: Equatable { case preview, capabilityUnavailable, ready, submitting, submitted, failed }
+    enum Phase: Equatable { case preview, capabilityUnavailable, adjust, ready, submitting, submitted, failed }
+    let report: QuickFeedback.Preview
     let id: UUID
-    let warning: TranslationSoftWarning
-    let snapshot: QualityFeedbackSnapshot?
+    private let jpeg: Data?
+    let hasScreenshot: Bool
+    @Published private(set) var includesScreenshot: Bool
+    @Published private(set) var comment = ""
+    @Published private(set) var snapshot: QualityFeedbackSnapshot?
     @Published private(set) var phase: Phase = .preview
-    @Published private(set) var message = "上传原始当次快照，不含后续编辑。"
+    @Published private(set) var message = ""
     private let currentOwner: @MainActor () -> QualityFeedbackOwner?
     private let token: @MainActor () async throws -> String
     private let transport: any QualityFeedbackTransport
     private var task: Task<Void, Never>?
     private var generation = UUID()
-    private var capabilityLimit: Int?
+    private var capability: QualityFeedbackCapability?
+    private var invalidated = false
+    private var english: Bool { InterfaceLanguageStore.shared.locale.language.languageCode?.identifier == "en" }
+    private func copy(_ zh: String, _ en: String) -> String { english ? en : zh }
 
-    init(warning: TranslationSoftWarning, owner: QualityFeedbackOwner?, transport: any QualityFeedbackTransport = QualityFeedbackHTTPClient(),
+    convenience init(warning: TranslationSoftWarning, owner: QualityFeedbackOwner?,
+         transport: any QualityFeedbackTransport = QualityFeedbackHTTPClient(),
          currentOwner: @escaping @MainActor () -> QualityFeedbackOwner? = { TrialAccountStore.shared.qualityFeedbackOwner },
          token: @escaping @MainActor () async throws -> String = { try await TrialAccountStore.shared.validAccessToken() }) {
-        id = warning.resultID
-        self.warning = warning
+        let report = QuickFeedback(warning: warning, owner: owner)
+        self.init(report:report, image:nil, transport:transport, currentOwner:currentOwner, token:token)
+    }
+
+    init(report: QuickFeedback, image: NSImage?,
+         transport: any QualityFeedbackTransport = QualityFeedbackHTTPClient(),
+         currentOwner: @escaping @MainActor () -> QualityFeedbackOwner? = { TrialAccountStore.shared.qualityFeedbackOwner },
+         token: @escaping @MainActor () async throws -> String = { try await TrialAccountStore.shared.validAccessToken() }) {
+        self.id = report.id
+        self.report = QuickFeedback.Preview(report)
         self.currentOwner = currentOwner
         self.token = token
         self.transport = transport
-        snapshot = owner.flatMap { try? QualityFeedbackSnapshot(warning: warning, owner: $0) }
+        hasScreenshot = report.screenshot && image != nil
+        includesScreenshot = report.screenshot && image != nil
+        jpeg = report.screenshot ? image.flatMap(FeedbackImagePrep.quickJPEG) : nil
+        refresh()
     }
+
+    var canChange: Bool { !invalidated && (phase == .preview || phase == .ready || phase == .adjust) }
     var previewText: String {
-        var lines = ["上传原始当次快照，不含后续编辑。", "提交账号：\(snapshot?.owner.accountID ?? "无可用原始账号绑定")", "结果：\(id.uuidString)", "目标：\(warning.target.rawValue)",
-                     "入口：\(warning.origin)", "版本：\(warning.appVersion)", "模型：\(warning.providerModel)"]
-        for i in warning.sourceItems.indices {
-            lines += ["原文项 \(i + 1)：", warning.sourceItems[i], "原始候选项 \(i + 1)：", warning.providerCandidates[i],
-                      "QC：\(warning.itemFailures[i].map { String(describing: $0) }.joined(separator: ", "))"]
+        // The precise immutable request content, not a reread of the current editor.
+        var details = report.details(english: english)
+        details += "\n\n" + copy("上传原始当次快照，不含后续编辑。","This captures the original request, excluding later edits.")
+        if let days = capability?.retentionDays {
+            details += copy("保留 \(days) 天。", " Kept for \(days) days.")
         }
-        for i in warning.displaySources.indices {
-            lines += ["最终显示原文槽 \(i + 1)：", warning.displaySources[i], "最终显示候选槽 \(i + 1)：", warning.outputs[i]]
-        }
-        lines.append("附加 QC：\(warning.additionalFailures.map { String(describing: $0) }.joined(separator: ", "))")
-        return lines.joined(separator: "\n\n")
+        return details
     }
+
+    func setScreenshot(_ included: Bool) {
+        guard hasScreenshot, canChange else { return }
+        includesScreenshot = included
+        refresh()
+    }
+    func setComment(_ comment: String) {
+        guard canChange else { return }
+        self.comment = String(comment.replacingOccurrences(of:"\0", with:"").prefix(500))
+        refresh()
+    }
+
+    private func refresh() {
+        snapshot = nil
+        if let owner = report.owner, !includesScreenshot || jpeg != nil {
+            snapshot = try? QualityFeedbackSnapshot(report:report, owner:owner,
+                jpeg:includesScreenshot ? jpeg : nil, comment:comment.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        guard let cap = capability else { return }
+        guard let snapshot, snapshot.body.count <= cap.maxBytes else {
+            phase = .adjust
+            message = includesScreenshot
+                ? copy("截图无法编码或反馈过大。请取消附图后再检查。","Cannot attach the screenshot. Deselect it to check again.")
+                : copy("本次反馈过大或格式不支持，未上传。","The report is too large or unsupported. Nothing was sent.")
+            return
+        }
+        guard !snapshot.requiresQuickSupport || cap.quickFeedback == true else {
+            phase = .adjust
+            message = report.warning != nil
+                ? copy("请取消附图后提交漏译反馈。","Deselect the screenshot to report omissions.")
+                : copy("服务暂未支持快捷反馈，未上传任何内容。","Quick feedback is unavailable. Nothing was sent.")
+            return
+        }
+        phase = .ready
+        message = copy("确认后上传，反馈内容保留 \(cap.retentionDays) 天。",
+                       "Only sent after confirmation. Feedback is kept for \(cap.retentionDays) days.")
+    }
+
     func open() {
-        guard phase == .preview, task == nil else { return }
-        guard let snapshot, currentOwner() == snapshot.owner else {
-            phase = .capabilityUnavailable; message = "服务未启用、快照过大或当前账号与原始结果不匹配，不能上传。"; return
+        guard !invalidated, phase == .preview, task == nil else { return }
+        guard let owner = report.owner, currentOwner() == owner else {
+            phase = .capabilityUnavailable
+            message = copy("请登录后重新翻译再反馈。","Sign in and translate again to send feedback.")
+            return
         }
         let run = generation
-        message = "正在检查反馈服务（不含正文）…"
+        message = copy("正在检查服务，仅核对提交权限…","Checking permissions without sending content…")
         task = Task { [weak self] in
             guard let self else { return }
+            defer { if generation == run { task = nil } }
             do {
                 let access = try await token()
-                guard generation == run, currentOwner() == snapshot.owner, !Task.isCancelled else { return invalidate() }
-                let capability = try await transport.capability(token: access)
-                guard generation == run, currentOwner() == snapshot.owner, !Task.isCancelled else { return invalidate() }
-                guard capability.schemaVersion == 1, capability.enabled, capability.contentTrust == "authenticated-submitter",
-                      capability.ownerID == snapshot.owner.accountID, capability.maxBytes > 0, capability.maxBytes <= 256 * 1024,
-                      (1...100).contains(capability.hourlyLimit), (1...90).contains(capability.retentionDays),
-                      snapshot.body.count <= capability.maxBytes else { throw QualityFeedbackError.unavailable }
-                capabilityLimit = capability.maxBytes
-                phase = .ready
-                message = "上传原始当次快照，不含后续编辑。服务声明的保留期为 \(capability.retentionDays) 天；服务只确认提交账号，不认证模型内容。"
+                guard generation == run, currentOwner() == owner, !Task.isCancelled else { return invalidate() }
+                let cap = try await transport.capability(token:access)
+                guard generation == run, currentOwner() == owner, !Task.isCancelled else { return invalidate() }
+                guard cap.schemaVersion == 1, cap.enabled, cap.contentTrust == "authenticated-submitter",
+                      cap.ownerID == owner.accountID, cap.maxBytes > 0, cap.maxBytes <= 256 * 1024,
+                      (1...100).contains(cap.hourlyLimit), (1...90).contains(cap.retentionDays)
+                else { throw QualityFeedbackError.unavailable }
+                capability = cap
+                refresh()
             } catch {
                 guard generation == run, !Task.isCancelled else { return }
-                phase = .capabilityUnavailable; message = "反馈服务尚未启用或不可用，未上传正文。"
+                phase = .capabilityUnavailable
+                message = copy("反馈服务不可用，未上传正文或截图。","Feedback is unavailable. No text or screenshot was sent.")
             }
-            task = nil
         }
     }
-    // This method is called only by the explicit confirmation/retry button.
+
+    // On a missed acknowledgement, a user-initiated retry reuses the exact bytes.
     func confirm() {
-        guard phase == .ready || phase == .failed, let snapshot, let capabilityLimit,
-              snapshot.body.count <= capabilityLimit, currentOwner() == snapshot.owner, task == nil else { invalidateIfOwnerChanged(); return }
+        guard !invalidated, phase == .ready || phase == .failed, let snapshot, let cap = capability,
+              snapshot.body.count <= cap.maxBytes, currentOwner() == snapshot.owner, task == nil
+        else { invalidateIfOwnerChanged(); return }
         phase = .submitting
-        message = "正在提交原始当次快照…"
+        message = copy("正在提交…","Sending…")
         let run = generation
         task = Task { [weak self] in
             guard let self else { return }
+            defer { if generation == run { task = nil } }
             do {
                 let access = try await token()
                 guard generation == run, currentOwner() == snapshot.owner, !Task.isCancelled else { return invalidate() }
-                try await transport.submit(snapshot, token: access)
+                try await transport.submit(snapshot, token:access)
                 guard generation == run, currentOwner() == snapshot.owner, !Task.isCancelled else { return invalidate() }
-                phase = .submitted; message = "已反馈"
+                phase = .submitted
+                message = copy("已反馈","Feedback sent")
+            } catch QualityFeedbackError.rejected(let code) {
+                guard generation == run, !Task.isCancelled else { return }
+                phase = .capabilityUnavailable
+                switch code {
+                case 401, 403:
+                    message = copy("提交权限已失效，请重新登录后再翻译。", "Sign in and translate again before reporting.")
+                case 409:
+                    message = copy("该次翻译已提交过不同的反馈，未覆盖原记录。", "Another report already exists for this translation. It was not overwritten.")
+                case 429:
+                    message = copy("已达到反馈次数上限，请稍后再试。", "Feedback limit reached. Please try later.")
+                case 413:
+                    phase = includesScreenshot ? .adjust : .capabilityUnavailable
+                    message = includesScreenshot
+                        ? copy("服务拒收过大的反馈，请取消附图再试。", "The server rejected this size. Deselect the screenshot to try again.")
+                        : copy("本次反馈超过服务大小限制。", "This report exceeds the server size limit.")
+                default:
+                    message = copy("服务未接受这份反馈，请检查版本和内容。", "The service rejected this report. Check the version and content.")
+                }
             } catch {
                 guard generation == run, !Task.isCancelled else { return }
-                phase = .failed; message = "提交未确认成功。可手动重试原始同次快照，不会自动补传。"
+                phase = .failed
+                message = copy("提交结果未确认。只会在你重试时发送同一份内容。","Delivery unconfirmed. A manual retry sends the same report.")
             }
-            task = nil
         }
     }
     func invalidateIfOwnerChanged() {
-        if currentOwner() != snapshot?.owner { invalidate() }
+        if currentOwner() != report.owner { invalidate() }
     }
     func invalidate() {
-        generation = UUID(); task?.cancel(); task = nil
+        invalidated = true
+        generation = UUID()
+        task?.cancel()
+        task = nil
         guard phase != .submitted else { return }
-        phase = .capabilityUnavailable; message = "预览已关闭或账号已变化，未继续上传。"
+        phase = .capabilityUnavailable
+        message = copy("预览已关闭或登录状态已变化，已停止提交。","Preview closed or account changed. Submission stopped.")
     }
 }

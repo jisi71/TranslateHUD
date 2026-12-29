@@ -32,7 +32,7 @@ struct SelectionFormatPrepared: Sendable {
     fileprivate let parts: [String]
     fileprivate let partMaps: [PartMap]
     fileprivate let placeholderStore: [String]
-    fileprivate let codeMaps: [Int: [Fragment]]
+    fileprivate let fragmentMaps: [Int: [Fragment]]
 
     fileprivate enum Fragment: Sendable {
         case literal(String)
@@ -56,8 +56,6 @@ struct SelectionFormatPrepared: Sendable {
         case single(Int)
         /// GFM 表头/数据行：每格保留各自的文本片段。
         case tableCells([[Fragment]])
-        /// 行内代码和正文分别翻译，由本机还原代码位置。
-        case fragments([Fragment])
     }
 
     /// 流式路径用来估换行兜底的源文本（已净化，避免假换行触发误 fallback）。
@@ -91,15 +89,13 @@ struct SelectionFormatPrepared: Sendable {
                 }
             case .tableCells(let cellMaps):
                 let cells = cellMaps.map { fragments in
-                    fragments.map { $0.render(translatedSegments) }.joined()
+                    MarkdownTableCells.escapingCellPipes(fragments.map { $0.render(translatedSegments) }.joined())
                 }
                 outParts.append(MarkdownStructureGuard.rebuildPipeProtectedRow(part, cells: cells))
-            case .fragments(let fragments):
-                outParts.append(fragments.map { $0.render(translatedSegments) }.joined())
             }
         }
         var translatedStore = placeholderStore
-        for (index, fragments) in codeMaps {
+        for (index, fragments) in fragmentMaps {
             translatedStore[index] = fragments.map { $0.render(translatedSegments) }.joined()
         }
         for (offset, block) in codeBlocksToExplain.enumerated() {
@@ -110,7 +106,8 @@ struct SelectionFormatPrepared: Sendable {
                 translatedStore[storeIndex] = original + "\n\n" + explanation
             }
         }
-        return MarkdownStructureGuard.restore(outParts.joined(separator: "\n"), store: translatedStore)
+        let body = outParts.joined(separator: "\n")
+        return MarkdownStructureGuard.restore(body, store: translatedStore, delimitURLs: translatedSegments != segmentsToTranslate)
     }
 
     /// Reconstructs only the prose portions (omitting explained code blocks) so mixed-content
@@ -123,7 +120,7 @@ struct SelectionFormatPrepared: Sendable {
         }
         var origStore = placeholderStore
         var transStore = placeholderStore
-        for (index, fragments) in codeMaps {
+        for (index, fragments) in fragmentMaps {
             transStore[index] = fragments.map { $0.render(translatedSegments) }.joined()
         }
         for index in explainedIndices {
@@ -145,11 +142,9 @@ struct SelectionFormatPrepared: Sendable {
                 }
             case .tableCells(let cellMaps):
                 let cells = cellMaps.map { fragments in
-                    fragments.map { $0.render(translatedSegments) }.joined()
+                    MarkdownTableCells.escapingCellPipes(fragments.map { $0.render(translatedSegments) }.joined())
                 }
                 outParts.append(MarkdownStructureGuard.rebuildPipeProtectedRow(part, cells: cells))
-            case .fragments(let fragments):
-                outParts.append(fragments.map { $0.render(translatedSegments) }.joined())
             }
         }
         let origProse = MarkdownStructureGuard.restore(parts.joined(separator: "\n"), store: origStore)
@@ -170,7 +165,7 @@ enum SelectionFormatPipeline {
         if CodeSnippetDetector.isStandaloneCode(trimmedWorking) {
             let block = SelectionFormatPrepared.CodeBlockItem(
                 storeIndex: nil,
-                language: "",
+                language: CodeSnippetDetector.syntaxHint(trimmedWorking) ?? "",
                 code: trimmedWorking,
                 rawSource: text
             )
@@ -183,7 +178,7 @@ enum SelectionFormatPipeline {
                 parts: [trimmedWorking],
                 partMaps: [.keep],
                 placeholderStore: [],
-                codeMaps: [:]
+                fragmentMaps: [:]
             )
         }
 
@@ -218,8 +213,6 @@ enum SelectionFormatPipeline {
                 partMaps.append(.tableCells(cellMaps))
             } else if MarkdownStructureGuard.isNonTranslatableSegment(part) {
                 partMaps.append(.keep)
-            } else if part.range(of: #"⟦MD:icode:\d+⟧"#, options: .regularExpression) != nil {
-                partMaps.append(.fragments(fragments(for: part, segments: &segments)))
             } else {
                 partMaps.append(.single(segments.count))
                 let send = part.replacingOccurrences(
@@ -231,9 +224,23 @@ enum SelectionFormatPipeline {
             }
         }
 
-        var codeMaps: [Int: [SelectionFormatPrepared.Fragment]] = [:]
+        var fragmentMaps: [Int: [SelectionFormatPrepared.Fragment]] = [:]
         var codeBlocks: [SelectionFormatPrepared.CodeBlockItem] = []
-        for (index, kind) in kinds.enumerated() where kind == "icode" || kind == "fence" {
+        // Preserve code as data in prose and table cells. A selection containing
+        // only one quoted phrase may still be translated on its own.
+        for (index, kind) in kinds.enumerated() {
+            if kind == "link", let pair = MarkdownStructureGuard.linkRanges(in: store[index]).first {
+                let raw = store[index]
+                let label = String(raw[pair.label])
+                guard !label.isEmpty, !TranslationValidator.isProtectedLiteral(label) else { continue }
+                var pieces: [SelectionFormatPrepared.Fragment] = [.literal(String(raw[..<pair.label.lowerBound]))]
+                appendText(label, to: &pieces, segments: &segments)
+                pieces.append(.literal(String(raw[pair.label.upperBound...])))
+                fragmentMaps[index] = pieces
+                continue
+            }
+            let solo = working.trimmingCharacters(in: .whitespacesAndNewlines) == "⟦MD:icode:\(index)⟧"
+            guard kind == "fence" || (kind == "icode" && solo && store[index].hasPrefix("`")) else { continue }
             if kind == "fence",
                let parsed = CodeSnippetDetector.parseFence(store[index]),
                CodeSnippetDetector.shouldExplainFence(language: parsed.language, body: parsed.body) {
@@ -244,7 +251,7 @@ enum SelectionFormatPipeline {
                     rawSource: store[index]
                 ))
             } else {
-                codeMaps[index] = codeFragments(store[index], kind: kind, segments: &segments)
+                fragmentMaps[index] = codeFragments(store[index], kind: kind, segments: &segments)
             }
         }
 
@@ -268,23 +275,21 @@ enum SelectionFormatPipeline {
             parts: parts,
             partMaps: partMaps,
             placeholderStore: store,
-            codeMaps: codeMaps
+            fragmentMaps: fragmentMaps
         )
     }
 
-    /// 代码标记不交给模型，避免模型漏掉标记或将表格中的竖线当作分列符。
+    /// Keep each cell together so surrounding prose retains context.
     private static func fragments(
         for text: String,
         segments: inout [String]
     ) -> [SelectionFormatPrepared.Fragment] {
         var result: [SelectionFormatPrepared.Fragment] = []
-        var remaining = text[...]
-        while let range = remaining.range(of: #"⟦MD:icode:\d+⟧"#, options: .regularExpression) {
-            appendText(String(remaining[..<range.lowerBound]), to: &result, segments: &segments)
-            result.append(.literal(String(remaining[range])))
-            remaining = remaining[range.upperBound...]
+        // Shortcut chords are labels, not phrases to translate.
+        if text.range(of: #"(?i)^\s*(?:(?:cmd|command|ctrl|control|shift|option|alt|meta|win)\s*\+\s*)+\S+\s*$"#, options: .regularExpression) != nil {
+            return [.literal(text)]
         }
-        appendText(String(remaining), to: &result, segments: &segments)
+        appendText(text, to: &result, segments: &segments)
         return result
     }
 

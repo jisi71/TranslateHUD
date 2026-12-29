@@ -145,7 +145,7 @@ final class OnboardingController: NSObject, NSWindowDelegate, ObservableObject {
         }
         // Read the sample in-process. AX and Cmd+C target the user's other apps.
         let selection = SelectionFetcher.Selection(text: Self.example, screenRectTopLeft: nil)
-        observePractice(SelectionFlow.start(selection: selection, context: context))
+        observePractice(SelectionFlow.start(selection: selection, context: context, isPractice: true))
         return true
     }
 

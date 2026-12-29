@@ -69,10 +69,14 @@ enum FailureReporter {
     }
 
     private static var postsEnabled: Bool {
+#if TRANSLATEHUD_LOCAL_FAILURES
+        return false
+#else
         let env = ProcessInfo.processInfo.environment
         if env["XCTestConfigurationFilePath"] != nil || env["XCTestSessionIdentifier"] != nil { return false }
         if NSClassFromString("XCTestCase") != nil { return false }
         return true
+#endif
     }
 
     private static func loadCounts() -> [String: Int] {

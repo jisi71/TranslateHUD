@@ -587,3 +587,20 @@ private final class PromptURLProtocol: URLProtocol, @unchecked Sendable {
 
     override func stopLoading() {}
 }
+
+extension TranslationContextPromptTests {
+    func testEditorialScopeKeepsShortLookupsAndMultilineProtocolSeparate() {
+        XCTAssertTrue(OpenAICompatibleTranslator.needsEditorialPass(
+            "We went back to the workshop after the technician called."))
+        XCTAssertTrue(OpenAICompatibleTranslator.needsEditorialPass(
+            "お手数をおかけしますが、今月末までに修正版の内容をご確認いただけますと幸いです。"))
+        XCTAssertFalse(OpenAICompatibleTranslator.needsEditorialPass("Northern Lights"))
+        XCTAssertFalse(OpenAICompatibleTranslator.needsEditorialPass("View monthly usage by team\nView yearly usage by office"))
+        for strict in [false, true] {
+            let prompt = OpenAICompatibleTranslator.batchSystemPrompt(target: .english, strict: strict)
+            XCTAssertFalse(prompt.contains(OpenAICompatibleTranslator.chineseStyle))
+            XCTAssertTrue(OpenAICompatibleTranslator.batchSystemPrompt(target: .chinese, strict: strict)
+                .contains(OpenAICompatibleTranslator.chineseStyle))
+        }
+    }
+}

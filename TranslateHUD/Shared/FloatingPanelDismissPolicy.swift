@@ -28,6 +28,10 @@ enum FloatingPanelDismissPolicy {
         guard let clickedWindow, let panelWindow, clickedWindow !== panelWindow else {
             return false
         }
+        // Confirmation sheets are part of this translation, even on an unpinned panel.
+        if clickedWindow.sheetParent === panelWindow || panelWindow.attachedSheet === clickedWindow {
+            return false
+        }
         return clickedWindow.level.rawValue < NSWindow.Level.popUpMenu.rawValue
     }
 

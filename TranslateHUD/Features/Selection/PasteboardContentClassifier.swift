@@ -110,6 +110,11 @@ enum PasteboardContentClassifier {
         guard hasVisibleText(in: trimmed),
               !isImageOnlyMarkdown(trimmed),
               !isBracketedMediaPlaceholder(trimmed) else { return false }
+        // With an explicitly empty AX selection, a copied link alone can be
+        // stale clipboard metadata. Actual selections still translate labels.
+        if MarkdownStructureGuard.linkRanges(in: trimmed).first?.whole == trimmed.startIndex..<trimmed.endIndex {
+            return false
+        }
         let prepared = SelectionFormatPipeline.prepare(text)
         if !prepared.codeBlocksToExplain.isEmpty { return true }
         return !prepared.segmentsToTranslate.allSatisfy {

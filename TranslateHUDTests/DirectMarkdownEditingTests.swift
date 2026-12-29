@@ -39,7 +39,7 @@ final class DirectMarkdownEditingTests: XCTestCase {
         let oldWindows = Set(NSApp.windows.map(ObjectIdentifier.init))
         let panel = FloatingTranslationPopover(original: "Original", progress: progress,
             termProgress: TermExplanationProgress(explainer: FailingTermExplainer(message: "unused"), texts: []),
-            rectTopLeft: nil, fallbackPoint: NSPoint(x: 500, y: 800))
+            rectTopLeft: nil, fallbackPoint: NSPoint(x: 500, y: 800), dismissEvents: ControlledPanelEvents())
         panel.show()
         defer { close(panel) }
         let window = try XCTUnwrap(NSApp.windows.first {
@@ -68,7 +68,7 @@ final class DirectMarkdownEditingTests: XCTestCase {
             let oldWindows = Set(NSApp.windows.map(ObjectIdentifier.init))
             let panel = FloatingTranslationPopover(original: "Original", progress: progress,
                 termProgress: TermExplanationProgress(explainer: FailingTermExplainer(message: "unused"), texts: []),
-                rectTopLeft: nil, fallbackPoint: NSPoint(x: 500, y: 800))
+                rectTopLeft: nil, fallbackPoint: NSPoint(x: 500, y: 800), dismissEvents: ControlledPanelEvents())
             panel.show()
             var closed = false
             defer { if !closed { close(panel) } }
@@ -935,5 +935,22 @@ private struct ControlledSoftEditStream: Translator {
     func translate(_ texts: [String], to target: TargetLanguage, context: SelectionFetcher.TextContext?) async throws -> [String] { throw warning }
     func translateStreaming(_ text: String, to target: TargetLanguage, context: SelectionFetcher.TextContext?) -> AsyncThrowingStream<TranslationStreamEvent, Error> {
         AsyncThrowingStream { continuation in Task { await gate.install(continuation) } }
+    }
+}
+
+extension DirectMarkdownEditingTests {
+    func testFootnoteDefinitionsRemainVisibleAndEditableWithoutBecomingLinks() throws {
+        let markdown = "# Notes\n\nDetails[^ref] and more[^a].\n\n[^ref]: 费用已含税。\n\n[^a]: 期限七日。"
+        let parsed = MarkdownDisplay.parse(markdown)
+        let shown = String(parsed.characters)
+        XCTAssertTrue(shown.contains("[^ref]: 费用已含税。"))
+        XCTAssertFalse(parsed.runs.contains { $0.link != nil })
+        let range = (shown as NSString).range(of: "七日")
+        XCTAssertNotEqual(range.location, NSNotFound)
+        guard range.location != NSNotFound else { return }
+        let edited = DirectMarkdownDocument.replacing(markdown, displayed: shown, selection: range, with: "三天")
+        XCTAssertEqual(edited, markdown.replacingOccurrences(of: "七日", with: "三天"))
+        let unaffected = "~~~text\n[^code]: untouched\n~~~\n\n[notes]: https://example.com\n"
+        XCTAssertEqual(MarkdownDisplay.ParserSource(unaffected).text, unaffected)
     }
 }

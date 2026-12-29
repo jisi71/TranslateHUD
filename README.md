@@ -6,7 +6,7 @@
 
 一款 macOS 菜单栏翻译工具。选中文字或框选屏幕区域，按下快捷键，即可在浮窗中查看译文；支持流式输出、原文与译文朗读，以及按需生成中文术语解释。
 
-[v0.4.14 更新说明](docs/releases/v0.4.14.md) · [官网](https://translatehud.com/) · [英文官网](https://translatehud.com/en/) · [官网源码说明](website/README.md)（静态页面在 `website/`，预览和部署方式见该说明）。普通用户请安装官网提供的 Developer ID 公证包，步骤见下方「安装（普通用户）」
+[v0.4.15 更新说明](docs/releases/v0.4.15.md) · [官网](https://translatehud.com/) · [英文官网](https://translatehud.com/en/) · [官网源码说明](website/README.md)（静态页面在 `website/`，预览和部署方式见该说明）。普通用户请安装官网提供的 Developer ID 公证包，步骤见下方「安装（普通用户）」
 
 使用指南：[在 Mac 上截图翻译表格并保留行列](https://translatehud.com/guides/table-translation/) · [用自己的 API Key 或本地 Ollama 翻译](https://translatehud.com/guides/byok-ollama/)
 
@@ -87,9 +87,9 @@
 
 ## 安装（普通用户）
 
-推荐安装 **Developer ID 公证包**。当前源码版本是 **0.4.14**（构建号 24）。官网下载按钮指向已发布的公证包。
+推荐安装 **Developer ID 公证包**。当前源码版本是 **0.4.15**（构建号 25）。官网下载按钮指向已发布的公证包。
 
-1. 从官网或 GitHub Release 下载公证后的 `TranslateHUD-0.4.14.dmg`
+1. 从官网或 GitHub Release 下载公证后的 `TranslateHUD-0.4.15.dmg`
 2. 打开 DMG，把 `TranslateHUD.app` 拖到「应用程序」
 3. 在「应用程序」里直接双击打开。Gatekeeper 应接受这个包
 4. 「辅助功能」和「屏幕录制」仍需手动授权，然后按 [首次使用](#首次使用) 完成配置
@@ -97,7 +97,7 @@
 
 已经装过、里面还没有「检查更新…」的版本，需要先下载 DMG，手动安装一次带自动更新的公证包。这一次之后就可以在软件里更新。
 
-首次安装请下载已公证的 [TranslateHUD-0.4.14.dmg](https://github.com/jisi71/TranslateHUD/releases/download/v0.4.14/TranslateHUD-0.4.14.dmg)。打开后拖到「应用程序」，一般不用右键绕过。同一 Release 里的 zip 留给软件自动更新用。
+首次安装请下载已公证的 [TranslateHUD-0.4.15.dmg](https://github.com/jisi71/TranslateHUD/releases/download/v0.4.15/TranslateHUD-0.4.15.dmg)。打开后拖到「应用程序」，一般不用右键绕过。同一 Release 里的 zip 留给软件自动更新用。
 
 本地预览官网：`cd website && python3 -m http.server 8080`，打开 <http://127.0.0.1:8080>。GitHub Pages 或 Vercel 要把站点根目录指到 `website/`，不要指到 `docs/`。细节见 [website/README.md](website/README.md)。
 
@@ -189,7 +189,11 @@ backend/                # 体验额度账本和翻译代理，部署说明见 ba
 
 单元测试位于 `TranslateHUDTests/`，覆盖路由、选区抓取与上下文、翻译质量、错误分类与隐私、TLS 恢复与请求额度、取消与超时、名词解释、朗读分段和提示尺寸。
 
-在 macOS 上跑客户端单元测试，推荐使用 `./scripts/test-macos.sh`（或配合 `XCODE_XCCONFIG_FILE=Config/Tests.xcconfig`）。
+提交、主线同步与正式分发见[本机验证与发布](docs/本机验证与发布.md)。本机运行完整测试，仅对已经同步的提交显式回传检查状态。
+
+从[产品流程与上线测试](docs/产品流程与上线测试.md)查看本次改动需要验证的用户操作和放行条件。日常开发用 `python3 -B scripts/test-groups.py daily`，分开汇报常规自动检查与内置样本。外部截图回归与开发诊断按[测试分类与入口](docs/测试分类与入口.md)单独执行。
+
+在 macOS 上跑客户端全量单元测试，推荐使用 `./scripts/test-macos.sh`（或配合 `XCODE_XCCONFIG_FILE=Config/Tests.xcconfig`）。
 
 ## 关键设计决策
 

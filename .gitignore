@@ -37,3 +37,12 @@ __pycache__/
 # 系统
 .DS_Store
 *.swp
+
+# 本机测试资料、个人失败归档与测试产物。公开的合成夹具仍随代码跟踪。
+/表格/
+/文字/
+/docs/翻译失败黄金测试集/
+/LocalFailureRegression/
+/.archify/
+/.translatehud-ci/
+/.local-fixtures/

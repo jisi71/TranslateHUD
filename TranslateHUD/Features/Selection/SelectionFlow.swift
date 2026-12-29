@@ -4,7 +4,7 @@ import AppKit
 enum SelectionFlow {
     @MainActor
     @discardableResult
-    static func start(selection: SelectionFetcher.Selection, context: SelectionTriggerContext) -> TranslationProgress {
+    static func start(selection: SelectionFetcher.Selection, context: SelectionTriggerContext, isPractice: Bool = false) -> TranslationProgress {
         AppLog.debug("待译选区：\(selection.text.count) 字符")
 
         let formatOptions = SelectionFormatOptions(
@@ -22,6 +22,9 @@ enum SelectionFlow {
         // extra units, so this check is never looser than the service.
         let outcome = TranslationSession.prepare(sourceText: selection.text)
         let progress = TranslationProgress()
+#if TRANSLATEHUD_LOCAL_FAILURES
+        if !isPractice { progress.localFailures = .live(original: selection.text) }
+#endif
         let termProgress = TermExplanationProgress(
             texts: [selection.text],
             context: selection.context,
@@ -47,7 +50,8 @@ enum SelectionFlow {
                     ?? FailingTranslator(message: message),
                 original: prepared.streamingSourceText,
                 target: target,
-                context: selection.context
+                context: selection.context,
+                feedbackSource: selection.text
             )
         case .ready(let ready):
             let translator = progress.mapTranslator?(ready.translator) ?? ready.translator
@@ -64,7 +68,8 @@ enum SelectionFlow {
                     translator: translator,
                     original: prepared.streamingSourceText,
                     target: target,
-                    context: selection.context
+                    context: selection.context,
+                    feedbackSource: selection.text
                 )
             }
         }

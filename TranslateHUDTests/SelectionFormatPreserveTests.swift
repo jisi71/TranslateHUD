@@ -90,7 +90,7 @@ final class SelectionFormatPreserveTests: XCTestCase {
         let restored = prepared.restore(translatedSegments: fake)
         // 行首 ## 由 bound 拼回；正文带译: 前缀
         XCTAssertTrue(restored.contains("## 译:Title"))
-        XCTAssertTrue(restored.contains("[docs](https://example.com)"))
+        XCTAssertTrue(restored.contains("[译:docs](https://example.com)"))
         XCTAssertTrue(restored.contains("译:"))
     }
 
@@ -224,8 +224,8 @@ final class SelectionFormatPreserveTests: XCTestCase {
         }), "\(pieces)")
     }
 
-    /// 单元格里的行内代码需送译，代码中的竖线不能拆成新列。
-    func testGFMTableCellInlineCodeIsTranslatedWithoutSplittingPipes() {
+    /// 单元格里的行内代码按原文保留，代码中的竖线不能拆成新列。
+    func testGFMTableCellInlineCodeStaysLiteralWithoutSplittingPipes() {
         let source = """
         | 名称 | 样例 |
         | --- | --- |
@@ -235,14 +235,14 @@ final class SelectionFormatPreserveTests: XCTestCase {
         XCTAssertTrue(prepared.segmentsToTranslate.contains("名称"), "\(prepared.segmentsToTranslate)")
         XCTAssertTrue(prepared.segmentsToTranslate.contains("样例"), "\(prepared.segmentsToTranslate)")
         XCTAssertTrue(prepared.segmentsToTranslate.contains("命令"), "\(prepared.segmentsToTranslate)")
-        XCTAssertTrue(prepared.segmentsToTranslate.contains("echo | wc"))
+        XCTAssertFalse(prepared.segmentsToTranslate.contains("echo | wc"))
         XCTAssertFalse(prepared.segmentsToTranslate.contains(where: { $0.contains("⟦MD:icode:") }))
-        let translations = prepared.segmentsToTranslate.map { $0 == "echo | wc" ? "输出 | 计数" : $0 }
+        let translations = prepared.segmentsToTranslate
         let restored = prepared.restore(translatedSegments: translations)
         XCTAssertTrue(restored.contains("| --- | --- |"), restored)
-        XCTAssertTrue(restored.contains("`输出 | 计数`"), restored)
+        XCTAssertTrue(restored.contains("`echo | wc`"), restored)
         XCTAssertTrue(MarkdownDisplay.prosePieces(from: restored).contains(.table(rows: [
-            ["名称", "样例"], ["命令", "`输出 | 计数`"]
+            ["名称", "样例"], ["命令", "`echo | wc`"]
         ])), restored)
     }
 
@@ -257,24 +257,23 @@ final class SelectionFormatPreserveTests: XCTestCase {
         XCTAssertEqual(result, "`译:hello world`")
     }
 
-    func testInlineCodeAndTextTranslateIndependentlyAndRestoreInPlace() async throws {
+    func testInlineCodeInProseStaysLiteralWithSentenceContext() async throws {
         let source = "Run `hello world` now."
         let prepared = SelectionFormatPipeline.prepare(source)
-        XCTAssertTrue(prepared.segmentsToTranslate.contains("hello world"))
-        XCTAssertFalse(prepared.segmentsToTranslate.contains(where: { $0.contains("⟦MD:icode:") }))
+        XCTAssertEqual(prepared.segmentsToTranslate, ["Run ⟦MD:icode:0⟧ now."])
         let translator = FormatPreservingTranslator(base: FormatTestTranslator(), prepared: prepared)
         let translated = try await translator.translate([source], to: .chinese, context: nil)
-        XCTAssertEqual(translated, ["译:Run `译:hello world` 译:now."])
+        XCTAssertEqual(translated, ["译:Run `hello world` now."])
     }
 
-    func testHTMLClipboardCodeConvertsAndTranslates() async throws {
+    func testHTMLClipboardCodeConvertsAndStaysLiteral() async throws {
         let html = "<p>Run <code>hello world</code> now.</p>"
         let markdown = try XCTUnwrap(HTMLToMarkdownConverter.convert(html))
         XCTAssertEqual(markdown, "Run `hello world` now.")
         let prepared = SelectionFormatPipeline.prepare(markdown)
         let translator = FormatPreservingTranslator(base: FormatTestTranslator(), prepared: prepared)
         let translated = try await translator.translate([markdown], to: .chinese, context: nil)
-        XCTAssertEqual(translated, ["译:Run `译:hello world` 译:now."])
+        XCTAssertEqual(translated, ["译:Run `hello world` now."])
     }
 
     func testFenceLanguageEmptyLinesAndIndentationArePreserved() {
@@ -307,7 +306,7 @@ final class SelectionFormatPreserveTests: XCTestCase {
         let prepared = SelectionFormatPipeline.prepare(source)
         XCTAssertFalse(prepared.segmentsToTranslate.contains(""))
         let translations = prepared.segmentsToTranslate.map { $0 == "hello" ? "你好" : $0 }
-        XCTAssertTrue(prepared.restore(translatedSegments: translations).contains("| `你好` |  |"))
+        XCTAssertTrue(prepared.restore(translatedSegments: translations).contains("| `hello` |  |"))
     }
 
     func testRenderedTableParsesEscapedAndInlineCodePipes() {
@@ -327,15 +326,15 @@ final class SelectionFormatPreserveTests: XCTestCase {
     }
 
     func testRestoredLinkLabelsAreCheckedAfterBaseTranslation() async throws {
-        // Link-only uses zero segments; prefix + link uses the single-segment stream;
-        // a separate heading exercises the multi-segment branch.
-        for (source, segmentCount) in [("[官方仓库](https://example.com/docs)", 0),
-                                       ("说明：[官方仓库](https://example.com/docs)", 1),
-                                       ("## 标题\n\n说明：[官方仓库](https://example.com/docs)", 2)] {
+        // Labels are translated separately. A provider that leaves them
+        // untouched must still fail the restored-prose check.
+        for (source, segmentCount) in [("[官方仓库](https://example.com/docs)", 1),
+                                       ("说明：[官方仓库](https://example.com/docs)", 2),
+                                       ("## 标题\n\n说明：[官方仓库](https://example.com/docs)", 3)] {
             let prepared = SelectionFormatPipeline.prepare(source)
-            XCTAssertEqual(prepared.segmentsToTranslate.count, segmentCount, "exercise zero/single/multiple restoration branches")
+            XCTAssertEqual(prepared.segmentsToTranslate.count, segmentCount)
             let translator = FormatPreservingTranslator(base: LabelCaptionTranslator(), prepared: prepared)
-            let branch = ["zero", "single", "multiple"][segmentCount]
+            let branch = String(segmentCount)
             let translations = try await LabelCaptionTranslator().translate(prepared.segmentsToTranslate, to: .english, context: nil)
             let restored = prepared.restore(translatedSegments: translations)
             XCTAssertTrue(TranslationValidator.hasUntranslatedProseUnit(input: prepared.displayOriginal, output: restored, target: .english))
@@ -348,33 +347,32 @@ final class SelectionFormatPreserveTests: XCTestCase {
         let source = "[官方仓库](https://example.com/docs)"
         let translator = FormatPreservingTranslator(base: LabelCaptionTranslator(), prepared: SelectionFormatPipeline.prepare(source))
         let chinese = try await translator.translate([source], to: .chinese, context: nil)
-        XCTContext.runActivity(named: "restore / zero / batch / Chinese retains target label") { _ in
+        XCTContext.runActivity(named: "restore / label / batch / Chinese retains target label") { _ in
             XCTAssertEqual(chinese, [source], "already-target label and URL are legal retained content")
         }
         var streamed = ""
         for try await event in translator.translateStreaming(source, to: .chinese, context: nil) {
             if case .delta(let partial) = event { streamed = partial }
         }
-        XCTContext.runActivity(named: "restore / zero / stream / Chinese retains target label") { _ in
+        XCTContext.runActivity(named: "restore / label / stream / Chinese retains target label") { _ in
             XCTAssertEqual(streamed, source, "already-target label and URL are legal retained content")
         }
     }
 
 
-    func testRestoreFullQCIncludesHardFailuresAcrossZeroSingleAndMultipleSegments() async throws {
+    func testRestoreFullQCIncludesHardFailuresAcrossLabelsAndProse() async throws {
         // MANUAL candidate operations and deliberately incomplete upstream flags.
         // Only the full validator below determines which real final failures exist.
         let fixtures: [(String, [String], TranslationValidator.Failure)] = [
-            ("[alpha bravo](https://example.com/docs)", [], .missingTargetLanguageContent),
+            ("[alpha bravo](https://example.com/docs)", ["alpha bravo"], .missingTargetLanguageContent),
             ("alpha bravo charlie delta", ["alpha bravo charlie 德尔塔 I cannot translate"], .refusalDetected),
             ("alpha bravo charlie delta\n\nfoxtrot golf hotel india",
              ["alpha bravo charlie 德尔塔 I cannot translate", "foxtrot golf hotel 印度"], .refusalDetected)
         ]
-        for (ordinal, fixture) in fixtures.enumerated() {
+        for fixture in fixtures {
             let (source, candidates, requiredHard) = fixture
             let prepared = SelectionFormatPipeline.prepare(source)
-            XCTAssertEqual(prepared.segmentsToTranslate.count, ordinal)
-            XCTAssertEqual(candidates.count, ordinal)
+            XCTAssertEqual(prepared.segmentsToTranslate.count, candidates.count)
             let output = prepared.restore(translatedSegments: candidates)
             let full = TranslationValidator.validate(input: prepared.displayOriginal, output: output, target: .chinese)
             XCTAssertTrue(full.contains(requiredHard), "fixture must actually hit its intended hard predicate")
@@ -475,7 +473,7 @@ final class SelectionFormatPreserveTests: XCTestCase {
                 if case .delta(let text) = event { last = text }
             }
             XCTAssertEqual(last, source)
-            if source.hasPrefix("[") { XCTAssertTrue(candidates.isEmpty, "no provider snapshot for zero-segment success") }
+            if source.hasPrefix("[") { XCTAssertEqual(candidates, ["中文说明"]) }
         }
     }
 
@@ -528,5 +526,57 @@ private struct RestoreBoundaryTranslator: Translator {
         guard !texts.isEmpty else { throw TranslationError.service("zero-segment fixture must not call a provider") }
         if let warning { throw warning }
         return candidates
+    }
+}
+
+extension SelectionFormatPreserveTests {
+    func testNestedDestinationsAndStandaloneLabel() {
+        let url = "https://example.org/docs_(v2_(beta))?x=2&y=3#install"
+        let plan = SelectionFormatPipeline.prepare("[Installation guide](\(url))")
+        XCTAssertEqual(plan.segmentsToTranslate, ["Installation guide"])
+        let output = plan.restore(translatedSegments: ["安装指南"])
+        XCTAssertEqual(output, "[安装指南](\(url))")
+        XCTAssertEqual(MarkdownDisplay.parse(output).runs.compactMap { $0.link?.absoluteString }, [url])
+    }
+
+    func testNoSilentLossOrDuplicationOfOpaqueSpans() async throws {
+        let source = "Compare `a.b` and `b.c`."
+        let prepared = SelectionFormatPipeline.prepare(source)
+        for translated in ["比较两个值。", "比较 ⟦MD:icode:0⟧ 和 ⟦MD:icode:0⟧。"] {
+            let translator = FormatPreservingTranslator(base: RestoreBoundaryTranslator(candidates: [translated]), prepared: prepared)
+            do {
+                _ = try await translator.translate([source], to: .chinese, context: nil)
+                XCTFail("Missing or duplicated span")
+            } catch TranslationError.parse { }
+        }
+    }
+
+    func testSeparatorAndFootnoteBoundaries() {
+        let source = "See notes[^fn].\n\n---\n\n[^fn]: Terms apply."
+        let plan = SelectionFormatPipeline.prepare(source)
+        XCTAssertEqual(plan.restore(translatedSegments: plan.segmentsToTranslate), source)
+        XCTAssertFalse(plan.segmentsToTranslate.contains { $0.contains("[^fn]") || $0.contains("---") })
+    }
+}
+
+extension SelectionFormatPreserveTests {
+    func testBareAddressAndChinesePunctuationAreSeparate() {
+        let url = "https://example.net/a_(b)?param=x&n=2"
+        let plan = SelectionFormatPipeline.prepare("See \(url) for details.")
+        let translated = plan.restore(translatedSegments: ["请访问⟦MD:link:0⟧，然后继续。"])
+        let display = MarkdownDisplay.parse(translated)
+        XCTAssertEqual(display.runs.compactMap { $0.link?.absoluteString }, [url])
+        XCTAssertEqual(String(display.characters), "请访问\(url)，然后继续。")
+    }
+
+    func testStandaloneMailQueryDoesNotNeedProvider() async throws {
+        let uri = "mailto:ops@example.org?subject=Server%20notice&cc=qa@example.org"
+        let plan = SelectionFormatPipeline.prepare(uri)
+        XCTAssertTrue(plan.segmentsToTranslate.isEmpty)
+        let translator = FormatPreservingTranslator(base: RestoreBoundaryTranslator(candidates: []), prepared: plan)
+        let output = try await translator.translate([uri], to: .chinese, context: nil)
+        let parsed = MarkdownDisplay.parse(try XCTUnwrap(output.first))
+        XCTAssertEqual(String(parsed.characters), uri)
+        XCTAssertEqual(parsed.runs.compactMap { $0.link?.absoluteString }, [uri])
     }
 }

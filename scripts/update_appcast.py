@@ -105,6 +105,11 @@ def build_item(args: argparse.Namespace, notes: str) -> ET.Element:
     ET.SubElement(item, f"{{{SPARKLE_NS}}}version").text = args.build
     ET.SubElement(item, f"{{{SPARKLE_NS}}}shortVersionString").text = args.version
     ET.SubElement(item, f"{{{SPARKLE_NS}}}minimumSystemVersion").text = args.minimum_system_version
+    interval = getattr(args, "phased_rollout_interval", 0)
+    if type(interval) is not int or not 0 <= interval <= 604800:
+        raise SystemExit("分批间隔必须在 0 到 604800 秒之间")
+    if interval:
+        ET.SubElement(item, f"{{{SPARKLE_NS}}}phasedRolloutInterval").text = str(interval)
     description = ET.SubElement(item, "description")
     description.text = notes
     pub_date = args.pub_date or datetime.datetime.now(datetime.timezone.utc).strftime("%a, %d %b %Y %H:%M:%S +0000")
@@ -174,6 +179,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--notes-file", type=pathlib.Path)
     parser.add_argument("--minimum-system-version", default="14.0.0")
     parser.add_argument("--pub-date", default="")
+    parser.add_argument("--phased-rollout-interval", type=int, default=0,
+                        help="Sparkle 自动更新分组间隔，单位秒，0 表示关闭")
     return parser.parse_args(argv)
 
 

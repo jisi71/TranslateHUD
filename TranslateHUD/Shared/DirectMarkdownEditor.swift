@@ -133,14 +133,15 @@ enum DirectMarkdownDocument {
         var options = AttributedString.MarkdownParsingOptions()
         options.interpretedSyntax = .full
         options.appliesSourcePositionAttributes = true
-        guard let parsed = try? AttributedString(markdown: source, options: options) else { return nil }
+        let input = MarkdownDisplay.ParserSource(source)
+        guard let parsed = try? AttributedString(markdown: input.text, options: options) else { return nil }
         var anchors: [Int: NSRange] = [:], displayCursor = 0
         let raw = source as NSString, shown = displayed as NSString
         for run in parsed.runs {
             let text = String(parsed[run.range].characters)
             guard !text.isEmpty, let position = run.markdownSourcePosition,
-                  let range = Range(position, in: source) else { continue }
-            let scope = NSRange(range, in: source)
+                  let range = Range(position, in: input.text) else { continue }
+            let scope = input.originalRange(NSRange(range, in: input.text))
             let visible = shown.range(of: text, range: NSRange(location: displayCursor, length: shown.length - displayCursor))
             guard visible.location != NSNotFound else { continue }
             var rawCursor = scope.location, shownOffset = visible.location

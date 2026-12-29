@@ -80,6 +80,21 @@ final class ScreenshotStreamingAlignmentTests: XCTestCase {
         XCTAssertFalse(rendered.contains("请手动重译"))
     }
 
+    func testLongScreenshotRejectsMissingOrExtraParagraphs() async throws {
+        let plan = ScreenshotTranslationPlan(blocks: (1...12).map {
+            .text(runs: [.init(text: "section \($0)", isStrong: false)], heading: nil)
+        })
+        for count in [11, 13] {
+            let output = (1...count).map { "段落\($0)" }.joined(separator: "\n\n")
+            do {
+                _ = try await Self.stream(plan, output: output)
+                XCTFail("A mismatched long translation should not be displayed as complete")
+            } catch TranslationError.qualityFailures(let failures) {
+                XCTAssertTrue(failures.contains(.lineStructureChanged))
+            }
+        }
+    }
+
     func testEmptyTranslationStillFails() async throws {
         let plan = Self.plainPlan("First paragraph", "Second paragraph")
         do {

@@ -99,7 +99,9 @@ bash scripts/sparkle-generate-keys.sh
 
 ## 每次发版要公开的文件
 
-先在 `project.yml` 里把 `CURRENT_PROJECT_VERSION` 加一，需要的话再改 `MARKETING_VERSION`。短说明可以写成环境变量 `TRANSLATEHUD_RELEASE_NOTES`，或放在 `docs/releases/v版本号.md` 里用列表。更新窗口只取前面几条。打包脚本需要 `python3`。
+签名公证和分发分开办理。先按[本机验证与发布](本机验证与发布.md)准备候选、四层证据及本次批准。
+
+在 `project.yml` 里递增 `CURRENT_PROJECT_VERSION` 和 `MARKETING_VERSION`。短说明可以写成环境变量 `TRANSLATEHUD_RELEASE_NOTES`，或放在 `docs/releases/v版本号.md` 里用列表。更新窗口只取前面几条。打包脚本需要 `python3`。
 
 在 Mac 上配置公证凭据（密码由系统钥匙串保存，不要写进脚本）：
 
@@ -115,6 +117,8 @@ xcrun notarytool store-credentials "translatehud-notary" \
 DEVELOPER_ID_APP="Developer ID Application: 你的名字 (TEAMID)" \
 DEVELOPER_ID_TEAM_ID="TEAMID" \
 NOTARY_KEYCHAIN_PROFILE="translatehud-notary" \
+TRANSLATEHUD_RELEASE_REVIEW="$RUN/review.json" \
+TRANSLATEHUD_RELEASE_APPROVAL="$APPROVED_EVIDENCE_ID" \
 TRANSLATEHUD_NOTARIZE=1 \
 bash scripts/developer-id-release.sh
 ```
@@ -135,7 +139,7 @@ bash scripts/developer-id-release.sh --dry-run
 | `releases/TranslateHUD-<版本>.zip` | 保持这个文件名 | Sparkle 自动更新，appcast 下载地址仍指向它 |
 | `appcast.xml` | 必须叫 `appcast.xml` | 更新订阅 |
 
-不要上传私钥。示例命令脚本结束时会打印，确认无误后再自己执行。
+不要上传私钥。先核对成品、单独提交订阅、重跑完整回归，再执行 `python3 -B scripts/release-gate.py distribution`。确认分发授权后才可将对应提交的三份附件公开。默认后台更新间隔为 86400 秒，手动更新不受此限制。
 
 用户软件里的订阅地址是：
 
@@ -147,7 +151,7 @@ bash scripts/developer-id-release.sh --dry-run
 
 `releases/latest` 指向最新的正式 Release。所以每个正式 Release 都要带上名为 `appcast.xml` 的附件，并且里面的构建号比用户正在用的更大。仓库根目录的 `appcast.xml` 保留更新历史，客户端读取的是 Release 同名附件。发版脚本签名 ZIP 后，先在 `releases/appcast.xml` 写入该版本的条目。正式公证流程会把结果同步回仓库根目录；发布时上传这份清单，GitHub 不会替项目生成。
 
-先在发版工作树更新 README 和官网里的版本信息。发版脚本生成候选订阅后会自动运行一致性检查，通过后才同步仓库根目录的订阅并输出上传命令。也可单独运行离线检查。默认读取仓库根目录的订阅；核对候选清单时，可指定 `--appcast releases/appcast.xml`。
+先在发版工作树更新 README 和官网里的版本信息。发版脚本生成候选订阅后会自动运行一致性检查，公证通过并核对本机验收记录和三份附件后才同步仓库根目录的订阅。也可单独运行离线检查。默认读取仓库根目录的订阅；核对候选清单时，可指定 `--appcast releases/appcast.xml`。
 
 ```bash
 python3 scripts/check-release-consistency.py

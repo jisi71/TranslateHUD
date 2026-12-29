@@ -19,6 +19,16 @@ enum KeychainHelper {
         value.isEmpty ? .delete : .updateOrCreate
     }
 
+#if TRANSLATEHUD_OFFLINE_TEST_HOST
+    // XCTest may construct the menu bar before the application delegate runs.
+    // Never ask for access to an installed app's credentials. Tests exercise
+    // storage decisions via their own injected KeychainStoring implementations.
+    static func lookup(_ key: String) -> KeychainLookup { .unavailable }
+    static func set(_ value: String, forKey key: String) throws {
+        throw KeychainError.unhandled(errSecInteractionNotAllowed)
+    }
+    static func delete(_ key: String) {}
+#else
     static func set(_ value: String, forKey key: String) throws {
         switch writeSteps(for: value) {
         case .delete:
@@ -132,4 +142,5 @@ enum KeychainHelper {
             kSecAttrAccount as String: key
         ]
     }
+#endif
 }

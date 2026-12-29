@@ -1,6 +1,6 @@
 import Foundation
 
-/// Conservative detector for standalone multi-line code selections and Markdown fenced code blocks.
+/// Conservative detector for standalone code selections and Markdown fenced code blocks.
 /// When uncertain, always returns `false` so ordinary prose stays on the normal translation path.
 enum CodeSnippetDetector {
     private static let plainTextFenceLanguages: Set<String> = [
@@ -70,8 +70,43 @@ enum CodeSnippetDetector {
         return looksLikeCodeLines(trimmedBody, requireMultipleLines: false)
     }
 
+    /// Look for syntax, never execute input or compile user-supplied expressions.
+    static func syntaxHint(_ text: String) -> String? {
+        func matches(_ pattern: String) -> Bool {
+            text.range(of: pattern, options: .regularExpression) != nil
+        }
+        if text.contains("\n") {
+            if matches(#"(?m)^(?:diff --git .+\n(?:[^\n]*\n){0,8})?--- [^\n]+\n\+\+\+ [^\n]+\n@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@"#),
+               text.hasPrefix("diff --git ") || text.hasPrefix("--- ") { return "diff" }
+            let lines = text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty && !$0.hasPrefix("#") }
+            if lines.contains(where: { $0.range(of: #"(?i)^FROM\s+(?:--platform=\S+\s+)?\S+(?:\s+AS\s+\S+)?$"#, options: .regularExpression) != nil }),
+               lines.contains(where: { $0.range(of: #"(?i)^(RUN|WORKDIR|COPY|CMD|ENTRYPOINT|EXPOSE|ENV|ADD)\s+\S"#, options: .regularExpression) != nil }),
+               lines.allSatisfy({ $0.range(of: #"(?i)^(FROM|ARG|RUN|WORKDIR|COPY|CMD|ENTRYPOINT|EXPOSE|ENV|ADD|USER|LABEL|VOLUME|HEALTHCHECK|ONBUILD|STOPSIGNAL|SHELL|MAINTAINER)\s+"#, options: .regularExpression) != nil }) {
+                return "dockerfile"
+            }
+            return nil
+        }
+        if (text.hasPrefix("^") && text.hasSuffix("$") || matches(#"^/.+/[gimsuy]*$"#)),
+           matches(#"\[[^\]]+\]|\\[dwsDWS]|\(\?[=!<:]"#),
+           matches(#"\{\d+(?:,\d*)?\}|[+*?]"#) { return "regex" }
+
+        // Require executable shape plus shell evidence. Bare names, URLs and
+        // ambiguous short pairs stay on the ordinary translation path.
+        guard matches(#"^(?:\$\s+)?(?:sudo\s+)?(?:[./~\w-]+/)?[a-zA-Z_][\w.-]*[ \t]+\S"#),
+              !matches(#"[。！？]|[.!?]\s+[A-Z]"#) else { return nil }
+        let option = matches(#"\s--?[a-zA-Z][\w-]*(?:[=\s]|$)"#)
+        let operand = matches(#"\s(?:\.{1,2}(?:/|\s)|[~/]|https?://|\$[\w{]|\S+\.[a-zA-Z0-9]{1,8}(?:\s|$)|\S+[~^]\d*)"#)
+        let pipe = matches(#"\s(?:\|{1,2}|&&|>>?)\s*[/\w.$~-]+"#)
+        let tool = matches(#"^(?:\$\s+)?(?:sudo\s+)?(?:[./~\w-]+/)?(?:git|hg|svn|rm|mv|cp|chmod|chown|sed|awk|grep|find|tar|curl|wget|rsync|docker|kubectl|npm|pnpm|yarn|pip|brew|python\d*|bash|sh|zsh|ls|cat|echo|printf|dd|truncate)\s"#)
+        if (tool && (option || operand || pipe)) || (option && (pipe || operand) && matches(#"^(?:[./~\w-]+/)?[a-z_][\w.-]*\s+--?\w"#)) {
+            return "shell"
+        }
+        return nil
+    }
+
     /// Conservative check for an unfenced selection (must be called BEFORE `SmartPurify`).
-    /// Never matches single lines, brand names, URLs, file paths, short commands, or prose paragraphs.
+
     static func isStandaloneCode(_ text: String) -> Bool {
         let normalized = SmartPurify.normalizeNewlines(text)
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -80,7 +115,7 @@ enum CodeSnippetDetector {
         if normalized.range(of: #"(?m)^[ \t]{0,3}(`{3,}|~{3,})"#, options: .regularExpression) != nil {
             return false
         }
-        return looksLikeCodeLines(normalized, requireMultipleLines: true)
+        return syntaxHint(normalized) != nil || looksLikeCodeLines(normalized, requireMultipleLines: true)
     }
 
     /// Splits a fenced block (` ```lang\nbody\n``` `) into its language header and inner body.

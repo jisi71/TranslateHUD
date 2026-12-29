@@ -12,6 +12,10 @@ BUNDLE_ID="$(sparkle_bundle_identifier)"
 INSTALL_APP="/Applications/TranslateHUD.app"
 DERIVED_DATA="${TRANSLATEHUD_DERIVED_DATA_PATH:-$HOME/Library/Developer/Xcode/DerivedData/TranslateHUD-DeveloperIDTest}"
 BUILD_LOG="${TMPDIR:-/tmp}/translatehud-developer-id-test.log"
+LOCAL_CONDITION=""
+LOCAL_BUILD=""
+PREVIOUS_LOCAL_BUILD=""
+HOST_KEY_CHANGED=0
 USE_SUDO=0
 STAGING_DIR=""
 
@@ -50,8 +54,12 @@ if [[ $# -eq 2 && "$1" == "--verify-only" ]]; then
     verify_compatibility "$2"
     echo "PASS: official Developer ID signature and compatible app identity. Nothing installed."
     exit 0
+elif [[ $# -eq 1 && "$1" == "--record-local-failures" ]]; then
+    LOCAL_CONDITION=TRANSLATEHUD_LOCAL_FAILURES
+    LOCAL_BUILD="$(uuidgen)"
 elif [[ $# -ne 0 ]]; then
     echo "Usage: DEVELOPER_ID_APP='Developer ID Application: Name (TEAMID)' bash scripts/install-local.sh"
+    echo "       Optional test-only flag: --record-local-failures"
     echo "       bash scripts/install-local.sh --verify-only /path/to/TranslateHUD.app"
     exit 1
 fi
@@ -69,6 +77,13 @@ run_install_command() {
 
 cleanup() {
     local status=$?
+    if [[ "$status" -ne 0 && "$HOST_KEY_CHANGED" == 1 && -n "$STAGING_DIR" ]]; then
+        if [[ -n "$PREVIOUS_LOCAL_BUILD" ]]; then
+            defaults -currentHost write "$BUNDLE_ID" LocalFailureRecordingBuild -string "$PREVIOUS_LOCAL_BUILD"
+        else
+            defaults -currentHost delete "$BUNDLE_ID" LocalFailureRecordingBuild 2>/dev/null || true
+        fi
+    fi
     if [[ -n "$STAGING_DIR" ]]; then
         if [[ "$status" -ne 0 && -d "$STAGING_DIR/previous.app" ]]; then
             run_install_command rm -rf "$INSTALL_APP"
@@ -100,6 +115,8 @@ if ! xcodebuild \
     CODE_SIGNING_REQUIRED=YES \
     ENABLE_HARDENED_RUNTIME=YES \
     OTHER_CODE_SIGN_FLAGS="--timestamp" \
+    TRANSLATEHUD_LOCAL_CONDITION="$LOCAL_CONDITION" \
+    TRANSLATEHUD_LOCAL_FAILURE_BUILD="$LOCAL_BUILD" \
     TRANSLATEHUD_UPDATES_ENABLED=NO \
     build >"$BUILD_LOG" 2>&1; then
     tail -40 "$BUILD_LOG"
@@ -109,6 +126,9 @@ fi
 
 BUILT_APP="$DERIVED_DATA/Build/Products/Release/TranslateHUD.app"
 verify_compatibility "$BUILT_APP"
+INFO="$BUILT_APP/Contents/Info.plist"
+[[ "$(/usr/libexec/PlistBuddy -c 'Print :TranslateHUDUpdatesEnabled' "$INFO")" == "NO" ]]
+[[ "$(/usr/libexec/PlistBuddy -c 'Print :TranslateHUDLocalFailureBuild' "$INFO")" == "$LOCAL_BUILD" ]]
 
 # Do not stop other same-named apps or test processes.
 PROCESS_PATHS="$(/bin/ps -wwaxo comm=)"
@@ -138,6 +158,16 @@ if [[ -d "$INSTALL_APP" ]]; then
 fi
 run_install_command mv "$STAGING_DIR/TranslateHUD.app" "$INSTALL_APP"
 verify_signature "$INSTALL_APP"
+if [[ -n "$LOCAL_BUILD" ]]; then
+    # Per-user + per-Mac, bound to this signed build. No sample content in preferences.
+    PREVIOUS_LOCAL_BUILD="$(defaults -currentHost read "$BUNDLE_ID" LocalFailureRecordingBuild 2>/dev/null || true)"
+    if [[ -n "$PREVIOUS_LOCAL_BUILD" && -n "${BACKUP_DIR:-}" ]]; then
+        (umask 077; printf '%s\n' "$PREVIOUS_LOCAL_BUILD" > "$BACKUP_DIR/LocalFailureRecordingBuild")
+    fi
+    HOST_KEY_CHANGED=1
+    defaults -currentHost write "$BUNDLE_ID" LocalFailureRecordingBuild -string "$LOCAL_BUILD"
+    [[ "$(defaults -currentHost read "$BUNDLE_ID" LocalFailureRecordingBuild)" == "$LOCAL_BUILD" ]]
+fi
 
 run_install_command rm -rf "$STAGING_DIR"
 STAGING_DIR=""

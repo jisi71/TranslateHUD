@@ -47,6 +47,8 @@
 	<integer>86400</integer>
 	<key>SUVerifyUpdateBeforeExtraction</key>
 	<true/>
+	<key>TranslateHUDLocalFailureBuild</key>
+	<string>$(TRANSLATEHUD_LOCAL_FAILURE_BUILD)</string>
 	<key>TranslateHUDUpdatesEnabled</key>
 	<string>$(TRANSLATEHUD_UPDATES_ENABLED)</string>
 	<key>TrialProxyBaseURL</key>

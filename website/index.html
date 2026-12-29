@@ -56,9 +56,9 @@
     "name": "TranslateHUD",
     "applicationCategory": "UtilitiesApplication",
     "operatingSystem": "macOS 14.0+",
-    "softwareVersion": "0.4.14",
+    "softwareVersion": "0.4.15",
     "url": "https://translatehud.com/",
-    "downloadUrl": "https://github.com/jisi71/TranslateHUD/releases/download/v0.4.14/TranslateHUD-0.4.14.dmg",
+    "downloadUrl": "https://github.com/jisi71/TranslateHUD/releases/download/v0.4.15/TranslateHUD-0.4.15.dmg",
     "screenshot": "https://translatehud.com/assets/intro-poster.jpg",
     "description": "macOS menu-bar translator for selected text, screen captures, table layout preservation, tilted text deskew, and QR codes. Supports free daily allowance, OpenAI-compatible APIs, and local Ollama.",
     "offers": {
@@ -97,7 +97,7 @@
       "name": "划词翻译和截图翻译有什么区别？",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "默认快捷键都是 Option + W。当前应用有选中文字时走划词翻译，浮窗显示原文和流式译文。没有选中文字时走截图翻译：先框选屏幕区域，Mac 在本机识别文字后再翻译，整张截图留在本机。也可以在设置里把两个功能绑到不同快捷键。"
+        "text": "默认快捷键都是 Option + W。当前应用有选中文字时走划词翻译，浮窗显示原文和流式译文。没有选中文字时走截图翻译：先框选屏幕区域，Mac 在本机识别文字后再翻译，翻译时不会上传截图。也可以在设置里把两个功能绑到不同快捷键。"
       }
     },
     {
@@ -129,7 +129,7 @@
       "name": "需要什么系统和权限？",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "需要 macOS 14 或更高版本，支持 Apple 芯片和 Intel Mac。划词翻译需要辅助功能权限，截图翻译需要录屏与系统录音权限。当前官网提供的公证版本是 0.4.14，构建号 24。"
+        "text": "需要 macOS 14 或更高版本，支持 Apple 芯片和 Intel Mac。划词翻译需要辅助功能权限，截图翻译需要录屏与系统录音权限。当前官网提供的公证版本是 0.4.15，构建号 25。"
       }
     },
     {
@@ -162,7 +162,7 @@
       }
     } catch (error) {}
   </script>
-  <link rel="stylesheet" href="css/site.css?v=0.4.14">
+  <link rel="stylesheet" href="css/site.css?v=0.4.15">
   <link rel="stylesheet" href="css/demo.css?v=boarding-pass">
   <link rel="stylesheet" href="css/home.css?v=geo-faq">
   <link rel="stylesheet" href="css/tool-demos.css?v=boarding-pass">
@@ -185,7 +185,7 @@
         <a class="lang-switch" href="en/" data-lang-toggle aria-label="当前是中文，点按切换到英文">English</a>
         <span class="download-slot" data-download-slot>
           <span class="btn-glow">
-            <a class="button" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.14/TranslateHUD-0.4.14.dmg">
+            <a class="button" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.15/TranslateHUD-0.4.15.dmg">
               下载
               
             </a>
@@ -204,7 +204,7 @@
         <div class="cta-row">
           <span class="download-slot" id="hero-download" data-download-slot data-invite="inline">
             <span class="btn-glow">
-              <a class="button large" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.14/TranslateHUD-0.4.14.dmg">
+              <a class="button large" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.15/TranslateHUD-0.4.15.dmg">
                 下载 macOS 版
                 
               </a>
@@ -212,7 +212,7 @@
           </span>
           <a class="film-link" href="#video"><span class="play-icon" aria-hidden="true"></span>观看演示</a>
         </div>
-        <p class="compatibility">v0.4.14 <span aria-hidden="true">·</span> macOS 14+ <span aria-hidden="true">·</span> Apple silicon &amp; Intel</p>
+        <p class="compatibility">v0.4.15 <span aria-hidden="true">·</span> macOS 14+ <span aria-hidden="true">·</span> Apple silicon &amp; Intel</p>
         <p class="usage-note">登录可用<a href="#usage-options">每日免费额度</a>，也可自备 API 或使用本地 Ollama。</p>
       </div>
       <figure class="hero-art">
@@ -814,7 +814,7 @@
     <section class="setup wrap" id="install" aria-labelledby="install-title">
       <div class="setup-intro" id="setup-title">
         <h2 class="section-title" id="install-title">安装指南</h2>
-        <p>适用于 macOS 14 及以上版本。<br>v0.4.14 · 构建 24 · 已公证</p>
+        <p>适用于 macOS 14 及以上版本。<br>v0.4.15 · 构建 25 · 已公证</p>
       </div>
       <div class="setup-list">
         <details class="setup-item" open>
@@ -822,7 +822,7 @@
                 </span></summary>
           <div class="setup-body">
             <p>
-              下载 TranslateHUD-0.4.14.dmg，打开文件，把 TranslateHUD 拖进「应用程序」即可。
+              下载 TranslateHUD-0.4.15.dmg，打开文件，把 TranslateHUD 拖进「应用程序」即可。
               
             </p>
           </div>
@@ -858,7 +858,7 @@
               
             </p>
             <p>
-              截图翻译时，Mac 在本机识别文字，再把文字交给你使用的翻译服务。整张截图留在本机。<a href="privacy/">隐私声明</a>
+              截图翻译时，Mac 在本机识别文字，再把文字交给你使用的翻译服务。翻译时截图留在本机。提交反馈前可以取消附图。<a href="privacy/">隐私声明</a>
               
             </p>
             <figure class="setup-stage">
@@ -950,7 +950,7 @@
         </details>
         <details class="faq-item">
           <summary>划词翻译和截图翻译有什么区别？</summary>
-          <p>默认快捷键都是 Option + W。当前应用有选中文字时走划词翻译，浮窗显示原文和流式译文。没有选中文字时走截图翻译：先框选屏幕区域，Mac 在本机识别文字后再翻译，整张截图留在本机。也可以在设置里把两个功能绑到不同快捷键。</p>
+          <p>默认快捷键都是 Option + W。当前应用有选中文字时走划词翻译，浮窗显示原文和流式译文。没有选中文字时走截图翻译：先框选屏幕区域，Mac 在本机识别文字后再翻译，翻译时不会上传截图。也可以在设置里把两个功能绑到不同快捷键。</p>
         </details>
         <details class="faq-item">
           <summary>可以用自己的 OpenAI、DeepSeek API Key 或本地 Ollama 吗？</summary>
@@ -966,7 +966,7 @@
         </details>
         <details class="faq-item">
           <summary>需要什么系统和权限？</summary>
-          <p>需要 macOS 14 或更高版本，支持 Apple 芯片和 Intel Mac。划词翻译需要辅助功能权限，截图翻译需要录屏与系统录音权限。当前官网提供的公证版本是 0.4.14，构建号 24。</p>
+          <p>需要 macOS 14 或更高版本，支持 Apple 芯片和 Intel Mac。划词翻译需要辅助功能权限，截图翻译需要录屏与系统录音权限。当前官网提供的公证版本是 0.4.15，构建号 25。</p>
         </details>
         <details class="faq-item">
           <summary>倾斜文字和二维码能处理吗？</summary>
@@ -992,7 +992,7 @@
       </a>
       <span class="download-slot" data-download-slot>
         <span class="btn-glow">
-          <a class="button" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.14/TranslateHUD-0.4.14.dmg">
+          <a class="button" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.15/TranslateHUD-0.4.15.dmg">
             下载 macOS 版
             
           </a>
@@ -1016,8 +1016,8 @@
       <a href="https://builtbyindies.com/products/translatehud?utm_source=badge&utm_medium=embed&utm_campaign=live" target="_blank" rel="noopener"><img src="https://builtbyindies.com/badge/d3b0e34c-02d6-49c0-a213-7fcfe5508a4d.svg?count=0" alt="BuiltByIndies" height="60" /></a>
     </div>
   </footer>
-  <script src="js/analytics.js?v=0.4.14"></script>
-  <script src="js/download.js?v=0.4.14"></script>
+  <script src="js/analytics.js?v=0.4.15"></script>
+  <script src="js/download.js?v=0.4.15"></script>
   <script src="js/showcase.js?v=cursor-demos"></script>
 </body>
 </html>

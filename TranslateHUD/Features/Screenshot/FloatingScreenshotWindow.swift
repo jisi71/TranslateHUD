@@ -5,23 +5,21 @@ import SwiftUI
 /// 从顶部标题区域拖动。未置顶时点窗口外关闭；已置顶点外不关闭。右上 X、ESC、取消按钮始终可关。
 @MainActor
 final class FloatingScreenshotWindow {
-    private enum CloseReason: String { case explicit, outside, escape }
     private let window: TranslationPanelWindow
     private let source: ScreenshotSourceState
     private let speech = SpeechController()
-    private var globalMonitor: Any?
-    private var localMonitor: Any?
-    private var keyMonitor: Any?
+    private let dismissal: FloatingPanelDismissal
     private var hostingController: NSHostingController<ResultView>?
     private let fitter: ContentFittingWindow
-    private var isPinned = false
 
     init(
         image: NSImage,
         source: ScreenshotSourceState,
         recognitionNotice: String? = nil,
-        mouseLocation: NSPoint = NSEvent.mouseLocation
+        mouseLocation: NSPoint = NSEvent.mouseLocation,
+        dismissEvents: (any FloatingPanelEventSource)? = nil
     ) {
+        dismissal = FloatingPanelDismissal(events: dismissEvents)
         self.source = source
 
         let placement = PopoverPlacementContext(selectionRectTopLeft: nil, mouseLocation: mouseLocation)
@@ -76,7 +74,7 @@ final class FloatingScreenshotWindow {
         closeRef = { [weak self] in self?.close(reason: .explicit) }
         retryRef = { [weak self] in self?.source.retry() }
         pinRef = { [weak self] pinned in
-            self?.isPinned = pinned
+            self?.dismissal.isPinned = pinned
         }
         layoutRef = { [weak self] in self?.scheduleContentSizeAdjustment() }
     }
@@ -85,7 +83,7 @@ final class FloatingScreenshotWindow {
         WindowRegistry.shared.add(self)
         adjustToContentSize()
         window.orderFrontRegardless()
-        installDismissMonitors()
+        dismissal.start(window: window) { [weak self] reason in self?.close(reason: reason) }
         scheduleContentSizeAdjustment()
         AppLog.info("screenshot_panel_shown")
     }
@@ -104,20 +102,23 @@ final class FloatingScreenshotWindow {
 
     func dismiss() { close(reason: .explicit) }
 
-    private func close(reason: CloseReason) {
+    private func close(reason: FloatingPanelCloseReason) {
         guard hostingController != nil else { return }
+        if reason == .escape, source.progress.dismissFeedback() { return }
 
+        let phase = source.isRecognizing ? "recognition" : (source.progress.isTranslating ? "translation" : "idle")
+        let dragging = window.isHandlingDrag
         source.cancel()
         source.cancelEditing()
         speech.stop()
-        removeDismissMonitors()
+        dismissal.stop()
         window.closeHandler = nil
         window.escapeHandler = nil
         window.close()
         window.contentView = nil
         hostingController = nil
         WindowRegistry.shared.remove(self)
-        AppLog.info("screenshot_panel_closed reason=\(reason.rawValue)")
+        AppLog.info("screenshot_panel_closed reason=\(reason.logValue) phase=\(phase) pinned=\(dismissal.isPinned) dragging=\(dragging)")
     }
 
     private func scheduleContentSizeAdjustment() {
@@ -136,47 +137,6 @@ final class FloatingScreenshotWindow {
             guard fitting.width.isFinite, fitting.height.isFinite else { return nil }
             return fitting
         }
-    }
-
-    private func installDismissMonitors() {
-        let mouseDown = FloatingPanelDismissPolicy.outsideMouseDown
-        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: mouseDown) { [weak self] _ in
-            Task { @MainActor in
-                guard let self else { return }
-                guard FloatingPanelDismissPolicy.shouldCloseOnMouseDown(
-                    isPinned: self.isPinned,
-                    occurredOutsideThisApp: true,
-                    clickedWindow: nil,
-                    panelWindow: self.window
-                ) else { return }
-                self.close(reason: .outside)
-            }
-        }
-        localMonitor = NSEvent.addLocalMonitorForEvents(matching: mouseDown) { [weak self] event in
-            if let self, FloatingPanelDismissPolicy.shouldCloseOnMouseDown(
-                isPinned: self.isPinned,
-                occurredOutsideThisApp: false,
-                clickedWindow: event.window,
-                panelWindow: self.window
-            ) {
-                Task { @MainActor in self.close(reason: .outside) }
-            }
-            return event
-        }
-        keyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            if FloatingPanelDismissPolicy.shouldCloseOnKeyDown(keyCode: event.keyCode) {
-                Task { @MainActor in self?.close(reason: .escape) }
-            }
-        }
-    }
-
-    private func removeDismissMonitors() {
-        if let m = globalMonitor { NSEvent.removeMonitor(m) }
-        if let m = localMonitor { NSEvent.removeMonitor(m) }
-        if let m = keyMonitor { NSEvent.removeMonitor(m) }
-        globalMonitor = nil
-        localMonitor = nil
-        keyMonitor = nil
     }
 }
 
@@ -210,9 +170,10 @@ private struct ResultView: View {
             onRetry: onRetry,
             onPin: onPin,
             onLayoutChange: onLayoutChange,
+            onFeedbackResize: sizeBudget.setFeedbackHeight,
             onSourceResizeStart: { sizeBudget.beginSourceResize($0, translationHeight: $1) }
         )
-        .frame(width: sizeBudget.width, height: sizeBudget.userSize?.height, alignment: .topLeading)
+        .frame(width: sizeBudget.width, height: sizeBudget.presentedSize?.height, alignment: .topLeading)
         .fixedSize(horizontal: false, vertical: sizeBudget.userSize == nil)
         .frame(maxHeight: sizeBudget.userSize == nil ? nil : .infinity, alignment: .topLeading)
     }

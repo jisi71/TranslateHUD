@@ -154,6 +154,9 @@ extension ScreenshotDatasetExportTests {
                         throw DiagnosticError.invalid("Cannot decode image")
                     }
                     let image = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+                    // Optional local benchmark. Exclude file I/O, hashing, serialization and app launch.
+                    let measure = env["TRANSLATEHUD_DATASET_METRICS"] == "1"
+                    let started = ProcessInfo.processInfo.systemUptime
                     record["stage"] = "qr"
                     let codes = await ScreenshotQRCode.recognize(image: image)
                     record["qr"] = ["boxCoordinateSpace": "original normalized Vision bottom-left",
@@ -183,7 +186,25 @@ extension ScreenshotDatasetExportTests {
                         record["skipReason"] = "Production QR-only branch: codes present and no text lines; makePlan not invoked"
                     } else {
                         record["stage"] = "makePlan"
-                        switch await ScreenshotTablePipeline.makePlan(image: prepared.tableAnalysisImage ?? prepared.image, lines: lines) {
+                        let planning = ProcessInfo.processInfo.systemUptime
+                        let metrics = measure ? ScreenshotOCRMetrics() : nil
+                        let result = await ScreenshotOCRMetrics.$current.withValue(metrics) {
+                            await ScreenshotTablePipeline.makePlan(image: prepared.tableAnalysisImage ?? prepared.image, lines: lines)
+                        }
+                        if measure {
+                            record["localOCR"] = metrics?.snapshot ?? [:]
+                            let end = ProcessInfo.processInfo.systemUptime
+                            record["analysisMS"] = (end - started) * 1000
+                            record["planMS"] = (end - planning) * 1000
+                        }
+                        if env["TRANSLATEHUD_DATASET_BOXES"] == "1" {
+                            record["inputLines"] = lines.map { line -> [String: Any] in
+                                let box = line.normalizedBox
+                                return ["text": line.text, "confidence": line.confidence, "x": box.minX,
+                                        "y": 1 - box.midY, "w": box.width, "h": box.height]
+                            }
+                        }
+                        switch result {
                         case .empty: record["outcome"] = "empty"
                         case .unrenderable: record["outcome"] = "unrenderable"
                         case .ready(let ready):

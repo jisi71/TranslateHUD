@@ -110,9 +110,162 @@ struct ScreenshotTable: Equatable, Sendable {
 }
 
 enum ScreenshotTableRecognizer {
+    /// Vision sometimes extends body columns into a note at the foot of a ruled table.
+    /// Require an independent OCR line crossing the first divider before scanning pixels.
+    static func recoverRuledFooter(_ table: ScreenshotTable, image: CGImage, lines: [OCRService.Line]) -> ScreenshotTable {
+        guard table.hasValidSpans, let count = table.rows.first?.count, count >= 2, table.rows.count >= 2,
+              table.cellRects.count == table.rows.count, table.cellRects.allSatisfy({ $0.count == count }),
+              let first = table.cellRects[0][0], let header = table.cellRects[0][count - 1],
+              let last = table.rows.last, last.contains(""), lines.contains(where: { line in
+                  let box = line.normalizedBox
+                  return box.midY < header.minY && box.midY > table.normalizedBox.minY &&
+                      box.minX >= table.normalizedBox.minX && box.minX < first.maxX && box.maxX > first.maxX
+              }), let raster = ScreenshotTableRaster(image: image), let span = raster.footerSpan(in: table),
+              !table.spans.contains(span) else { return table }
+
+        var spans = [ScreenshotCellSpan]()
+        for old in table.spans {
+            if old.row + old.rowCount <= span.row || old.column >= span.columnCount {
+                spans.append(old)
+            } else if old.row < span.row || old.column + old.columnCount > span.columnCount {
+                return table // Never split an existing cell across the proposed boundary.
+            }
+        }
+        var rows = table.rows, rects = table.cellRects
+        var bounds = CGRect.null, parts = [String](), owner: Int?
+        for row in span.row..<rows.count {
+            for column in 0..<span.columnCount {
+                if let box = rects[row][column] { bounds = bounds.union(box) }
+                if !rows[row][column].isEmpty {
+                    guard owner == nil || owner == column else { return table }
+                    owner = column
+                    parts.append(rows[row][column])
+                }
+                rows[row][column] = ""
+                rects[row][column] = nil
+            }
+        }
+        guard !parts.isEmpty, !bounds.isNull else { return table }
+        let note = lines.filter {
+            let box = $0.normalizedBox
+            return bounds.contains(CGPoint(x: box.midX, y: box.midY))
+        }.sorted { $0.normalizedBox.midY > $1.normalizedBox.midY }
+        guard note.allSatisfy({ $0.normalizedBox.minX >= bounds.minX && $0.normalizedBox.maxX <= bounds.maxX }),
+              note.contains(where: { $0.normalizedBox.minX < first.maxX && $0.normalizedBox.maxX > first.maxX }),
+              let text = verifiedNote(parts: parts, lines: note) else { return table }
+
+        rows[span.row][0] = text
+        rects[span.row][0] = bounds
+        spans.append(span)
+        spans.sort { ($0.row, $0.column) < ($1.row, $1.column) }
+        let result = ScreenshotTable(rows: rows, normalizedBox: table.normalizedBox, hasMergedCells: true,
+                                     cellRects: rects, leadingTitle: table.leadingTitle, spans: spans)
+        return result.hasValidSpans ? result : table
+    }
+
+    private static func verifiedNote(parts: [String], lines: [OCRService.Line]) -> String? {
+        let original = parts.joined(separator: " ")
+        let reading = lines.map(\.text).joined(separator: " ")
+        let a = original.filter { !$0.isWhitespace }, b = reading.filter { !$0.isWhitespace }
+        if a == b { return original }
+        // Only restore a missing closing bracket seen in the independent reading.
+        guard b.count == a.count + 1 else { return nil }
+        let pairs: [Character: Character] = [")": "(", "）": "（", "]": "[", "】": "【"]
+        let prefix = zip(a, b).prefix { $0 == $1 }.count
+        var repaired = b
+        let closing = repaired.remove(at: repaired.index(repaired.startIndex, offsetBy: prefix))
+        guard repaired == a, let opening = pairs[closing] else { return nil }
+        var depth = 0
+        for char in b {
+            if char == opening { depth += 1 }
+            if char == closing { depth -= 1 }
+            if depth < 0 { return nil }
+        }
+        guard depth == 0 else { return nil }
+        return reading
+    }
+
+    /// Recover a ruled table only when the document recognizer found none.
+    /// Infer columns from body gutters, since a heading can span several columns.
+    static func recoveryRules(image: CGImage, lines: [OCRService.Line]) -> [CGRect] {
+        guard (9...400).contains(lines.count), let raster = ScreenshotTableRaster(image: image) else { return [] }
+        return raster.horizontalDividers()
+    }
+
+    static func ruledTable(lines: [OCRService.Line], rules: [CGRect]) -> ScreenshotTable? {
+        typealias Line = OCRService.Line
+        guard (9...400).contains(lines.count), let top = lines.map({ $0.normalizedBox.midY }).max(),
+              let bottom = lines.map({ $0.normalizedBox.midY }).min() else { return nil }
+        let dividers = rules.filter { $0.midY < top && $0.midY > bottom }.sorted { $0.midY > $1.midY }
+        guard (2...60).contains(dividers.count), let first = dividers.first else { return nil }
+        let header = lines.filter { $0.normalizedBox.midY > first.midY }.sorted { $0.normalizedBox.midX < $1.normalizedBox.midX }
+        let body = lines.filter { $0.normalizedBox.midY <= first.midY }
+        guard (2...12).contains(header.count), !body.isEmpty,
+              header.allSatisfy({ abs($0.normalizedBox.midY - header[0].normalizedBox.midY) < header[0].normalizedBox.height * 0.6 }) else { return nil }
+
+        var columns = [[Line]]()
+        var right = -CGFloat.infinity
+        for line in body.sorted(by: { $0.normalizedBox.minX < $1.normalizedBox.minX }) {
+            if line.normalizedBox.minX - right > 0.014 { columns.append([]) }
+            columns[columns.count - 1].append(line)
+            right = max(right, line.normalizedBox.maxX)
+        }
+        guard (3...12).contains(columns.count), columns.count >= header.count,
+              columns.allSatisfy({ $0.count >= 2 }) else { return nil }
+        let bounds = columns.map { group in group.reduce(CGRect.null) { $0.union($1.normalizedBox) } }
+        guard bounds.allSatisfy({ first.minX <= $0.midX && first.maxX >= $0.midX }) else { return nil }
+        let gutters = zip(bounds, bounds.dropFirst()).map { ($0.maxX + $1.minX) / 2 }
+        var rows = Array(repeating: Array(repeating: "", count: columns.count), count: dividers.count + 1)
+        var spans = [ScreenshotCellSpan]()
+        var next = 0
+        for heading in header {
+            let box = heading.normalizedBox
+            let start = gutters.filter { $0 < box.minX }.count
+            let end = gutters.filter { $0 < box.maxX }.count
+            guard start == next, first.midY < box.minY else { return nil }
+            rows[0][start] = heading.text
+            if end > start {
+                spans.append(.init(row: 0, column: start, rowCount: 1, columnCount: end - start + 1))
+            }
+            next = end + 1
+        }
+        guard next == columns.count else { return nil }
+
+        // A partial horizontal rule divides only the columns it crosses. A line
+        // crossing a divider or a missing cell makes this reconstruction ambiguous.
+        for (column, group) in columns.enumerated() {
+            let center = bounds[column].midX
+            let starts = dividers.indices.filter { dividers[$0].minX <= center && center <= dividers[$0].maxX }
+            guard starts.count >= 2 else { return nil }
+            var used = 0
+            for (start, end) in zip(starts, starts.dropFirst() + [dividers.count]) {
+                let upper = dividers[start].midY
+                let lower = end == dividers.count ? CGFloat.zero : dividers[end].midY
+                let cell = group.filter { $0.normalizedBox.minY >= lower && $0.normalizedBox.maxY <= upper }
+                    .sorted { $0.normalizedBox.midY > $1.normalizedBox.midY }
+                guard !cell.isEmpty else { return nil }
+                for (a, b) in zip(cell, cell.dropFirst()) {
+                    guard a.normalizedBox.midY - b.normalizedBox.midY > min(a.normalizedBox.height, b.normalizedBox.height) * 0.5 else { return nil }
+                }
+                used += cell.count
+                rows[start + 1][column] = cell.map(\.text).reduce("") { left, right in
+                    if let last = left.last, "，、；：".contains(last) { return left + right }
+                    return ScreenshotPlainText.join(left, right)
+                }
+                if end > start + 1 {
+                    spans.append(.init(row: start + 1, column: column, rowCount: end - start, columnCount: 1))
+                }
+            }
+            guard used == group.count else { return nil }
+        }
+        let box = lines.reduce(CGRect.null) { $0.union($1.normalizedBox) }
+        let table = ScreenshotTable(rows: rows, normalizedBox: box, hasMergedCells: !spans.isEmpty, spans: spans)
+        return table.hasValidSpans ? table : nil
+    }
+
     /// A pixel-only preflight; OCR cell mapping and document recognition run later.
     static func mayContainGrid(from image: CGImage) -> Bool {
-        guard let raster = Raster(image: image) else { return false }
+        guard let raster = ScreenshotTableRaster(image: image) else { return false }
         return raster.mayContainGrid()
     }
 
@@ -154,7 +307,7 @@ enum ScreenshotTableRecognizer {
                           rect.maxX <= 1 && rect.maxY <= 1
                   }
               }),
-              let raster = Raster(image: image) else { return false }
+              let raster = ScreenshotTableRaster(image: image) else { return false }
         let visibleGrid = raster.hasCellSeparators(evidenceTable) || raster.hasCellBands(evidenceTable)
         return visibleGrid && (!table.hasMergedCells || raster.supportsSpans(table))
     }
@@ -194,7 +347,7 @@ enum ScreenshotTableRecognizer {
     /// Visible borders must be complete; borderless layouts need repeated row and column anchors.
     @available(macOS 26.0, *)
     static func assess(from document: DocumentObservation.Container, image: CGImage, lines: [OCRService.Line]) -> Assessment {
-        let raster = Raster(image: image)
+        let raster = ScreenshotTableRaster(image: image)
         let fallback = raster.map { assessFallback(from: $0, lines: lines) } ?? Assessment(tables: [], rejected: [])
         let ruled = fallback.tables
         var accepted: [ScreenshotTable] = []
@@ -404,7 +557,7 @@ enum ScreenshotTableRecognizer {
     /// OCR geometry alone cannot determine whether a layout is a table.
     static func borderlessCandidate(from image: CGImage, lines: [OCRService.Line]) -> BorderlessCandidate? {
         let bounds = CGRect(x: 0, y: 0, width: 1, height: 1)
-        guard let raster = Raster(image: image), !raster.hasRuleEvidence(in: bounds),
+        guard let raster = ScreenshotTableRaster(image: image), !raster.hasRuleEvidence(in: bounds),
               let table = inferBorderless(in: bounds, image: image, lines: lines) else { return nil }
         return BorderlessCandidate(table: table)
     }
@@ -464,11 +617,11 @@ enum ScreenshotTableRecognizer {
     }
 
     static func assessFallback(from image: CGImage, lines: [OCRService.Line]) -> Assessment {
-        guard let raster = Raster(image: image) else { return Assessment(tables: [], rejected: []) }
+        guard let raster = ScreenshotTableRaster(image: image) else { return Assessment(tables: [], rejected: []) }
         return assessFallback(from: raster, lines: lines)
     }
 
-    private static func assessFallback(from raster: Raster, lines: [OCRService.Line]) -> Assessment {
+    private static func assessFallback(from raster: ScreenshotTableRaster, lines: [OCRService.Line]) -> Assessment {
         let grids = raster.grids()
         // Two visual grids can also be one grid with a full-width cell whose
         // vertical border is missing. Never invent a separation or drop a row.
@@ -518,7 +671,7 @@ enum ScreenshotTableRecognizer {
     }
 }
 
-private struct Raster {
+struct ScreenshotTableRaster {
     let width: Int
     let height: Int
     let bytes: [UInt8]
@@ -639,9 +792,51 @@ private struct Raster {
         return result
     }
 
+    /// Long, thin strokes with contrast on both sides, in Vision coordinates.
+    func horizontalDividers() -> [CGRect] {
+        let offset = max(3, height / 100)
+        func luminance(_ x: Int, _ y: Int) -> Int {
+            let i = (y * width + x) * 4
+            return (Int(bytes[i]) + Int(bytes[i + 1]) + Int(bytes[i + 2])) / 3
+        }
+        var rules = [CGRect]()
+        for y in offset..<(height - offset) {
+            var start = 0
+            for x in 0...width {
+                if x < width {
+                    let current = luminance(x, y)
+                    let above = luminance(x, y - offset) - current
+                    let below = luminance(x, y + offset) - current
+                    if min(above, below) > 16 || max(above, below) < -16 { continue }
+                }
+                if x - start >= width / 2 {
+                    let rule = CGRect(x: CGFloat(start) / CGFloat(width), y: 1 - CGFloat(y + 1) / CGFloat(height),
+                                      width: CGFloat(x - start) / CGFloat(width), height: 1 / CGFloat(height))
+                    if let last = rules.last, last.minY - rule.maxY < 2 / CGFloat(height) {
+                        rules[rules.count - 1] = last.union(rule)
+                    } else { rules.append(rule) }
+                }
+                start = x + 1
+            }
+        }
+        return rules
+    }
+
     private func longRules() -> (xs: [Int], ys: [Int]) {
         // Long runs avoid classifying ordinary aligned paragraphs as a table.
+        // Any run of length >= minimum must cover two consecutive probes half
+        // that far apart. Skip the full scan only when that is impossible.
+        func possibleRun(length: Int, minimum: Int, ink: (Int) -> Bool) -> Bool {
+            var previous = false
+            for index in stride(from: 0, to: length, by: minimum / 2) {
+                let current = ink(index)
+                if current && previous { return true }
+                previous = current
+            }
+            return false
+        }
         func hasHorizontalRun(_ y: Int, minimum: Int) -> Bool {
+            guard possibleRun(length: width, minimum: minimum, ink: { dark($0, y) }) else { return false }
             var run = 0
             for x in 0..<width {
                 run = dark(x, y) ? run + 1 : 0
@@ -650,6 +845,7 @@ private struct Raster {
             return false
         }
         func hasVerticalRun(_ x: Int, minimum: Int) -> Bool {
+            guard possibleRun(length: height, minimum: minimum, ink: { dark(x, $0) }) else { return false }
             var run = 0
             for y in 0..<height {
                 run = dark(x, y) ? run + 1 : 0
@@ -660,6 +856,64 @@ private struct Raster {
         let h = (0..<height).filter { hasHorizontalRun($0, minimum: max(80, width / 5)) }
         let v = (0..<width).filter { hasVerticalRun($0, minimum: max(60, height / 8)) }
         return (runs(v), runs(h))
+    }
+
+    /// Align long strokes with Vision's grid. A missing separator is meaningful only
+    /// if it is present above the note and the surrounding box is closed.
+    func footerSpan(in table: ScreenshotTable) -> ScreenshotCellSpan? {
+        let n = table.rows.count, m = table.rows[0].count
+        let (xs, ys) = longRules()
+        guard xs.count == m + 1, ys.count == n + 1 else { return nil }
+        func aligned(_ pixel: Int, _ position: CGFloat, _ size: Int) -> Bool {
+            abs(CGFloat(pixel) - position * CGFloat(size)) <= max(3, CGFloat(size) * 0.02)
+        }
+        for c in 0..<m {
+            guard let box = table.cellRects[0][c], aligned(xs[c], box.minX, width),
+                  aligned(xs[c + 1], box.maxX, width) else { return nil }
+        }
+        for r in 0..<n {
+            guard let box = table.cellRects[r][m - 1], aligned(ys[r], 1 - box.maxY, height),
+                  aligned(ys[r + 1], 1 - box.minY, height) else { return nil }
+        }
+
+        // Short runs can be printed text. Reject broken or faintly interrupted
+        // dividers instead of interpreting them as permission to merge cells.
+        func rule(_ fixed: Int, _ start: Int, _ end: Int, vertical: Bool) -> Bool? {
+            let length = end - start - 3
+            guard length >= 10 else { return nil }
+            var run = 0, gap = 0, longest = 0, widestGap = 0
+            for p in (start + 2)..<(end - 1) {
+                if vertical ? dark(fixed, p) : dark(p, fixed) {
+                    gap = 0
+                    run += 1
+                    longest = max(longest, run)
+                } else {
+                    run = 0
+                    gap += 1
+                    widestGap = max(widestGap, gap)
+                }
+            }
+            if longest * 10 >= length * 9 { return true }
+            if longest * 2 < length && widestGap > longest { return false }
+            return nil
+        }
+        func horizontal(_ r: Int, _ c: Int) -> Bool? { rule(ys[r], xs[c], xs[c + 1], vertical: false) }
+        func vertical(_ r: Int, _ c: Int) -> Bool? { rule(xs[c], ys[r], ys[r + 1], vertical: true) }
+
+        guard (0..<m).allSatisfy({ horizontal(n, $0) == true }),
+              let end = (1...m).first(where: { vertical(n - 1, $0) != false }),
+              end >= 2 else { return nil }
+        for row in (1..<n).reversed() {
+            guard vertical(row, 0) == true, vertical(row, end) == true,
+                  (1..<end).allSatisfy({ vertical(row, $0) == false }) else { return nil }
+            if (0..<m).allSatisfy({ horizontal(row, $0) == true }) {
+                guard (0...end).allSatisfy({ vertical(row - 1, $0) == true }) else { return nil }
+                return ScreenshotCellSpan(row: row, column: 0, rowCount: n - row, columnCount: end)
+            }
+            guard end < m, (0..<end).allSatisfy({ horizontal(row, $0) == false }),
+                  (end..<m).allSatisfy({ horizontal(row, $0) == true }) else { return nil }
+        }
+        return nil
     }
 
     func mayContainGrid() -> Bool {

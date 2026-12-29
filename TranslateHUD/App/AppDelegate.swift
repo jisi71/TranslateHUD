@@ -9,6 +9,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // the app normally, so they continue to exercise normal startup.
         guard NSClassFromString("XCTestCase") == nil else { return }
         AppLog.info("TranslateHUD 启动")
+#if TRANSLATEHUD_LOCAL_FAILURES
+        if LocalFailureStore.live != nil { AppLog.notice("本机失败样本记录已开启") }
+#endif
         KeychainLaunch.prepare()
         HotkeyManager.shared.registerAll()
         TrialAccountStore.shared.restore()
@@ -20,6 +23,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+#if TRANSLATEHUD_LOCAL_FAILURES
+        LocalFailureStore.live?.flush()
+#endif
         AppLog.info("TranslateHUD 退出")
     }
 }

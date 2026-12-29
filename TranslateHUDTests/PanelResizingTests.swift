@@ -258,7 +258,8 @@ final class PanelResizingTests: XCTestCase {
             requests += 1
             return .ready(.init(translator: ResizeShortTranslator(), explainer: ResizeNoTerms()))
         })
-        let floating = FloatingScreenshotWindow(image: NSImage(size: NSSize(width: 500, height: 400)), source: source)
+        let floating = FloatingScreenshotWindow(image: NSImage(size: NSSize(width: 500, height: 400)), source: source,
+                                                dismissEvents: ControlledPanelEvents())
         floating.show(); source.start()
         let window = try XCTUnwrap(NSApp.windows.first {
             !oldWindows.contains(ObjectIdentifier($0)) && $0.identifier?.rawValue == "screenshot-translation-panel"
@@ -274,6 +275,7 @@ final class PanelResizingTests: XCTestCase {
         func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
         var divider: SourceResizeView?
         for _ in 0..<100 {
+            try requireLivePanel(window, during: "source divider layout")
             divider = descendants(content).compactMap { $0 as? SourceResizeView }.first
             if let divider, divider.sourceHeight > 0, case .success = source.progress.state { break }
             try await Task.sleep(for: .milliseconds(20))
@@ -313,6 +315,7 @@ final class PanelResizingTests: XCTestCase {
         XCTAssertGreaterThan(translationHeight, 72)
         let beforeRequests = requests
         func checkAnchors() throws {
+            try requireLivePanel(window, during: "source divider drag")
             XCTAssertEqual(try XCTUnwrap(handle.screenFrame(of: .header)).maxY, beforeHeaderTop, accuracy: 1)
             XCTAssertEqual(try XCTUnwrap(handle.screenFrame(of: .source)).maxY, beforeSourceTop, accuracy: 1)
             XCTAssertEqual(try XCTUnwrap(handle.screenFrame(of: .header)).minX, beforeHeaderX, accuracy: 1)
@@ -428,7 +431,7 @@ final class PanelResizingTests: XCTestCase {
         progress.start(translator: ResizeShortTranslator(), originals: ["完成测试"], target: .english)
         let panel = FloatingTranslationPopover(original: "完成测试", progress: progress,
             termProgress: TermExplanationProgress(explainer: ResizeNoTerms(), texts: []),
-            rectTopLeft: nil, fallbackPoint: NSPoint(x: 500, y: 800))
+            rectTopLeft: nil, fallbackPoint: NSPoint(x: 500, y: 800), dismissEvents: ControlledPanelEvents())
         panel.show()
         defer { panel.close() }
         let window = try XCTUnwrap(NSApp.windows.first {
@@ -438,6 +441,7 @@ final class PanelResizingTests: XCTestCase {
         let content = try XCTUnwrap(window.contentView)
         var divider: SourceResizeView?
         for _ in 0..<100 {
+            try requireLivePanel(window, during: "source divider layout")
             divider = descendants(content).compactMap { $0 as? SourceResizeView }.first
             if let divider, divider.sourceHeight > 0, case .success = progress.state { break }
             try await Task.sleep(for: .milliseconds(20))
@@ -504,7 +508,7 @@ final class PanelResizingTests: XCTestCase {
         progress.start(translator: translator, originals: ["缩回原来的高度通过测试"], target: .english)
         let panel = FloatingTranslationPopover(original: "缩回原来的高度通过测试", progress: progress,
             termProgress: TermExplanationProgress(explainer: ResizeNoTerms(), texts: []),
-            rectTopLeft: nil, fallbackPoint: NSPoint(x: 500, y: 800))
+            rectTopLeft: nil, fallbackPoint: NSPoint(x: 500, y: 800), dismissEvents: ControlledPanelEvents())
         panel.show()
         defer {
             // Fail boundedly if an unmodified focus ever regresses to a discard prompt.

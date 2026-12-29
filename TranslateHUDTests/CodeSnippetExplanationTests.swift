@@ -297,7 +297,7 @@ final class CodeSnippetExplanationTests: XCTestCase {
         )
 
         let translatePrompt = OpenAICompatibleTranslator.streamSystemPrompt(target: .chinese, strict: false)
-        XCTAssertTrue(translatePrompt.contains("Stripe - 一家做在线支付的公司"))
+        XCTAssertTrue(translatePrompt.contains("原名 - 一句简明介绍"))
         XCTAssertTrue(translatePrompt.contains("`London` → `伦敦`"))
         XCTAssertTrue(translatePrompt.contains("`Musk` → `马斯克`"))
         XCTAssertTrue(translatePrompt.contains("Ordinary words, phrases, sentences"))
@@ -378,5 +378,26 @@ private actor SpyCodeTranslator: Translator {
         _ = (target, context)
         explainCalls += 1
         return codeExplanation(code, languageHint)
+    }
+}
+
+extension CodeSnippetExplanationTests {
+    func testSyntaxRoutingBeforeJoiningProse() {
+        for (input, hint) in [
+            ("sudo rsync -av --delete ./src/ /mnt/snapshot/", "shell"),
+            ("printf '%s' foo | wc -c", "shell"),
+            (#"^[A-F0-9]{8}:[a-z]+$"#, "regex"),
+            ("FROM busybox\nWORKDIR /tmp\nCOPY . .", "dockerfile"),
+            ("--- a/old\n+++ b/new\n@@ -1 +1 @@\n-x\n+y", "diff")
+        ] {
+            let plan = SelectionFormatPipeline.prepare(input)
+            XCTAssertTrue(plan.isStandaloneCodeExplanation)
+            XCTAssertEqual(plan.codeBlocksToExplain.first?.language, hint)
+            XCTAssertEqual(plan.codeBlocksToExplain.first?.code, input)
+        }
+        for text in ["Find the report in /tmp.", "Read --help for details.", "git status",
+                     "Contact us at help@example.com", "From the team\nRun your own business", "/users/2020/"] {
+            XCTAssertFalse(CodeSnippetDetector.isStandaloneCode(text), text)
+        }
     }
 }

@@ -11,9 +11,14 @@ struct ScreenshotStyleMarkers {
     let inputs: [String]
     private let pairs: [[Pair]]
     private let prefix: String
+    private let protectsPipes: Bool
 
     init(_ items: [ScreenshotStyledText]) throws {
         let prefix = "⟦TH" + UUID().uuidString.replacingOccurrences(of: "-", with: "")
+        // A literal column separator is data here. Use the existing Markdown
+        // marker protocol, without ever interpreting marker-like source text.
+        let protectsPipes = items.contains { $0.isTableCell && $0.text.contains("|") }
+            && !items.contains { $0.text.contains("⟦MD:") || !$0.boldRanges.isEmpty }
         var inputs: [String] = [], allPairs: [[Pair]] = []
         for (itemIndex, item) in items.enumerated() {
             let ranges = try item.ranges()
@@ -26,17 +31,31 @@ struct ScreenshotStyleMarkers {
                 cursor = range.upperBound
             }
             output += String(item.text[cursor...])
+            if protectsPipes && item.isTableCell {
+                output = output.replacingOccurrences(of: "|", with: "⟦MD:pipe:\(itemIndex)⟧")
+            }
             inputs.append(output)
             allPairs.append(itemPairs)
         }
         self.inputs = inputs
         self.pairs = allPairs
         self.prefix = prefix
+        self.protectsPipes = protectsPipes
+    }
+
+    func restoringSeparators(_ text: String, at index: Int) throws -> String {
+        guard protectsPipes else { return text }
+        guard MarkdownStructureGuard.markers(in: text) == MarkdownStructureGuard.markers(in: inputs[index]) else {
+            throw TranslationError.parse("表格单元格中的分隔符未能完整保留。")
+        }
+        return text.replacingOccurrences(of: "⟦MD:pipe:\(index)⟧", with: "|")
     }
 
     func restore(_ output: [String]) throws -> [ScreenshotStyledText] {
         guard output.count == pairs.count else { throw invalid() }
-        return try zip(output, pairs).map { text, itemPairs in
+        return try output.indices.map { index in
+            let text = try restoringSeparators(output[index], at: index)
+            let itemPairs = pairs[index]
             var remaining = text[...], result = "", ranges: [ScreenshotTextSpan] = []
             var used = Set<Int>()
             while let next = remaining.range(of: prefix) {

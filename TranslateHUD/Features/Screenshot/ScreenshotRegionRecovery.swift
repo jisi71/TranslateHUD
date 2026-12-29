@@ -56,6 +56,7 @@ enum ScreenshotRegionRecovery {
             guard let crop = image.cropping(to: CGRect(x: 0, y: pixelY, width: image.width, height: pixelCount)) else { continue }
             let actual = CGRect(x: 0, y: 1 - CGFloat(pixelY + pixelCount) / CGFloat(image.height),
                                 width: 1, height: CGFloat(pixelCount) / CGFloat(image.height))
+            ScreenshotOCRMetrics.current?.count("region")
             guard let documents = try? await OCRService.recognizeDocuments(cgImage: crop), !documents.isEmpty else { continue }
             let candidates = documents.flatMap { ScreenshotVisionTable.tables(from: $0.document).tables }
             for table in candidates {

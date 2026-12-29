@@ -45,13 +45,21 @@ final class LocalTableSamplesTests: XCTestCase {
                                    originalRow.map { $0.isEmpty ? "" : "译" + $0 })
                 }
             }
+            // A segmentation failure must not trigger an index trap and hide later images.
+            guard tables.map({ [$0.count, $0.first?.count ?? 0] }) == expected[index],
+                  zip(tables, expected[index]).allSatisfy({ table, size in
+                      table.allSatisfy { $0.count == size[1] }
+                  }) else { XCTFail("Unexpected grid in image \(index + 1)"); continue }
             if index == 0, tables.count == 2 {
                 let values = [["27", "20", "58", "68", "40"], ["269", "240", "500", "816", "400"],
                               ["2T", "5T", "3T", "2T", "1T"], ["满速", "150k/s", "满速", "满速", "满速"],
                               ["50kb/s", "400k/s", "50kb/s", "满速", "满速"],
                               ["4G", "不限制", "5G", "不限制", "不限制"], ["0.05", "0.05", "0.16", "0.39", "0.46"]]
                 for table in tables {
-                    let header = try XCTUnwrap(table.firstIndex { $0.first == "云盘" })
+                    guard let header = table.firstIndex(where: { $0.first == "云盘" }), header + 6 < table.count else {
+                        XCTFail("Cloud table missing header or data rows")
+                        continue
+                    }
                     XCTAssertEqual(table[header], ["云盘", "百度网盘", "腾讯微云", "115网盘", "icloud", "onedrive"])
                     XCTAssertEqual(table.dropFirst(header + 1).map { Array($0.dropFirst()) }, values)
                     XCTAssertEqual(table[header + 6][0], "上传单个文件大小")

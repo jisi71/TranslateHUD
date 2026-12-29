@@ -619,3 +619,20 @@ private final class CloudBaseHTTPStub: URLProtocol {
 
     override func stopLoading() {}
 }
+
+extension TrialPolicyTests {
+    func testSymbolOnlyInputIsBlockedBeforeProviderSelection() {
+        for own in [false, true] {
+            var input = sampleTrial(balanceFen: 200, source: nil)
+            input.hasOwnAPIKey = own
+            for value in ["👨‍👩‍👧！…", "1️⃣ + 🏳️‍🌈", "—— \t…"] {
+                input.sourceText = value
+                XCTAssertEqual(TranslationRoute.gate(input), .block(title: "没有可翻译的文字", message: TrialCopy.empty))
+            }
+            for value in ["☀️ 明天", "7", "🎉 OK"] {
+                input.sourceText = value
+                XCTAssertEqual(TranslationRoute.gate(input), own ? .allowOwnKey : .allowTrial)
+            }
+        }
+    }
+}

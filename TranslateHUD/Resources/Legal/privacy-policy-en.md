@@ -1,6 +1,6 @@
 # TranslateHUD Privacy Policy
 
-Updated: December 1, 2026
+Updated: December 29, 2026
 
 Effective when this version is published.
 
@@ -16,7 +16,7 @@ Agreeing to this policy does not mean we process all information listed here. We
 2. **Trial ledger:** When you redeem trial credit or use the official trial translation service, we record accounting information such as balance changes, token usage and time for billing, reconciliation and fraud prevention.
 3. **Translation content in the hosted service.** When you use the daily free allowance or invitation trial credit, Tencent CloudBase (Shanghai) relays your request to DeepSeek, our current upstream model provider. We send the source text and what the translation or term explanation needs, such as the target language or reference context. Your Mac reads text from screenshots locally. The normal translation flow sends the recognized text and leaves the full screenshot on your Mac. Translation source and output are excluded from usage ledgers and failure logs. Feedback you choose to submit follows the rules below.
 4. **Your own API key.** Your key stays in the Keychain on your Mac. The app sends translation text directly to your chosen model provider, whose terms and privacy policy govern its processing. If you use local Ollama, the app sends requests to the local address you configure.
-5. **Feedback:** When you submit feedback, we collect the title, text and images you choose to upload to handle the issue and improve the product. Feedback is stored in cloud services such as Tencent CloudBase. Translation quality feedback is submitted only after you click Feedback and confirm the preview. It includes the original source, model candidate, displayed content, target language, quality flags, app version, entry point, model name and submitting account identifier for that result. It excludes screenshots, API keys, session credentials, other clipboard content and later edits. It is never uploaded or retried automatically. This separate feature helps investigate missing translations and improve translation quality.
+5. **Feedback:** When you submit feedback, we collect the title, text and images you choose to upload to handle the issue and improve the product. Feedback is stored in cloud services such as Tencent CloudBase. You can review Feedback at the bottom of the translation window after a selection or screenshot translation. We receive the report only when you confirm the preview. It contains the source text, available or partial translation, target language, entry point, app version, result ID and submitting account ID. Depending on the issue, it may also contain error categories, status codes, quality flags, model name and translation candidates. For screenshot translations, a compressed image of the selected region is included by default. You can deselect it. Check the image for other visible information before sending. We use reports to investigate recognition, translation and display issues. The app does not add your API keys, sign-in credentials, unrelated clipboard content or later edits to the report. It never uploads or resends a report automatically.
 6. **Device information and logs:** For security and stability, we may collect necessary device information and operational logs, such as device model, OS and app versions, crash logs and approximate operation times. We do not use these to identify your precise location. If a version does not actually collect some of this information, its actual behavior governs; we will not collect beyond the stated scope.
 
 We do not proactively collect identity card numbers, contacts or precise location. If future features involve additional personal information, we will explain them separately and obtain consent when required.
@@ -41,7 +41,7 @@ We store cloud data for accounts and allowances in Tencent CloudBase in Shanghai
 
 Tencent CloudBase handles codes briefly to send and verify them. Sign-in codes are valid for 10 minutes. The translation ledger does not store these codes.
 
-We delete or anonymize general feedback within a reasonable period after handling it, according to internal rules. We retain the entire translation quality feedback record, including source and translated text, for 30 days. An hourly job deletes expired records, with possible delays due to scheduling or backlogs.
+We delete or anonymize general feedback within a reasonable period after handling it, according to internal rules. We retain the entire translation feedback record, including source text, available translation and any screenshot you submit, for 30 days. An hourly job deletes expired records, with possible delays due to scheduling or backlogs.
 
 ## 5. Security
 

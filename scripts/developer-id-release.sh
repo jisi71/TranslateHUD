@@ -10,6 +10,8 @@
 #   DEVELOPER_ID_APP="Developer ID Application: Name (TEAMID)" \
 #   DEVELOPER_ID_TEAM_ID="TEAMID" \
 #   NOTARY_KEYCHAIN_PROFILE="translatehud-notary" \
+#   TRANSLATEHUD_RELEASE_REVIEW="/path/to/review.json" \
+#   TRANSLATEHUD_RELEASE_APPROVAL="<经批准的验收记录摘要>" \
 #   TRANSLATEHUD_NOTARIZE=1 \
 #   bash scripts/developer-id-release.sh
 #
@@ -25,6 +27,10 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 source "$ROOT/scripts/sparkle-tools.sh"
 
 DRY_RUN=0
+INTERVAL="${TRANSLATEHUD_PHASED_ROLLOUT_INTERVAL:-86400}"
+if [[ ! "$INTERVAL" =~ ^(0|[1-9][0-9]{0,5})$ ]] || (( INTERVAL > 604800 )); then
+    echo "分批间隔须为 0 到 604800 的整数秒。"; exit 1
+fi
 if [[ "${1:-}" == "--dry-run" ]]; then
     DRY_RUN=1
 elif [[ $# -gt 0 ]]; then
@@ -81,6 +87,7 @@ else
     echo "  公证: 不会提交。要公证请设 TRANSLATEHUD_NOTARIZE=1"
 fi
 echo "  不会创建 GitHub Release。"
+echo "  Sparkle 后台分批间隔 ${INTERVAL} 秒，0 表示不分批。手动检查更新不受此间隔限制。"
 
 if [[ "$DRY_RUN" -eq 1 ]]; then
     echo ""
@@ -89,6 +96,15 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
     echo "在线更新会用 Sparkle 原地替换「应用程序」里的 TranslateHUD.app。"
     echo "包标识和 Team ID 保持不变时，辅助功能和屏幕录制不用重新授权。"
     exit 0
+fi
+
+release_gate() {
+    python3 -B "$ROOT/scripts/release-gate.py" "$1" --review "${TRANSLATEHUD_RELEASE_REVIEW:?请指定本机验收清单}" --interval "$INTERVAL"
+}
+if [[ "${TRANSLATEHUD_NOTARIZE:-}" == "1" ]]; then
+    release_gate authorize
+elif [[ "${TRANSLATEHUD_UPDATE_APPCAST:-}" == "1" ]]; then
+    echo "未公证预览不能改写正式订阅。"; exit 1
 fi
 
 if [[ -n "$PINNED_TEAM" ]] && ! sparkle_team_id_is_valid "$PINNED_TEAM"; then
@@ -178,6 +194,8 @@ xcodebuild \
     DEVELOPMENT_TEAM="$DEVELOPER_ID_TEAM_ID" \
     CODE_SIGNING_REQUIRED=YES \
     ENABLE_HARDENED_RUNTIME=YES \
+    TRANSLATEHUD_LOCAL_CONDITION=TRANSLATEHUD_DISTRIBUTION \
+    TRANSLATEHUD_LOCAL_FAILURE_BUILD="" \
     TRANSLATEHUD_UPDATES_ENABLED=YES \
     SPARKLE_PUBLIC_ED_KEY="$PUBLIC_KEY" \
     TRANSLATEHUD_UPDATE_FEED_URL="$FEED_URL" \
@@ -296,6 +314,7 @@ make_zip() {
 
 NOTARIZED=0
 if [[ "${TRANSLATEHUD_NOTARIZE:-}" == "1" ]]; then
+    release_gate authorize
     echo "→ 提交公证..."
     NOTARY_ZIP="$DERIVED/$ZIP_NAME"
     make_zip "$NOTARY_ZIP"
@@ -321,6 +340,7 @@ ditto "$STAGE_APP" "$DMG_ROOT/TranslateHUD.app"
 ln -s /Applications "$DMG_ROOT/Applications"
 hdiutil create -volname TranslateHUD -srcfolder "$DMG_ROOT" -ov -format UDZO "$FINAL_DMG"
 if [[ "${TRANSLATEHUD_NOTARIZE:-}" == "1" ]]; then
+    release_gate authorize
     echo "→ 签名并提交 DMG 公证..."
     codesign --sign "$DEVELOPER_ID_APP" --timestamp "$FINAL_DMG"
     codesign --verify --strict "$FINAL_DMG"
@@ -391,11 +411,13 @@ python3 "$ROOT/scripts/update_appcast.py" \
     --download-url "$DOWNLOAD_URL" \
     --ed-signature "$SIGNATURE_VALUE" \
     --length "$LENGTH" \
+    --phased-rollout-interval "$INTERVAL" \
     "${NOTES_ARGS[@]+"${NOTES_ARGS[@]}"}"
 
 python3 "$ROOT/scripts/check-release-consistency.py" --appcast "$PREVIEW" --download-base "$DOWNLOAD_BASE"
 
-if [[ "$NOTARIZED" -eq 1 || "${TRANSLATEHUD_UPDATE_APPCAST:-}" == "1" ]]; then
+if [[ "$NOTARIZED" -eq 1 ]]; then
+    release_gate packaged
     cp "$PREVIEW" "$ROOT/appcast.xml"
     echo "→ 已更新仓库里的 appcast.xml"
 else
@@ -413,10 +435,9 @@ echo "  下载地址 ${DOWNLOAD_URL}"
 echo "  包标识 ${BUNDLE_ID}，Team ID ${PINNED_TEAM}"
 echo "  Sparkle 会原地替换已安装的 TranslateHUD.app。这两项不变，辅助功能和屏幕录制不用重新授权。"
 echo ""
-echo "发给用户时，把下面三个文件传到同一个 GitHub Release (标签 v${VERSION})，不要传私钥："
-echo "  releases/${DMG_NAME}"
-echo "  releases/${ZIP_NAME}"
-echo "  appcast.xml     (附件名必须是 appcast.xml)"
-echo ""
-echo "示例 (确认公证和签名之后再自己执行)："
-echo "  gh release create \"v${VERSION}\" \"releases/${DMG_NAME}\" \"releases/${ZIP_NAME}\" \"appcast.xml\" --title \"v${VERSION}\" --notes-file \"docs/releases/v${VERSION}.md\""
+if [[ "$NOTARIZED" -eq 1 ]]; then
+    echo "公证完成，未分发。请只提交更新后的 appcast.xml，并用完整回归核对最终提交。"
+    echo "执行 python3 -B scripts/release-gate.py distribution 检查成品与源码，按 docs/本机验证与发布.md 继续。"
+else
+    echo "预览包不能分发。"
+fi

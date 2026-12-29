@@ -1,0 +1,128 @@
+{
+  "bundled": {
+    "HTMLToMarkdownConverterTests": ["testFeishuClipboardSampleKeepsHeadingLevels"],
+    "Phase4MarkdownAcceptanceTests": [
+      "testHistory01HeadingLevels", "testHistory02InlineStyles", "testHistory03ParagraphSpacing",
+      "testHistory04NestedAndLooseUnorderedLists", "testHistory05OrderedLists", "testHistory06QuoteRailsAndParagraphs",
+      "testHistory07CodeVisible", "testHistory08LinksAndImageSyntax", "testHistory09TableGrid",
+      "testHistory10RulesAndTasks", "testHistory11PDFSoftBreaks", "testHistory12LetterBlankLines",
+      "testHistory13MixedStructure", "testHistoricalHTMLUsesRealConverterAndStructureRenderer"
+    ],
+    "WikiRev17MarkdownAcceptanceTests": ["*"],
+    "ScreenshotTablePreflightTests": [
+      "testPreflightFindsRuledGridsAndSkipsAlignedProse", "testRuledTablePassesPreflightAndKeepsItsCells",
+      "testAutomaticPipelineKeepsRuledEmptyCellAndUsesVisionForAlignedText",
+      "testDocumentMissUsesPlainTextEvenWhenLegacyCanBuildTable", "testDocumentFailureKeepsPlainOCRWithoutLegacyInference",
+      "testTableTextDoesNotUsePlainOCRButSurroundingTextDoes"
+    ],
+    "ScreenshotTableRecognizerTests": [
+      "testBorderlessCandidateIsSeparateFromAutomaticFallback", "testUnrelatedTitleRejectsBorderlessCandidate",
+      "testSingleMissingBorderIsRejectedIn36RowGrid", "testRuledGridFallbackUsesRealVisionTextAndRetainsEmptyCell",
+      "testUnruledAndMergedGridFallbackDeclinesToGuess", "testMixedChineseEnglishAndLightGrid",
+      "testRuledMultilineCellStaysInItsCell", "testSeparatedGridsAreNotAssumedToBeSeparateTables",
+      "testFalseSpansAcrossVisibleDividersAreRejected", "testRuleEvidenceIsLocalToEachTable",
+      "testMacOS26RequiresConfirmationForBorderlessGridAndIdenticalProse", "testMacOS26DocumentVisionReadsRealGrid",
+      "testWhitespaceOnlyOCRDisagreementRequiresCellReview", "testDifferentOCRTextIsNotPromotedToReviewCandidate",
+      "testMacOS26DeclinesUnruledAndMergedTableCandidates"
+    ],
+    "ScreenshotTableStyleMapperTests": [
+      "testRealMixedBoldGridKeepsOCRRunsButStillRequiresManualReview", "testRealOCRLineCrossingCellBoundaryIsRejected"
+    ],
+    "TranslationReliabilityTests": [
+      "testCompleteSyntheticScreenshotRestoresServerResponseAndRetainsLabel",
+      "testSyntheticScreenshotRejectsUntranslatedWordEmptyOrDuplicateCell"
+    ]
+  },
+  "backendBundled": ["screenshotSynthetic.test.js"],
+  "external": {
+    "screenshots": {
+      "test": "ScreenshotDatasetExportTests/testExportLocalAnalysisPrefix",
+      "purpose": "批量截图识别，按图片清单另行评分，不含在线翻译",
+      "inputs": ["DATASET_INPUT", "DATASET_MANIFEST", "DATASET_OUTPUT"]
+    },
+    "multi-table": {
+      "test": "LocalTableSamplesTests/testReferenceImagesThroughAutomaticPipeline",
+      "purpose": "四张截图中的七张表，检查多表分离、行列、空格及模拟翻译",
+      "inputs": ["TABLE_SAMPLES"]
+    },
+    "merged-table": {
+      "test": "ScreenshotMergedTableTests/testUserMergedScreenshotThroughAutomaticPipeline",
+      "purpose": "8×6 跨行表，检查六个合并区域、逐格原文及模拟译文",
+      "inputs": ["MERGED_SAMPLE", "MERGED_EXPECTED"]
+    },
+    "blue-table": {
+      "test": "ScreenshotUncertainCellTests/testUserBlueTableThroughLocalOCRAndMockTranslation",
+      "purpose": "蓝色 5×7 表，检查核对提醒、关键格位置、编辑和模拟译文",
+      "inputs": ["BLUE_SAMPLE", "BLUE_EXPECTED"]
+    },
+    "orange-table": {
+      "test": "ScreenshotVisionTableTests/testOrangeTableKeepsVisionStructureAndCanEditBeforeRetranslation",
+      "purpose": "橙色 10×6 表，编辑通栏标题后模拟重译并核对结构",
+      "inputs": ["ORANGE_SAMPLE"]
+    },
+    "orange-variants": {
+      "test": "ScreenshotVisionTableTests/testLocalVisualVariantsKeepVisionStructure",
+      "purpose": "五张样式变体，逐张对比客户端与 Vision 的行列及跨度",
+      "inputs": ["ORANGE_VARIANTS"],
+      "optional": ["VARIANT_LAYOUT"]
+    },
+    "recorded-responses": {
+      "test": "TranslationReliabilityTests/testReplayRecordedScreenshotResponses",
+      "purpose": "用五份已保存的真实回包离线检查缺段拦截、逐格译文与数字，独立于本机自动存档",
+      "inputs": ["RECORDED_FIXTURES"]
+    },
+    "failure-history": {
+      "test": "LocalFailureReplayTests/testReplayLocalFailureHistory",
+      "purpose": "只读回放本机历史失败输入，要求启用本机失败记录的测试构建且已有记录",
+      "inputs": []
+    }
+  },
+  "diagnostic": {
+    "caret": {
+      "test": "DirectMarkdownEditingTests/testOptionalCaptureScreenshotCaret",
+      "purpose": "采集原文编辑光标的显示位置",
+      "inputs": ["CARET_PROBE"]
+    },
+    "panel": {
+      "test": "ScreenshotPanelLifecycleTests/testOptionalObserveSharedScreenshotPanel",
+      "purpose": "观察共享浮窗的实际显示与生命周期",
+      "inputs": ["PANEL_OBSERVATION"]
+    },
+    "ocr-dump": {
+      "test": "ScreenshotDatasetExportTests/testExportLocalDataset",
+      "purpose": "保存普通 OCR 经表格组装后的中间结果供排查",
+      "inputs": ["DATASET_INPUT", "DATASET_MANIFEST", "DATASET_OUTPUT"]
+    },
+    "language-comparison": {
+      "test": "ScreenshotAutoLanguageExportTests/testExportThreeModesWithSplitLanguageSettings",
+      "purpose": "比较普通 OCR、文档识别和混合识别的语言设置",
+      "inputs": ["DATASET_INPUT", "DATASET_MANIFEST", "AUTO_LANGUAGE_OUTPUT"]
+    },
+    "heading-layout": {
+      "test": "ScreenshotDatasetExportTests/testExportAuthorizedHeadingSeparationTrace",
+      "purpose": "追踪指定单图标题与正文的切分",
+      "inputs": ["DATASET_INPUT", "DATASET_MANIFEST", "DATASET_OUTPUT"]
+    },
+    "heading-panel": {
+      "test": "ScreenshotDatasetExportTests/testExportAuthorizedHeadingHUDBusinessTrace",
+      "purpose": "追踪指定单图标题进入浮窗后的展示",
+      "inputs": ["DATASET_INPUT", "DATASET_MANIFEST", "DATASET_OUTPUT"]
+    },
+    "deskew-image": {
+      "test": "ScreenshotDatasetExportTests/testExportAuthorizedSingleDeskew",
+      "purpose": "保存指定单图纠偏前后的图像与坐标",
+      "inputs": ["SINGLE_DESKEW_INPUT", "SINGLE_DESKEW_SHA256", "SINGLE_DESKEW_OUTPUT"]
+    },
+    "deskew-measure": {
+      "test": "ScreenshotDeskewTests/testExportBoundedSyntheticDeskewMeasurements",
+      "purpose": "测量合成倾斜样本的纠偏效果",
+      "inputs": ["SYNTHETIC_MEASURE_REQUEST", "SYNTHETIC_MEASURE_OUTPUT"]
+    },
+    "quality-replay": {
+      "test": "TranslationReliabilityTests/testExportOptInLocalSpacedLiteralQCReplay",
+      "purpose": "对含空格的特殊文本回放质检逻辑并保存检查过程",
+      "inputs": ["QC_REPLAY_OUTPUT"],
+      "optional": ["QC_REPLAY_FIXTURE"]
+    }
+  }
+}

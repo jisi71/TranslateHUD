@@ -20,7 +20,58 @@ final class TranslationProgress: ObservableObject {
         let translated: String
     }
 
-    @Published private(set) var state: State = .loading
+    @Published private(set) var state: State = .loading {
+        didSet {
+            guard let active = feedbackRequest, active.id == requestID,
+                  let result = active.finish(state, previous: oldValue, tablePreview: tablePreview,
+                                             error: displayError, warning: qualityWarning) else { return }
+            feedbackResult = result
+            feedbackRequest = nil
+        }
+    }
+    @Published private(set) var feedbackResult: QuickFeedback? {
+        didSet {
+            if feedbackPreview?.id != feedbackResult?.id { dismissFeedback() }
+        }
+    }
+    @Published private(set) var feedbackPreview: QualityFeedbackPreview?
+
+    func presentFeedback(_ preview: QualityFeedbackPreview) {
+        guard let result = feedbackResult, result.id == preview.id,
+              result.owner == preview.report.owner, feedbackPreview == nil else { return }
+        feedbackPreview = preview
+    }
+
+    @discardableResult
+    func dismissFeedback() -> Bool {
+        guard let preview = feedbackPreview else { return false }
+        preview.invalidate()
+        feedbackPreview = nil
+        return true
+    }
+
+    private var feedbackRequest: FeedbackRequest?
+    private var streamingFeedbackSource: String?
+    private var replacedResult: QuickFeedback?
+    private var recognitionOwner: QualityFeedbackOwner?
+    private var hasRecognitionOwner = false
+    func beginFeedbackRecognition() {
+        recognitionOwner = feedbackOwnerAtStart()
+        hasRecognitionOwner = true
+        feedbackResult = nil
+    }
+    private func beginFeedback(source: String, target: TargetLanguage?,
+                               recognition: QuickFeedback.RecognitionReason = .unspecified) -> QualityFeedbackOwner? {
+        let owner = hasRecognitionOwner ? recognitionOwner : feedbackOwnerAtStart()
+        recognitionOwner = nil
+        hasRecognitionOwner = false
+        feedbackResult = nil
+        feedbackRequest = FeedbackRequest(id:requestID, owner:owner, screenshot:failureSurface == .screenshotOCRTranslate,
+                                          source:source, target:target, recognition:recognition)
+        return owner
+    }
+    /// Presentation only. Batch previews never become a stream, editable draft or result.
+    @Published private(set) var tablePreview: String?
     @Published private(set) var elapsedSeconds: Int = 0
     @Published private(set) var streamContentComplete = false
     @Published private(set) var targetLanguage: TargetLanguage?
@@ -45,7 +96,7 @@ final class TranslationProgress: ObservableObject {
         if sourceDraft == nil { sourceDraft = text }
     }
     func focusTranslation(_ text: String) {
-        guard translationDraft == nil else { return }
+        guard tablePreview == nil, translationDraft == nil else { return }
         translationDraft = text
         cancel() // Freeze even an unmodified streaming snapshot before late events arrive.
         state = .success(pairs: [.init(original: sourceDraft ?? lastOriginals.joined(separator: "\n"), translated: text)])
@@ -59,6 +110,7 @@ final class TranslationProgress: ObservableObject {
         }
     }
     func copyTranslation(to pasteboard: NSPasteboard = .general) {
+        guard tablePreview == nil else { return }
         pasteboard.clearContents()
         pasteboard.setString(displayedTranslation, forType: .string)
     }
@@ -71,6 +123,7 @@ final class TranslationProgress: ObservableObject {
         sourceWasEdited = false
     }
     func editTranslation(_ text: String) {
+        guard tablePreview == nil else { return }
         if text != displayedTranslation { translationWasEdited = true }
         translationDraft = text
         cancel() // invalidate requestID before a queued delta/completion can write again
@@ -81,15 +134,19 @@ final class TranslationProgress: ObservableObject {
             replacedTranslationDraft = translationDraft
             replacedQualityWarning = qualityWarning
             replacedFeedbackOwner = qualityFeedbackOwner
+            replacedResult = feedbackResult
         }
         translationDraft = nil
         translationWasEdited = false
     }
     func restorePreviousTranslation() {
         guard let replacedTranslationDraft else { return }
+        if tablePreview != nil { cancel() }
         editTranslation(replacedTranslationDraft)
         qualityWarning = replacedQualityWarning
         qualityFeedbackOwner = replacedFeedbackOwner
+        feedbackResult = replacedResult
+        replacedResult = nil
         replacedFeedbackOwner = nil
         replacedQualityWarning = nil
         translationWasEdited = true // Restored user work remains protected, even if a new result matches it.
@@ -98,6 +155,13 @@ final class TranslationProgress: ObservableObject {
 
     let timeoutSeconds: TimeInterval
     var failureSurface: FailureEvent.Surface = .selectionTranslate
+#if TRANSLATEHUD_LOCAL_FAILURES
+    var localFailures: LocalFailureSession?
+
+    private func archiveFailure(_ error: Error, target: TargetLanguage? = nil) {
+        localFailures?.translation(error, id: requestID, surface: failureSurface, target: target ?? targetLanguage)
+    }
+#endif
 
     /// 选区保格式等场景：retry 时仍包一层同一翻译器。
     var mapTranslator: (@Sendable (any Translator) -> any Translator)?
@@ -117,13 +181,19 @@ final class TranslationProgress: ObservableObject {
         self.timeoutSeconds = timeoutSeconds
     }
 
-    func finishWithoutTranslation(error: String? = nil) {
+    func finishWithoutTranslation(error: String? = nil, recognizedText: String = "",
+                                  reason: QuickFeedback.RecognitionReason = .unspecified) {
         cancel()
         qualityWarning = nil
         qualityFeedbackOwner = nil
         displayError = nil
         retryReason = nil
+        _ = beginFeedback(source: recognizedText, target: nil, recognition: reason)
         state = error.map(State.failed) ?? .success(pairs: [])
+        feedbackRequest = nil
+#if TRANSLATEHUD_LOCAL_FAILURES
+        if error != nil { localFailures?.recognition() }
+#endif
     }
 
     /// 批量翻译（用于截图：多行 OCR 结果，需要按下标对齐）。
@@ -135,6 +205,7 @@ final class TranslationProgress: ObservableObject {
     ) {
         cancel()
         lastOriginals = originals
+        streamingFeedbackSource = nil
         lastContext = context
         lastWasStreaming = false
         targetLanguage = target
@@ -146,13 +217,21 @@ final class TranslationProgress: ObservableObject {
         elapsedSeconds = 0
         startElapsedTimer()
         let currentID = requestID
-        let feedbackOwner = feedbackOwnerAtStart()
+        let feedbackOwner = beginFeedback(source: originals.joined(separator:"\n"), target: target)
 
         task = Task { @MainActor [weak self] in
             guard let self else { return }
+            defer {
+                if self.requestID == currentID, self.tablePreview != nil { self.tablePreview = nil }
+            }
             do {
                 let translations = try await withTimeout(seconds: self.timeoutSeconds) {
-                    try await translator.translate(originals, to: target, context: context)
+                    if let batch = translator as? any BatchPreviewTranslator, batch.supportsBatchPreview {
+                        return try await batch.translateWithPreview(originals, to: target, context: context) { [weak self] markdown in
+                            await self?.showPreview(markdown, requestID: currentID)
+                        }
+                    }
+                    return try await translator.translate(originals, to: target, context: context)
                 }
                 guard !Task.isCancelled, self.requestID == currentID else { return }
                 guard translations.count == originals.count else {
@@ -173,6 +252,9 @@ final class TranslationProgress: ObservableObject {
                 AppLog.info(self.timeoutMessage)
                 self.state = .timedOut
                 FailureReporter.report(error, surface: self.failureSurface)
+#if TRANSLATEHUD_LOCAL_FAILURES
+                self.archiveFailure(error)
+#endif
             } catch is CancellationError {
                 AppLog.debug("翻译被取消")
             } catch {
@@ -182,6 +264,9 @@ final class TranslationProgress: ObservableObject {
                 AppLog.error("翻译失败：\(message)")
                 self.state = .failed(message)
                 FailureReporter.report(error, surface: self.failureSurface)
+#if TRANSLATEHUD_LOCAL_FAILURES
+                self.archiveFailure(error)
+#endif
             }
             guard self.requestID == currentID else { return }
             self.stopElapsedTimer()
@@ -195,10 +280,12 @@ final class TranslationProgress: ObservableObject {
         translator: Translator,
         original: String,
         target: TargetLanguage,
-        context: SelectionFetcher.TextContext? = nil
+        context: SelectionFetcher.TextContext? = nil,
+        feedbackSource: String? = nil
     ) {
         cancel()
         lastOriginals = [original]
+        streamingFeedbackSource = feedbackSource
         lastContext = context
         lastWasStreaming = true
         targetLanguage = target
@@ -212,7 +299,7 @@ final class TranslationProgress: ObservableObject {
 
         let timeoutSeconds = self.timeoutSeconds
         let currentID = requestID
-        let feedbackOwner = feedbackOwnerAtStart()
+        let feedbackOwner = beginFeedback(source: feedbackSource ?? original, target: target)
         task = Task.detached { [weak self, translator, original, target, context, timeoutSeconds, currentID] in
             do {
                 let translated = try await withStreamingTimeout(idleSeconds: timeoutSeconds, totalSeconds: 120) { [weak self, translator, original, target, context] activity in
@@ -294,7 +381,12 @@ final class TranslationProgress: ObservableObject {
                     self.displayError = error
                     self.timeoutMessage = ServiceErrorMessage.timeout(error, operation: "翻译")
                     AppLog.info(self.timeoutMessage)
-                    if !self.keepValidatedStream(original: original) { self.state = .timedOut }
+                    if !self.keepValidatedStream(original: original) {
+                        self.state = .timedOut
+#if TRANSLATEHUD_LOCAL_FAILURES
+                        self.archiveFailure(error)
+#endif
+                    }
                     FailureReporter.report(error, surface: self.failureSurface)
                     self.stopElapsedTimer()
                     self.task = nil
@@ -307,7 +399,12 @@ final class TranslationProgress: ObservableObject {
                     self.displayError = error
                     let message = ServiceErrorMessage.describe(error)
                     AppLog.error("流式翻译失败：\(message)")
-                    if !self.keepValidatedStream(original: original) { self.state = .failed(message) }
+                    if !self.keepValidatedStream(original: original) {
+                        self.state = .failed(message)
+#if TRANSLATEHUD_LOCAL_FAILURES
+                        self.archiveFailure(error)
+#endif
+                    }
                     FailureReporter.report(error, surface: self.failureSurface)
                     self.stopElapsedTimer()
                     self.task = nil
@@ -324,6 +421,10 @@ final class TranslationProgress: ObservableObject {
             let prepared = SelectionFormatPipeline.prepare(sourceDraft, options: .init(smartPurify: false, preserveMarkdown: true))
             mapTranslator = { FormatPreservingTranslator(base: $0, prepared: prepared) }
             lastOriginals = [sourceDraft]
+            streamingFeedbackSource = nil
+#if TRANSLATEHUD_LOCAL_FAILURES
+            localFailures?.original = sourceDraft
+#endif
             retrySourceText = sourceDraft
             lastWasStreaming = false
             lastContext = nil // original selection context can be stale after editing
@@ -338,15 +439,21 @@ final class TranslationProgress: ObservableObject {
         let translator: any Translator
         switch prepareRetry(source) {
         case .blocked(_, let message):
+            _ = beginFeedback(source: streamingFeedbackSource ?? lastOriginals.joined(separator:"\n"), target: target)
+            displayError = TranslationError.service(message)
             state = .failed(message)
             FailureReporter.report(TranslationError.service(message), surface: failureSurface)
+#if TRANSLATEHUD_LOCAL_FAILURES
+            archiveFailure(TranslationError.service(message), target: target)
+#endif
             stopElapsedTimer()
             return
         case .ready(let ready):
             translator = mapTranslator?(ready.translator) ?? ready.translator
         }
         if lastWasStreaming, let first = lastOriginals.first, lastOriginals.count == 1 {
-            startStreaming(translator: translator, original: first, target: target, context: lastContext)
+            startStreaming(translator: translator, original: first, target: target, context: lastContext,
+                           feedbackSource: streamingFeedbackSource)
         } else {
             start(translator: translator, originals: lastOriginals, target: target, context: lastContext)
         }
@@ -364,6 +471,9 @@ final class TranslationProgress: ObservableObject {
             let error = TranslationError.parse("候选译文不完整或质量结果无法对应。")
             displayError = error
             state = .failed(ServiceErrorMessage.describe(error))
+#if TRANSLATEHUD_LOCAL_FAILURES
+            archiveFailure(error)
+#endif
             return
         }
         qualityWarning = warning
@@ -376,8 +486,11 @@ final class TranslationProgress: ObservableObject {
     /// 主动取消（关闭窗口时也要调）。
     func cancel() {
         requestID = UUID()
+        dismissFeedback()
+        feedbackRequest = nil
         task?.cancel()
         task = nil
+        if tablePreview != nil { tablePreview = nil }
         streamContentComplete = false
         stopElapsedTimer()
     }
@@ -409,6 +522,13 @@ final class TranslationProgress: ObservableObject {
         guard streamContentComplete, case .streaming(let text) = state else { return false }
         state = .success(pairs: [Pair(original: original, translated: text)])
         return true
+    }
+
+    private func showPreview(_ markdown: String, requestID: UUID) {
+        guard self.requestID == requestID, task != nil, !Task.isCancelled,
+              case .loading = state, translationDraft == nil else { return }
+        let preview = markdown.isEmpty ? nil : markdown
+        if tablePreview != preview { tablePreview = preview }
     }
 
     private func setStreamingPartial(_ partial: String, requestID: UUID, complete: Bool = false) {

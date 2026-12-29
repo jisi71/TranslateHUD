@@ -1,0 +1,133 @@
+{
+  "journeys": [
+    {
+      "id": "setup",
+      "label": "首次使用、授权与偏好",
+      "client": ["OnboardingTests", "PermissionIntroTests", "DragAuthorizationTrialTests", "AppearancePreferenceTests", "InterfaceLanguageTests", "SettingsUXTests"]
+    },
+    {
+      "id": "access",
+      "label": "登录、服务选择与密钥",
+      "client": ["CloudBaseLoginTests", "KeychainGateTests", "TrialSessionRaceTests"],
+      "backend": ["displayNo.test.js", "emailLogin.test.js"]
+    },
+    {
+      "id": "selection",
+      "label": "快捷键、划词与上下文",
+      "client": ["ModeRouterTests", "SelectionFetchCoordinatorTests", "PasteboardContentClassifierTests", "TextContextFallbackTests", "HTMLToMarkdownConverterTests", "SelectionFormatPreserveTests"]
+    },
+    {
+      "id": "capture",
+      "label": "截图、文字排版与二维码",
+      "client": ["ScreenshotDatasetExportTests", "ScreenshotAutoLanguageExportTests", "ScreenshotDeskewTests", "ScreenshotDirectTranslationTests", "ScreenshotFocusedOCRTests", "ScreenshotParagraphLayoutTests", "ScreenshotProseColumnTests", "ScreenshotQRCodeTests", "ScreenshotReadingOrderTests", "ScreenshotStructureTests"]
+    },
+    {
+      "id": "table",
+      "label": "表格识别与合并单元格",
+      "client": ["LocalTableSamplesTests", "ScreenshotClosedGridTests", "ScreenshotFooterTests", "ScreenshotMergedTableTests", "ScreenshotStructuredCellTests", "ScreenshotTablePreflightTests", "ScreenshotTableRecognizerTests", "ScreenshotTableRoutingTests", "ScreenshotTableStyleMapperTests", "ScreenshotUncertainCellTests", "ScreenshotVerticalSpanTests", "ScreenshotVisionTableTests"]
+    },
+    {
+      "id": "translate",
+      "label": "翻译、流式输出与质检",
+      "client": ["TargetLanguageTests", "TranslationContextPromptTests", "TranslationQualityTests", "TranslationReliabilityTests", "BatchPreviewDecoderTests", "BatchPreviewTransportTests", "ScreenshotStreamingAlignmentTests", "ScreenshotPreviewStateTests", "CodeSnippetExplanationTests"],
+      "backend": ["screenshotSynthetic.test.js", "trialMessages.test.js", "translationLexicon.test.js", "structuredBold.test.js"]
+    },
+    {
+      "id": "display",
+      "label": "浮窗、排版与复制",
+      "client": ["FloatingPanelDismissPolicyTests", "FloatingPanelEventTests", "BlankSelectionProbeTests", "MarkdownDisplayTests", "PanelResizingTests", "Phase4MarkdownAcceptanceTests", "PopoverContentSizingTests", "PopoverPositionerTests", "ScreenshotPanelLifecycleTests", "WikiRev17MarkdownAcceptanceTests"]
+    },
+    {
+      "id": "edit",
+      "label": "校对、编辑与重译",
+      "client": ["DirectMarkdownEditingTests", "ScreenshotFloatingEditorTests", "ScreenshotProofreadEditorHostTests", "ScreenshotProofreadModelTests", "ScreenshotTableEditModelTests"]
+    },
+    {
+      "id": "explain",
+      "label": "名词解释与朗读",
+      "client": ["SpeechControllerTests", "TermExplanationTests"]
+    },
+    {
+      "id": "billing",
+      "label": "兑换、额度与结算",
+      "client": ["TrialPolicyTests", "TrialSourceUnitsTests"],
+      "backend": ["accountStore.test.js", "cloudBaseStore.test.js", "inviteCopy.test.js", "inviteSharedPool.test.js", "retryWaiver.test.js", "sourceUnits.test.js", "trialGate.test.js", "trialPolicy.test.js", "usageBilling.test.js", "usageEvents.test.js"]
+    },
+    {
+      "id": "support",
+      "label": "失败提示、反馈与隐私",
+      "client": ["FailureEventTests", "ServiceErrorMessageTests", "FeedbackAndLegalTests", "QuickFeedbackTests"],
+      "backend": ["errorLog.test.js", "feedback.test.js", "qualityFeedback.test.js", "qualityFeedbackFunctions.test.js", "quickFeedback.test.js", "legalCopy.test.js"]
+    },
+    {
+      "id": "update",
+      "label": "检查更新与升级",
+      "client": ["UpdateMenuTests", "UpdatePolicyTests"]
+    },
+    {
+      "id": "service",
+      "label": "内部服务接口与性能",
+      "backend": ["httpApp.test.js", "translationSpeed.test.js"]
+    },
+    {
+      "id": "local",
+      "label": "本机测试版留样与回放",
+      "client": ["LocalFailureFlowTests", "LocalFailureReplayTests", "LocalFailureStoreTests"]
+    },
+    {
+      "id": "diagnostic",
+      "label": "开发诊断"
+    }
+  ],
+  "overrides": {
+    "access": {
+      "SettingsUXTests": ["testEachPresetMatchesItsOwnAddress", "testSavedAddressSyncsPresetWithoutTreatingLookalikesAsThatPreset", "testChoosingPresetFillsAddressAndModelButCustomKeepsWhatWasSaved", "testOpeningSettingsKeepsACustomModelNameAndOnlyFillsABlankOne", "testKnownPresetHidesTheAddressFieldAndOllamaDoesNotRequireAKey"],
+      "TrialPolicyTests": ["testPhoneNumbersUseCloudBaseFormat", "testUnifiedLoginIdentifierAcceptsCommonEmailsAndMasksThem", "testOwnKeySkipsTheTrialLimitAndTheGiftPath", "testLocalModelWithoutAKeyStaysOnTheDirectPath", "testSignedOutUserIsAskedToLogInOrUseTheirOwnKey", "testATokenFromAnotherEnvironmentDisagreesWithThisApp", "testABlankTrialAddressUsesTheBuiltInOfficialService"]
+    },
+    "capture": {
+      "ScreenshotPanelLifecycleTests": ["testQRCodeOnlyUsesTranslationPanelWithEmptySourceAndNoAccountRequest", "testMixedQRCodeAndTextShareWindowAndNeverTranslateThePayload"],
+      "TranslationReliabilityTests": ["testEmptyOCRFinishesWithoutNetwork"]
+    },
+    "table": {
+      "ScreenshotFocusedOCRTests": ["testShortHanComparisonRequiresOneUnambiguousDifferenceInOneColumn", "testDifferentReadingsAndNovelTextCannotOverrideTableContent", "testPoorVisualEvidenceDoesNotMergeSimilarPhrases", "testOnlyConfirmationReadsCanStopOnFirstUncertainty"],
+      "ScreenshotStructureTests": ["testCorrectedTableKeepsCellPositionsAndBoldRanges", "testIncorrectCellStyleMappingFailsBeforeTranslation", "testAssemblerCarriesReliableCellRunsAndFlagsMismatchForReview", "testScreenshotURLInsideTableAndBoldKeepsStructure", "testTwoTablesKeepTheParagraphBetweenThem", "testRejectedTableFallsBackToAllLegacyOCRLines", "testLineCrossingTableBoundaryIsNeverSilentlyDiscarded", "testCrossingLineOnlyRejectsTheAffectedTable", "testReviewedTablePreservesUnmatchedAndCrossingOCRLines", "testSeparatedTableTitleIsPreservedWithoutDuplicatingOCR", "testReviewedTablePreservesDocumentOnlyTitleAndWhitespaceDifferences", "testReviewedTableConsumesMatchingMultilineCellGroupsFromBothOCRSources", "testReviewedTableKeepsAmbiguousCellFragmentsAndCrossingText", "testReviewedTableKeepsCloseButVerticallySeparatedLinesInReadingOrder", "testReviewedTableKeepsFragmentsWhenReadingOrderIsAmbiguous", "testReviewedTableKeepsSideBySideRightToLeftFragments", "testReviewedTableGroupsOnlyCompleteGradesAndPreservesOtherWordSpacing", "testTallTableSortsByTopEdgeInsteadOfMidpoint"],
+      "ScreenshotDirectTranslationTests": ["testConfirmedTableKeepsCellsAndOutsideTextWithoutDuplication", "testUncertainTableFallsBackToOrdinaryText"]
+    },
+    "translate": {
+      "ScreenshotPanelLifecycleTests": ["testScreenshotStreamingRoutingAndParagraphBoundaries", "testScreenshotStreamRetryUsesCurrentTargetAndKeepsSoftWarning", "testPlainScreenshotStreamsWithQRCodeAndClosesOnEscape"],
+      "Phase4MarkdownAcceptanceTests": ["testGateBCodeAndLinksCanRemainButOrdinaryEnglishCannot"],
+      "WikiRev17MarkdownAcceptanceTests": ["testCurrentOrdinaryEnglishEchoAndChineseShellMustFail", "testCurrentPlainTextNaturalLanguageIsNotUniversalFenceProtection", "testCurrentOrdinaryLinkLabelMustTranslate", "testCurrentEveryItemRealValidatorManualCandidates", "testManualEquivalentHTMLCurrentEveryItemRealValidator"]
+    },
+    "edit": {
+      "ScreenshotDirectTranslationTests": ["testEditingCellRetranslatesCorrectedSnapshotAndQuota", "testCancelEditingDoesNotSendOrChangeSource", "testLateOldTranslationCannotOverwriteCorrectedText"],
+      "ScreenshotPanelLifecycleTests": ["testScreenshotStreamEditsSwitchToBatchForAddedHeadingOrTable"],
+      "WikiRev17MarkdownAcceptanceTests": ["testCurrentEveryItemRealEditRerenderAndExactRestore", "testManualEquivalentHTMLCurrentEveryItemRealEditAndRestore"]
+    },
+    "billing": {
+      "CloudBaseLoginTests": ["testInviteEligibilityDecodesOnlyActualBooleans", "testInviteEntryIgnoresTheOldPhoneEligibilityFlag"],
+      "TranslationReliabilityTests": ["testTrialHeaderReceiptIsAppliedEvenWhenResponseIsNotJSON", "testTrialResponseFailuresReportOnlyReceiptsActuallyReceived", "testTrialQualityRetryUsesSameRequestIdAndRequiresWaiverInBody", "testTrialQualityFailureWithoutMatchingReceiptDoesNotSendBillableRetry", "testTrialStreamWaitsForWaiverReceiptBeforeRetryingEarlyEcho"],
+      "httpApp.test.js": ["account call does not gift, and a second call still does not", "trial translation bills the source, hides the server key, and lowers the balance", "500, 501 and 1000 graphemes reach the translation service", "200 English words, a markdown link with a long URL, and a bare URL reach the service", "1001 English words are rejected and a long uncounted URL does not trip the old header cap", "over 1000 graphemes is rejected, the upstream is not called, and nothing is gifted or charged", "a zero balance does not call the upstream", "a short balance still calls the upstream and settlement stops at zero", "a finished response without usage is not billed", "one cache-hit token is not forced up to 1 fen", "a sub-fen remainder still starts a call and the ledger keeps the remainder", "a bad token price refuses before the upstream call and does not gift", "upstream failure does not charge", "closing the client before usage arrives does not charge", "a finished stream without usage does not charge", "cloud function dispatch reads the account without gifting"]
+    },
+    "support": {
+      "cloudBaseStore.test.js": ["a feedback submit writes the China-day count onto the account document"]
+    }
+  },
+  "candidateOnly": {
+    "retryWaiver.test.js": ["daily quota and balance are unchanged by an eligible waived retry"],
+    "translationSpeed.test.js": ["records baseline and optimized call counts with fixed mock latency"]
+  },
+  "plan": [
+    ["准备", "每次改动", "锁定候选提交、构建类型、受影响的用户路径和样本版本。修复先复现，再确定判断标准。"],
+    ["开发", "改动功能", "受影响的成功、失败和边界场景。修复涉及的样本单独复测，保留失败记录。"],
+    ["合并", "改动功能或发版", "daily 全量离线检查，按同一日志逐名对账。screenshots 跑固定、补充和独立参考表格共 175 张并逐图对比，确认质量和结构。"],
+    ["合并", "涉及表格链路", "test-table-fixtures.py 五项，检查分表、横纵合并、关键格、编辑重译和样式。缺图缺参考或失败即阻断。"],
+    ["合并", "改动本机留样", "本机条件构建跑 daily --require-local，核对真实留样、重启后读取、取消不记录和无上传。有历史时执行 failure-history。"],
+    ["候选", "提示词、校验器、模型或发版", "原始客户端及后端全量测试，逐项核对跳过。test-history.py 回放五份真实回包。"],
+    ["候选", "提示词、校验器、模型或发版", "translation-regression.py --full 真模型回归，逐条核对发布基线。计划、抽测均不能代替。"],
+    ["候选", "改动后端、路由或计费", "用对应线上基线和候选包离线对照，检查服务协议、配额、结算、质量重试和鉴权。"],
+    ["候选", "改动交互或发版", "核验签名和回退方案，在实机走通受影响路径。正式发版按四层基线完整验收。"],
+    ["发布前", "正式发版", "复核全量记录、版本和下载信息。获授权后公证，验签 DMG、ZIP 与更新订阅，核对哈希后才可分发。"],
+    ["上线后", "实际发布或部署", "核对线上版本、下载或路由、真实翻译和结算。异常停止扩大范围，保留证据，按回退方案处理。"],
+    ["排查", "仅按需", "诊断工具用于查因，单列输出。空历史不计通过，合成回放和真实记录分别标记。"]
+  ]
+}

@@ -25,11 +25,57 @@ enum MarkdownDisplay {
         }
     }
 
+    /// Foundation can interpret a compact footnote definition as a link
+    /// destination, hiding the entire note. Escape only the definition opener
+    /// for display. Keep original Markdown and editor offsets intact.
+    struct ParserSource {
+        let text: String
+        private var escapes: [Int] = []
+
+        init(_ raw: String) {
+            guard raw.contains("[^"), raw.contains("]:") else { text = raw; return }
+            var fence: (Character, Int)?
+            var result = ""
+            for line in raw.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
+                // Retain the exact original line separator, including CRLF.
+                let end = line.endIndex
+                let body = line.drop { $0 == " " }
+                let indent = line.count - body.count
+                if indent <= 3, let c = body.first, c == "`" || c == "~" {
+                    let count = body.prefix { $0 == c }.count
+                    if let (marker, width) = fence {
+                        if c == marker, count >= width, body.dropFirst(count).allSatisfy(\.isWhitespace) { fence = nil }
+                    } else if count >= 3 { fence = (c, count) }
+                }
+                if fence == nil, indent <= 3, body.hasPrefix("[^"),
+                   let close = body.firstIndex(of: "]"), body.distance(from: body.startIndex, to: close) > 2,
+                   body[close...].hasPrefix("]:") {
+                    result += line.prefix(indent)
+                    escapes.append(result.utf16.count)
+                    result += "\\"
+                    result += body
+                } else {
+                    result += line
+                }
+                if end != raw.endIndex { result.append(raw[end]) }
+            }
+            text = result
+        }
+
+        func originalRange(_ parsed: NSRange) -> NSRange {
+            guard !escapes.isEmpty else { return parsed }
+            let start = parsed.location - escapes.prefix { $0 < parsed.location }.count
+            let end = NSMaxRange(parsed) - escapes.prefix { $0 < NSMaxRange(parsed) }.count
+            return NSRange(location: start, length: end - start)
+        }
+    }
+
     /// Parse Markdown. Prefers partial parse while streaming; on total failure returns plain text.
     /// After a successful `.full` parse, reinjects newlines between block-level presentation intents
     /// because Foundation drops inter-block `\n` from `characters` while keeping intents on runs.
     static func parse(_ markdown: String) -> AttributedString {
         guard !markdown.isEmpty else { return AttributedString("") }
+        let markdown = ParserSource(markdown).text
         var options = AttributedString.MarkdownParsingOptions()
         options.interpretedSyntax = .full
         options.failurePolicy = .returnPartiallyParsedIfPossible
@@ -60,13 +106,16 @@ enum MarkdownDisplay {
         String(parse(markdown).characters)
     }
 
-    /// Parse + apply panel typography/colors so SwiftUI Text and TextKit height agree.
-    /// List markers are reinjected here (not in `parse`/`plainText`) so speech stays marker-free
-    /// while the popover shows bullets / numbers. Quote chrome is drawn by `BlocksView`
-    /// (left border), not character rails — soft-wrapped lines keep a continuous bar.
-    static func styled(_ markdown: String, role: Role, colors: PanelColors) -> AttributedString {
+    /// Shared by the panel and its feedback snapshot. Speech omits list markers.
+    static func panelContent(_ markdown: String) -> AttributedString {
         var attributed = parse(markdown)
         decorateListMarkers(&attributed)
+        return attributed
+    }
+
+    /// Apply panel typography/colors so SwiftUI Text and TextKit height agree.
+    static func styled(_ markdown: String, role: Role, colors: PanelColors) -> AttributedString {
+        var attributed = panelContent(markdown)
         applyTypography(&attributed, role: role, colors: colors)
         return attributed
     }

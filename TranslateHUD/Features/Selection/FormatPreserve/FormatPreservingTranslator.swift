@@ -1,11 +1,22 @@
 import Foundation
 
 /// 把划词保格式管线接到现有 Translator：按真分段送译，再拼回并还原 Markdown 占位。
-struct FormatPreservingTranslator: Translator, @unchecked Sendable {
+struct FormatPreservingTranslator: BatchPreviewTranslator, @unchecked Sendable {
     let base: any Translator
     let prepared: SelectionFormatPrepared
     var allowsAutomaticLineFallback: Bool { base.allowsAutomaticLineFallback && prepared.codeBlocksToExplain.isEmpty }
     var expectsLineAlignment: Bool { prepared.codeBlocksToExplain.isEmpty }
+
+    // Only plain selections on a ready translation route are eligible. A
+    // reference passage, formatting or a provider error must retain its own flow.
+    private func localTerm(target: TargetLanguage, context: SelectionFetcher.TextContext?) -> String? {
+        guard target == .chinese, context == nil, prepared.codeBlocksToExplain.isEmpty,
+              prepared.segmentsToTranslate.count == 1,
+              let source = prepared.segmentsToTranslate.first, source == prepared.displayOriginal,
+              (base as? OpenAICompatibleTranslator)?.config.isUsable == true || base is TrialProxyTranslator,
+              let term = TranslationLexicon.shared.standaloneTranslation(source) else { return nil }
+        return try? checkedRestored([term], target: target)
+    }
 
     func translate(
         _ texts: [String],
@@ -14,6 +25,10 @@ struct FormatPreservingTranslator: Translator, @unchecked Sendable {
     ) async throws -> [String] {
         // 选区主路径只占一个「整段译文」槽位。
         if texts.count == 1 {
+            if let term = localTerm(target: target, context: context) {
+                try Task.checkCancellation()
+                return [term]
+            }
             let restored = try await translatePrepared(to: target, context: context)
             return [restored]
         }
@@ -85,6 +100,13 @@ struct FormatPreservingTranslator: Translator, @unchecked Sendable {
             }
         }
 
+        if let term = localTerm(target: target, context: context) {
+            return AsyncThrowingStream { continuation in
+                if Task.isCancelled { continuation.finish(throwing: CancellationError()); return }
+                continuation.yield(.delta(term))
+                continuation.finish()
+            }
+        }
         let segment = segments[0]
         return AsyncThrowingStream { continuation in
             Task {
@@ -121,9 +143,30 @@ struct FormatPreservingTranslator: Translator, @unchecked Sendable {
         }
     }
 
+    var supportsBatchPreview: Bool {
+        prepared.codeBlocksToExplain.isEmpty && prepared.segmentsToTranslate.count > 1
+            && (base as? OpenAICompatibleTranslator)?.supportsStructuredStream == true
+    }
+
+    func translateWithPreview(
+        _ texts: [String], to target: TargetLanguage, context: SelectionFetcher.TextContext?,
+        onPreview: @escaping @Sendable (String) async -> Void
+    ) async throws -> [String] {
+        guard texts.count == 1, supportsBatchPreview else {
+            return try await translate(texts, to: target, context: context)
+        }
+        let result = try await translatePrepared(to: target, context: context) { slots in
+            guard !slots.isEmpty else { await onPreview(""); return }
+            let parts = slots.map { $0 ?? "…" }
+            await onPreview(prepared.restore(translatedSegments: parts))
+        }
+        return [result]
+    }
+
     private func translatePrepared(
         to target: TargetLanguage,
-        context: SelectionFetcher.TextContext?
+        context: SelectionFetcher.TextContext?,
+        preview: BatchPreviewSink? = nil
     ) async throws -> String {
         let segments = prepared.segmentsToTranslate
         let codeBlocks = prepared.codeBlocksToExplain
@@ -136,7 +179,11 @@ struct FormatPreservingTranslator: Translator, @unchecked Sendable {
             let translated: [String]
             let inherited: TranslationSoftWarning?
             do {
-                translated = try await base.translate(segments, to: target, context: context)
+                if let preview, let client = base as? OpenAICompatibleTranslator {
+                    translated = try await client.translateBatch(segments, to: target, context: context, preview: preview)
+                } else {
+                    translated = try await base.translate(segments, to: target, context: context)
+                }
                 inherited = nil
             } catch let warning as TranslationSoftWarning {
                 translated = warning.outputs
@@ -200,6 +247,11 @@ struct FormatPreservingTranslator: Translator, @unchecked Sendable {
               translations.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
             throw TranslationError.parse("保格式译文数量不一致或包含空项，结果不完整。")
         }
+        for (source, output) in zip(segments, translations) {
+            guard MarkdownStructureGuard.markers(in: source) == MarkdownStructureGuard.markers(in: output) else {
+                throw TranslationError.parse("译文缺少或重复了原文中的受保护内容，请重试。")
+            }
+        }
         guard codeExplanations.count == prepared.codeBlocksToExplain.count,
               codeExplanations.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
             throw TranslationError.parse("代码说明数量不一致或包含空项，结果不完整。")
@@ -212,6 +264,12 @@ struct FormatPreservingTranslator: Translator, @unchecked Sendable {
             }
         }
         let restored = prepared.restore(translatedSegments: translations, codeExplanations: codeExplanations)
+        // A standalone mail URI has no translatable label. Keep its query
+        // intact and use Markdown's explicit link form for the entire address.
+        if segments.isEmpty, codeExplanations.isEmpty, restored == prepared.displayOriginal,
+           restored.range(of: #"(?i)^mailto:[^\s<>]+$"#, options: .regularExpression) != nil {
+            return "<" + restored + ">"
+        }
         var complete: [TranslationValidator.Failure] = []
         if let prosePair = prepared.proseOnlyPair(translatedSegments: translations) {
             complete = TranslationValidator.validate(input: prosePair.original, output: prosePair.restored, target: target)

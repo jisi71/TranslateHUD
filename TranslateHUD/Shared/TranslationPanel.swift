@@ -10,6 +10,7 @@ struct TranslationPanel: View {
     @ObservedObject var speech: SpeechController
     @ObservedObject private var settings = SettingsStore.shared
     @ObservedObject private var trial = TrialAccountStore.shared
+    @ObservedObject private var feedbackAvailability = FeedbackAvailability.shared
     @ObservedObject private var appearance = PanelAppearance.shared
     @Environment(\.colorScheme) private var systemScheme
     var heightBudget: PanelHeightBudget = PopoverContent.heightBudget(visibleHeight: 2_000)
@@ -25,9 +26,9 @@ struct TranslationPanel: View {
     var onRetry: @MainActor () -> Void
     var onPin: @MainActor (Bool) -> Void
     var onLayoutChange: @MainActor () -> Void = {}
+    var onFeedbackResize: @MainActor (CGFloat) -> Void = { _ in }
     var onSourceResizeStart: @MainActor (NSSize, CGFloat) -> Void = { _, _ in }
 
-    @State private var qualityFeedback: QualityFeedbackPreview?
     @State private var submittedFeedbackID: UUID?
     @State private var isPinned = false
     @State private var isOriginalExpanded = false
@@ -101,7 +102,7 @@ struct TranslationPanel: View {
                     .frame(height: 12)
                     .panelSectionRole(.divider)
                     statusSection
-                    if !codes.isEmpty || !translated.isEmpty || progress.translationDraft != nil {
+                    if progress.tablePreview != nil || !codes.isEmpty || !translated.isEmpty || progress.translationDraft != nil {
                         translationSection.background(PanelAreaMarker(area: .translation))
                     }
                     if termProgress.isExpanded { termsSection }
@@ -118,6 +119,24 @@ struct TranslationPanel: View {
                 Button("恢复上次手改译文") { progress.restorePreviousTranslation() }
             }
             footer
+            if let model = progress.feedbackPreview {
+                InlineQualityFeedback(model: model, onCancel: {
+                    progress.dismissFeedback()
+                }, onSubmitted: {
+                    guard progress.feedbackPreview === model else { return }
+                    submittedFeedbackID = model.id
+                    progress.dismissFeedback()
+                })
+                .background(PanelAreaMarker(area: .feedback))
+                .id(model.id)
+                .onGeometryChange(for: CGFloat.self) { proxy in
+                    proxy.size.height.rounded(.up)
+                } action: { height in
+                    guard progress.feedbackPreview === model else { return }
+                    onFeedbackResize(height)
+                    onLayoutChange()
+                }
+            }
         }
         .fixedSize(horizontal: false, vertical: !isUserSized)
         .foregroundStyle(colors.primaryText)
@@ -131,17 +150,25 @@ struct TranslationPanel: View {
         .background(PanelWindowAppearanceAnchor(scheme: colors.scheme, followsSystem: settings.appearancePreference == .system))
         .onChange(of: progress.targetLanguage) { _, _ in termProgress.targetLanguageChanged() }
         .onChange(of: layoutSignature) { _, _ in onLayoutChange() }
-        .sheet(item: $qualityFeedback) { model in
-            QualityFeedbackSheet(model: model) {
-                if progress.qualityWarning?.resultID == model.id { submittedFeedbackID = model.id }
+        .onChange(of: progress.feedbackPreview?.id) { _, newID in
+            if newID == nil {
+                onFeedbackResize(0)
+                onLayoutChange()
             }
         }
-        .onChange(of: progress.qualityWarning?.resultID) { _, newID in
-            if qualityFeedback?.id != newID { qualityFeedback?.invalidate(); qualityFeedback = nil }
+        .onChange(of: progress.feedbackResult?.id) { _, newID in
             if submittedFeedbackID != newID { submittedFeedbackID = nil }
         }
-        .onChange(of: trial.qualityFeedbackOwner) { _, _ in qualityFeedback?.invalidateIfOwnerChanged() }
-        .onDisappear { qualityFeedback?.invalidate() }
+        .task(id: trial.qualityFeedbackOwner) {
+            feedbackAvailability.refresh(owner: trial.qualityFeedbackOwner, token: trial.freshAccessToken)
+        }
+        .onChange(of: trial.qualityFeedbackOwner) { _, owner in
+            if progress.feedbackPreview?.report.owner != owner { progress.dismissFeedback() }
+        }
+        .onChange(of: sourceEditor != nil) { _, editing in
+            if editing { progress.dismissFeedback() }
+        }
+        .onDisappear { progress.dismissFeedback() }
         .task(id: hasCopied) {
             guard hasCopied else { return }
             try? await Task.sleep(for: .seconds(1.5))
@@ -153,7 +180,7 @@ struct TranslationPanel: View {
         let translation: String
         switch progress.state {
         case .loading:
-            translation = "loading"
+            translation = progress.tablePreview ?? "loading"
         case .streaming(let partial):
             translation = "stream:\(partial)"
         case .success(let pairs):
@@ -281,7 +308,9 @@ struct TranslationPanel: View {
             .panelSectionRole(.status)
     }
 
-    private var translationSection: some View {
+    private var translationViewportLimit: CGFloat {
+        if let translationHeight { return translationHeight }
+        if isUserSized { return heightBudget.contentMax }
         let width = translationTextWidth
         let textHeight = MarkdownDisplay.height(
             translated,
@@ -294,10 +323,13 @@ struct TranslationPanel: View {
         let editorHeight = DirectMarkdownEditor.height(
             translated, role: .translation, colors: colors, width: width, tableSpans: tableSpans
         ) + (progress.qualityWarning == nil ? 0 : 24)
-        let viewportLimit = translationHeight ?? (isUserSized ? heightBudget.contentMax : max(textHeight, editorHeight))
-        return Group {
-            if codes.isEmpty {
-                MaxHeightLayout(maxHeight: viewportLimit) {
+        return max(textHeight, editorHeight)
+    }
+
+    private var translationSection: some View {
+        Group {
+            if codes.isEmpty && progress.tablePreview == nil {
+                MaxHeightLayout(maxHeight: translationViewportLimit) {
                     ScrollView {
                         ProposedWidth { translationContents }
                     }
@@ -320,24 +352,22 @@ struct TranslationPanel: View {
     private var translationContents: some View {
         VStack(alignment: .leading, spacing: 6) {
             if !codes.isEmpty { ScreenshotQRCodeContents(codes: codes) }
-            if !translated.isEmpty || progress.translationDraft != nil {
+            if let preview = progress.tablePreview {
+                // Render the existing grid without creating a text editor for every cell.
+                MarkdownDisplay.BlocksView(markdown: preview, role: .translation, colors: colors,
+                                           width: translationTextWidth, tableSpans: tableSpans)
+                    .disabled(true)
+                    .allowsHitTesting(false)
+                    .accessibilityIdentifier("translation-batch-preview")
+            } else if !translated.isEmpty || progress.translationDraft != nil {
                 DirectMarkdownEditor(markdown: translated, role: .translation, colors: colors, width: translationTextWidth, tableSpans: tableSpans, onFocus: progress.focusTranslation, onChange: progress.editTranslation)
                     .allowsHitTesting(!isStreamingScreenshot)
             }
-            if let warning = progress.qualityWarning {
-                HStack(spacing: 8) {
-                    Text("可能存在漏译")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("translation-undertranslated-warning")
-                    Button(submittedFeedbackID == warning.resultID ? "已反馈" : "反馈") {
-                        qualityFeedback = QualityFeedbackPreview(warning: warning, owner: progress.qualityFeedbackOwner)
-                    }
+            if progress.qualityWarning != nil {
+                Text("可能存在漏译")
                     .font(.caption2)
-                    .buttonStyle(.borderless)
-                    .disabled(submittedFeedbackID == warning.resultID)
-                    .accessibilityIdentifier("translation-quality-feedback-preview")
-                }
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("translation-undertranslated-warning")
             }
         }
     }
@@ -455,6 +485,31 @@ struct TranslationPanel: View {
                 Text(progress.displayError.map { interfaceLanguage.error($0, operation: "翻译") } ?? interfaceLanguage.text(message)).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
+            if let result = progress.feedbackResult, sourceEditor == nil, progress.feedbackPreview == nil,
+               feedbackAvailability.entry(for: result, current: trial.qualityFeedbackOwner) != .hidden {
+                let sent = submittedFeedbackID == result.id
+                let english = interfaceLanguage.locale.language.languageCode?.identifier == "en"
+                Button {
+                    switch feedbackAvailability.entry(for: result, current: trial.qualityFeedbackOwner) {
+                    case .quick:
+                        progress.presentFeedback(QualityFeedbackPreview(report: result, image: image))
+                    case .legacy:
+                        progress.presentFeedback(QualityFeedbackPreview(report: result, image: nil))
+                    case .hidden: break
+                    }
+                } label: {
+                    Label(sent ? (english ? "Sent" : "已反馈") : (english ? "Feedback" : "反馈"),
+                          systemImage: sent ? "checkmark" : "bubble.left")
+                        .lineLimit(1)
+                        .fixedSize()
+                        .frame(minHeight: 16)
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(colors.emphasis)
+                .disabled(sent)
+                .accessibilityIdentifier("translation-quality-feedback-preview")
+                .help(english ? "Preview and report this translation" : "预览并反馈本次翻译")
+            }
             }
         }
         .font(.system(size: 12, weight: .medium))
@@ -464,7 +519,7 @@ struct TranslationPanel: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(colors.quietWell, in: RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(colors.border, lineWidth: 1))
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 
     /// Copy, terms, speak, and retry stay on the leading side. Screenshot translation
@@ -502,6 +557,7 @@ struct TranslationPanel: View {
 
     private var copyButton: some View {
         iconButton(hasCopied ? "checkmark" : "doc.on.doc", help: hasCopied ? "已复制" : "复制译文") {
+            guard !resultText.isEmpty else { return }
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(resultText, forType: .string)
             hasCopied = true
@@ -1022,37 +1078,5 @@ private struct PanelSectionsLayout: Layout {
             translationHeight: translationHeight,
             fillTranslation: fillTranslation
         )
-    }
-}
-
-
-/// Plain text only: no Markdown, links, remote images, attachment/clipboard readers.
-private struct QualityFeedbackSheet: View {
-    @ObservedObject var model: QualityFeedbackPreview
-    var onSubmitted: @MainActor () -> Void
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("翻译质量反馈预览").font(.headline)
-            Text("上传原始当次快照，不含后续编辑。仅在确认后发送，不含图片或其他剪贴板内容。")
-                .font(.caption).foregroundStyle(.secondary)
-            ScrollView {
-                Text(verbatim: model.previewText).font(.system(.body, design: .monospaced))
-                    .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-            }
-            Text(verbatim: model.message).font(.caption).accessibilityIdentifier("quality-feedback-state")
-            HStack {
-                Button("关闭") { model.invalidate(); dismiss() }
-                Spacer()
-                Button(model.phase == .submitting ? "正在提交…" : (model.phase == .failed ? "手动重试原始快照" : "确认上传原始快照")) { model.confirm() }
-                    .disabled(model.phase != .ready && model.phase != .failed)
-                    .accessibilityIdentifier("quality-feedback-confirm")
-            }
-        }
-        .padding(20).frame(width: 600, height: 480)
-        .task { model.open() }
-        .onChange(of: model.phase) { _, phase in if phase == .submitted { onSubmitted() } }
-        .onDisappear { model.invalidate() }
     }
 }

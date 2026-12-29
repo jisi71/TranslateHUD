@@ -12,6 +12,46 @@ enum MarkdownStructureGuard {
     private static let placeholderPattern = #"⟦MD:(fence|icode|link|table|bound|pipe):\d+⟧"#
     private static let pipeTokenPattern = #"⟦MD:pipe:\d+⟧"#
 
+    /// Scan balanced label/destination pairs on one line. An escaped delimiter
+    /// belongs to the text. Unfinished links are left untouched.
+    static func linkRanges(in text: String) -> [(whole: Range<String.Index>, label: Range<String.Index>)] {
+        var pairs: [(Range<String.Index>, Range<String.Index>)] = []
+        var labels: [String.Index] = []
+        var i = text.startIndex
+        while i < text.endIndex {
+            let here = i
+            text.formIndex(after: &i)
+            switch text[here] {
+            case "\\":
+                if i < text.endIndex { text.formIndex(after: &i) }
+            case "\n": labels.removeAll()
+            case "[": labels.append(here)
+            case "]":
+                guard let open = labels.popLast(), i < text.endIndex, text[i] == "(" else { continue }
+                let start = open > text.startIndex && text[text.index(before: open)] == "!" ? text.index(before: open) : open
+                var depth = 1
+                text.formIndex(after: &i)
+                while i < text.endIndex, depth > 0, text[i] != "\n" {
+                    let c = text[i]
+                    text.formIndex(after: &i)
+                    if c == "\\", i < text.endIndex { text.formIndex(after: &i) }
+                    else if c == "(" { depth += 1 }
+                    else if c == ")" { depth -= 1 }
+                }
+                if depth == 0 { pairs.append((start..<i, text.index(after: open)..<here)) }
+                labels.removeAll()
+            default: break
+            }
+        }
+        return pairs
+    }
+
+    static func markers(in text: String) -> [String] {
+        guard text.contains("⟦MD:"), let re = try? NSRegularExpression(pattern: placeholderPattern) else { return [] }
+        return re.matches(in: text, range: NSRange(text.startIndex..., in: text))
+            .map { (text as NSString).substring(with: $0.range) }.sorted()
+    }
+
     static func protect(_ text: String) -> Protection {
         var store: [String] = []
         var kinds: [String] = []
@@ -39,8 +79,26 @@ enum MarkdownStructureGuard {
             transform: { save("fence", $0) }
         )
         work = replaceMatches(in: work, pattern: #"(?<![\\`])(`+)(?!`)([^\n]+?)\1(?!`)"#, transform: { save("icode", $0) })
-        work = replaceMatches(in: work, pattern: #"!\[[^\]]*\]\([^)]+\)"#, transform: { save("link", $0) })
-        work = replaceMatches(in: work, pattern: #"\[[^\]]*\]\([^)]+\)"#, transform: { save("link", $0) })
+        let source = work
+        for pair in linkRanges(in: source).reversed() {
+            let token = save("link", String(source[pair.whole]))
+            work.replaceSubrange(pair.whole, with: token)
+        }
+        // Keep standalone separators and note anchors intact before dehyphenation.
+        work = replaceMatches(in: work, pattern: #"(?m)^[ \t]{0,3}(?:-{3,}|\*{3,}|_{3,})[ \t]*$"#,
+                              transform: { save("table", $0) })
+        work = replaceMatches(in: work, pattern: #"(?m)^\[\^[^\]\n]+\]:[ \t]*"#, transform: { save("bound", $0) })
+        work = replaceMatches(in: work, pattern: #"\[\^[^\]\n]+\]"#, transform: { save("link", $0) })
+        work = replaceMatches(in: work, pattern: #"(?<!\\)\$(?:[^$\n\\]|\\.)+\$"#, transform: {
+            $0.contains("\\") || $0.contains("_") ? save("icode", $0) : $0
+        })
+        work = replaceMatches(in: work, pattern: #"(?i)\b(?:mailto:|https?://)[^\s<>「」“”\"。，！？；、]+"#) { chunk in
+            var address = chunk
+            while let last = address.last, ".,;:!?".contains(last) { address.removeLast() }
+            var extra = address.filter { $0 == ")" }.count - address.filter { $0 == "(" }.count
+            while extra > 0, address.last == ")" { address.removeLast(); extra -= 1 }
+            return save("link", address) + chunk.dropFirst(address.count)
+        }
         // 只护对齐分隔行；表头/数据行的竖线另做 pipe 占位，单元格正文仍可送译。
         work = replaceMatches(
             in: work,
@@ -59,17 +117,33 @@ enum MarkdownStructureGuard {
         return Protection(text: work, store: store, kinds: kinds)
     }
 
-    static func restore(_ text: String, store: [String]) -> String {
+    static func restore(_ text: String, store: [String], delimitURLs: Bool = false) -> String {
         var work = text
+        // Foundation may otherwise include the next Chinese word or punctuation
+        // in an automatically detected URL. Use explicit autolink boundaries.
+        if delimitURLs {
+            work = replaceMatches(in: work, pattern: #"(?<!<)⟦MD:link:\d+⟧(?=[^\s>])"#) { token in
+                guard let digits = token.range(of: #"\d+"#, options: .regularExpression),
+                      let i = Int(token[digits]), store.indices.contains(i),
+                      store[i].range(of: #"(?i)^(?:https?://|mailto:)"#, options: .regularExpression) != nil else { return token }
+                return "<" + token + ">"
+            }
+        }
         var previous: String?
-        while previous != work {
+        // Only expand a reference to an earlier entry. User-provided marker-like
+        // text must never cause a cycle or repeated expansion.
+        var ceiling = store.count
+        while previous != work, ceiling > 0 {
+            var next = 0
             previous = work
             work = replaceMatches(in: work, pattern: placeholderPattern) { token in
                 guard let numRange = token.range(of: #"\d+"#, options: .regularExpression),
                       let idx = Int(token[numRange]),
-                      store.indices.contains(idx) else { return token }
+                      idx < ceiling, store.indices.contains(idx) else { return token }
+                next = max(next, idx)
                 return store[idx]
             }
+            ceiling = next
         }
         return work
     }

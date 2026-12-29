@@ -219,6 +219,7 @@ enum TranslationValidator {
         var outputs: [String] = []
         for (input, output) in zip(originals, translations) {
             if target == .chinese, containsHan(input), containsHan(output) { continue }
+            if target == .chinese, input == output, TranslationLexicon.shared.exact(input)?.role == .brand { continue }
             inputs.append(input)
             outputs.append(output)
         }
@@ -1031,7 +1032,7 @@ enum TranslationValidator {
         "申し訳ありませんが、翻訳"
     ]
 
-    private static func isRefusal(output: String) -> Bool {
+    static func isRefusal(output: String) -> Bool {
         let lower = output.lowercased()
         return refusalPatterns.contains { lower.contains($0) }
     }

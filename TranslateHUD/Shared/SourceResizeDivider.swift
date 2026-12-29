@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-enum PanelArea { case header, windowDrag, source, body, content, translation }
+enum PanelArea { case header, windowDrag, source, body, content, translation, feedback }
 
 struct PanelAreaMarker: NSViewRepresentable {
     let area: PanelArea

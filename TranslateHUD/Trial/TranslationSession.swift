@@ -46,6 +46,51 @@ struct TrialStreamingAccount: Sendable {
     }
 }
 
+/// The current billed proxy rebuilds its own prompt and need not support wire
+/// numbering. Map long unframed input to its existing indexed JSON contract
+/// before the first request. Never switch protocols after a paid attempt.
+struct TrialLineBatch {
+    let fields: [String]
+    private let rows: [String]
+    private let positions: [Int]
+
+    init?(_ text: String) {
+        guard text.utf8.contains(0x0a), !text.contains("⟦MD:") else { return nil }
+        let rows = (text as NSString).components(separatedBy: "\n")
+        let positions = rows.indices.filter { !rows[$0].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        guard (IndexedTranslationLines.minimumCount...600).contains(positions.count) else { return nil }
+        // The server validates fields.joined(separator: "\n") against the raw
+        // source header. Keep gaps inside fields without asking for empty translations.
+        var start = 0
+        var fields = [String]()
+        for position in positions {
+            let end = position == positions.last ? rows.count : position + 1
+            fields.append(rows[start..<end].joined(separator: "\n"))
+            start = end
+        }
+        guard fields.joined(separator: "\n").utf8.elementsEqual(text.utf8) else { return nil }
+        self.fields = fields
+        self.positions = positions
+        self.rows = rows
+    }
+
+    func restore(_ values: [String]) throws -> String {
+        guard values.count == positions.count else { throw TranslationError.qualityFailures([.lineStructureChanged]) }
+        var restored = rows
+        for (position, value) in zip(positions, values) {
+            let content = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !content.isEmpty, !content.contains(where: \.isNewline) else {
+                throw TranslationError.qualityFailures([.lineStructureChanged])
+            }
+            let line = rows[position]
+            let prefix = line.prefix(while: \.isWhitespace)
+            let suffix = line.reversed().prefix(while: \.isWhitespace).reversed()
+            restored[position] = String(prefix) + content + String(suffix)
+        }
+        return restored.joined(separator: "\n")
+    }
+}
+
 struct TrialProxyTranslator: ScreenshotStyledTranslator, ScreenshotTrialBillingRoute {
     var allowsAutomaticLineFallback: Bool { false }
     let proxyBaseURL: String
@@ -235,8 +280,20 @@ struct TrialProxyTranslator: ScreenshotStyledTranslator, ScreenshotTrialBillingR
                             await account.applySettlement(settlement, credential.generation)
                         }
                     )
-                    for try await event in inner.translateStreaming(text, to: target, context: context) {
-                        continuation.yield(event)
+                    if context == nil, let batch = TrialLineBatch(text) {
+                        do {
+                            let translated = try await inner.translate(batch.fields, to: target, context: nil)
+                            try Task.checkCancellation()
+                            continuation.yield(.delta(try batch.restore(translated)))
+                        } catch let warning as TranslationSoftWarning {
+                            guard warning.hasOnlySoftFailures, warning.sourceItems == batch.fields,
+                                  warning.target == target else { throw TranslationError.parse("逐行候选与原文不一致。") }
+                            throw warning.replacingOutputs([try batch.restore(warning.outputs)], displaySources: [text])
+                        }
+                    } else {
+                        for try await event in inner.translateStreaming(text, to: target, context: context) {
+                            continuation.yield(event)
+                        }
                     }
                     try Task.checkCancellation()
                     // The stream and any received settlement have been processed.

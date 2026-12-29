@@ -2747,6 +2747,65 @@ extension TranslationReliabilityTests {
         }
     }
 
+    func testBilledLineBatchBindsOriginalBytesAndRestoresGapsExactly() throws {
+        for separator in ["\n", "\n\n", "\n \t\n", "\r\n"] {
+            let source = "\t" + (1...11).map { "Read section \($0)" }.joined(separator: separator) + " \n\n"
+            let batch = try XCTUnwrap(TrialLineBatch(source))
+            XCTAssertEqual(Array(batch.fields.joined(separator: "\n").utf8), Array(source.utf8))
+            XCTAssertEqual(batch.fields.count, 11)
+            let translations = (1...11).map { "阅读章节 \($0)" }
+            XCTAssertEqual(try batch.restore(translations), "\t" + translations.joined(separator: separator) + " \n\n")
+            XCTAssertThrowsError(try batch.restore(Array(translations.dropLast())))
+            XCTAssertThrowsError(try batch.restore(["\t"] + translations.dropFirst()))
+            XCTAssertThrowsError(try batch.restore(["跨\n行"] + translations.dropFirst()))
+        }
+        XCTAssertNil(TrialLineBatch(String(repeating: "Short\n", count: 7)))
+        XCTAssertNil(TrialLineBatch(String(repeating: "With ⟦MD:code:0⟧\n", count: 8)))
+        XCTAssertNil(TrialLineBatch(String(repeating: "Extra\n", count: 601)))
+    }
+
+    func testLongTrialScreenshotUsesOneBoundRequestAndKeepsSettlement() async throws {
+        let rows = (1...12).map { "Review chapter \($0)." }
+        let output = (1...12).map { "审阅第\($0)章。" }
+        let plan = ScreenshotTranslationPlan(blocks: rows.map { .text(runs: [.init(text: $0, isStrong: false)], heading: nil) })
+        let results = output.indices.reversed().map { ["i": $0, "t": output[$0]] as [String: Any] }
+        let json = try JSONSerialization.data(withJSONObject: ["results": results])
+        var response = TranslationURLProtocol.Response.batch(String(decoding: json, as: UTF8.self))
+        response.headers = ["X-Trial-Cost-Micro-Yuan":"12", "X-Trial-Charged-Micro-Yuan":"12", "X-Trial-Balance-Micro-Yuan":"100"]
+        TranslationURLProtocol.reset([response])
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [TranslationURLProtocol.self]
+        let settled = expectation(description: "One accepted table settlement")
+        settled.assertForOverFulfill = true
+        let account = TrialStreamingAccount(
+            accessToken: { .init(token: "offline-token", generation: UUID()) },
+            applySettlement: { receipt, _ in
+                XCTAssertEqual(receipt.chargedMicroYuan, 12)
+                settled.fulfill()
+            }, refreshBalance: { _ in })
+        let proxy = TrialProxyTranslator(proxyBaseURL: TrialConfig.defaultProxyBaseURL,
+            session: URLSession(configuration: config), streamingAccount: account)
+        let translator = ScreenshotPlanTranslator(base: proxy, plan: plan)
+        var final = ""
+        for try await event in translator.translateStreaming(plan.originalMarkdown, to: .chinese, context: nil) {
+            if case .delta(let s) = event { final = s }
+        }
+        await fulfillment(of: [settled], timeout: 2)
+        XCTAssertEqual(MarkdownDisplay.plainText(from: final), output.joined(separator: "\n\n"))
+        let requests = TranslationURLProtocol.requests()
+        XCTAssertEqual(requests.count, 1)
+        let request = try XCTUnwrap(requests.first)
+        XCTAssertEqual(request.url?.path, "/v1-screenshot/chat/completions")
+        let header = try XCTUnwrap(request.value(forHTTPHeaderField: TrialHeaders.source))
+        let original = try XCTUnwrap(plan.streamingSource)
+        XCTAssertEqual(Data(base64Encoded: header), Data(original.utf8))
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? [String:Any])
+        XCTAssertNotEqual(body["stream"] as? Bool, true)
+        let messages = try XCTUnwrap(body["messages"] as? [[String:String]])
+        let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(XCTUnwrap(messages.last?["content"]).utf8)) as? [[String:Any]])
+        XCTAssertEqual(fields.compactMap { $0["text"] as? String }.joined(separator: "\n"), original)
+    }
+
     func testTrialMultilineCompatibilityRejectsDroppedRowsAndBrokenNumberingWithoutReceipt() async throws {
         let text = (1...10).map { "Restart node \($0)" }.joined(separator: "\n")
         let rows = (1...10).map { "重启节点 \($0)" }

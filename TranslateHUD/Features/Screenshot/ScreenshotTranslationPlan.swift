@@ -615,7 +615,9 @@ struct ScreenshotPlanTranslator: BatchPreviewTranslator {
                         }
                     } catch let warning as TranslationSoftWarning {
                         try Task.checkCancellation()
-                        guard warning.hasOnlySoftFailures, warning.sourceItems == [source],
+                        let lineBatchMatches = base is TrialProxyTranslator &&
+                            warning.displaySources == [source] && TrialLineBatch(source)?.fields == warning.sourceItems
+                        guard warning.hasOnlySoftFailures, warning.sourceItems == [source] || lineBatchMatches,
                               warning.target == target, warning.outputs.count == 1 else {
                             throw TranslationError.parse("流式截图候选不完整。")
                         }

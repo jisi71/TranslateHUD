@@ -116,9 +116,14 @@ def extract_verified(file, digest, dest):
     with zipfile.ZipFile(file) as archive:
         for item in archive.infolist():
             path = PurePosixPath(item.filename)
-            if (path.is_absolute() or ".." in path.parts or "\\" in item.filename or
-                    stat.S_ISLNK(item.external_attr >> 16)):
+            if path.is_absolute() or ".." in path.parts or "\\" in item.filename:
                 raise ValueError("函数包中含非法路径")
+            # npm's command links are not loaded by either runtime. Exclude the
+            # whole bin directory from both the snapshot and the test sandbox.
+            if "node_modules" in path.parts and ".bin" in path.parts:
+                continue
+            if stat.S_ISLNK(item.external_attr >> 16):
+                raise ValueError("函数包中含链接")
             if not item.is_dir():
                 output = dest/path
                 output.parent.mkdir(parents=True, exist_ok=True)
@@ -195,3 +200,36 @@ def checked_manifest(path, full):
         if a.is_symlink() or sha(a) != manifest["artifacts"][role]["sha256"]:
             raise ValueError("候选函数包变化")
     return manifest
+
+
+def verify_comparison(file, manifest, run, model):
+    """Recompute coverage and paired regressions. Never treat a dry run as provider evidence."""
+    import metrics
+    report = load(file)
+    plan = load(file.parent/"plan.json")
+    reference = manifest["targets"][WORKER]["baselineSHA256"]
+    if (report["simulation"] is not False or not all(report.get(k) == v for k, v in plan.items()) or
+            report["revision"] != run["revision"] or report["manifest"] != run["services"] or
+            report["candidate"] != manifest["artifacts"][WORKER]["sha256"] or report["baseline"] != reference or
+            report["model"] != model["model"] or report["golden"] != model["goldenSHA256"]):
+        raise ValueError("配对结果与实际版本、模型或测试集不一致")
+    required = {(row["id"], n) for row in model["items"] for n in range(1, report["rounds"] + 1)}
+    if not required or type(report["perSide"]) is not int or report["perSide"] < len(required):
+        raise ValueError("缺少完整的对照组")
+    pair_files = [file.parent/f"pair-{i}.json" for i in range(report["perSide"])]
+    if fingerprint([sha(p) for p in pair_files]) != report["pairDigest"]:
+        raise ValueError("配对回包摘要不一致")
+    groups = []
+    for side in ("before", "after"):
+        info = report["results"][side]
+        attempts = file.parent/side/"attempts.json"
+        graded = file.parent/side/"graded.json"
+        rows = load(attempts)
+        if (info["settled"] != report["perSide"] or len(rows) != report["perSide"] or
+                sha(attempts) != info["attemptsSHA256"] or sha(graded) != info["gradesSHA256"] or
+                {(x["sample"], x["round"]) for x in rows if x["group"] == "full"} != required):
+            raise ValueError("配对输入、用量或评分不完整")
+        groups.append(rows)
+    paired = metrics.compare(*groups)
+    if paired != report["all"] or paired["status"] != "MEASURED":
+        raise ValueError("同一输入存在退步或记录缺失，须复核后再决定发布")

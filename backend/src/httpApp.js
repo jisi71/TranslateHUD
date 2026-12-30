@@ -65,19 +65,29 @@ function translationTiming(res) {
   let phase = 'body_read_ms'
   const durations = {}
   const quota = {}
+  let measuredQuotaMS = 0
   const round = (ms) => Math.round(ms * 1000) / 1000
   const timing = {
     stream: false,
     now() { return performance.now() },
     addQuota(name, start) {
-      quota[name] = (quota[name] || 0) + (performance.now() - start)
+      const elapsed = performance.now() - start
+      measuredQuotaMS += elapsed
+      quota[name] = (quota[name] || 0) + elapsed
+    },
+    beginQuota(name) {
+      // Tokenizer initialization and encoding can run inside slot admission.
+      // Attribute nested operations to exactly one phase, including DB retries.
+      const start = performance.now()
+      const prior = measuredQuotaMS
+      return () => this.addQuota(name, start + measuredQuotaMS - prior)
     },
     async measureQuota(name, operation) {
-      const start = performance.now()
+      const finish = this.beginQuota(name)
       try {
         return await operation()
       } finally {
-        this.addQuota(name, start)
+        finish()
       }
     },
     step(next, at = performance.now()) {

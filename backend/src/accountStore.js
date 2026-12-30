@@ -525,7 +525,7 @@ class TransactionalAccountStore {
       const tx = await db('quota_db_begin_ms', () => this.begin())
       try {
         const existing = await db('quota_db_read_ms', () => tx.get(uid))
-        const start = timing?.now()
+        const finishDecision = timing?.beginQuota('quota_slot_decision_ms')
         const plan = !attempt?.retry && readDisplayNo(existing) <= 0
           ? await transactionNumbering(tx, uid, existing, now)
           : null
@@ -534,7 +534,7 @@ class TransactionalAccountStore {
           ? reserveRetry(account, attempt, now, MAX_INFLIGHT, INFLIGHT_LEASE_MS, MESSAGES.concurrency)
           : acquireSlot(account, now, sourceTokens)
         const changed = decision.record && JSON.stringify(decision.record.inflight || []) !== JSON.stringify(account?.inflight || [])
-        timing?.addQuota('quota_slot_decision_ms', start)
+        finishDecision?.()
         if (plan) await saveNumbering(tx, plan)
         if (plan || decision.ok || changed) {
           const saved = decision.record ?? account

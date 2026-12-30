@@ -446,47 +446,8 @@ def validator_results(inputs, raw_output):
     return results
 
 
-def main():
-    parser = argparse.ArgumentParser(description='TranslateHUD 真模型翻译效果回归脚本')
-    group = parser.add_mutually_exclusive_group(required=True)
-    group.add_argument('--smoke', action='store_true', help='轻量抽测（RP-42 + 日常单位/保护项 + 德语严格防串语 + 流式保护项）')
-    group.add_argument('--full', action='store_true', help='全量回归（黄金集 15 例 + 日常单位/流式 + 6 种非中文严格防串语）')
-    parser.add_argument('--golden-cases', type=Path, default=GOLDEN_CASES_JSON,
-                        help='使用指定的本机黄金集，默认读取代码仓库内的 cases.json')
-    parser.add_argument('--plan', action='store_true', help='仅核对案例清单和请求数，不访问服务配置或模型')
-    parser.add_argument('--output', type=Path, help='本机专用的新报告目录，不覆盖已有结果')
-    args = parser.parse_args()
-    try:
-        cases = build_cases(args.full, args.golden_cases)
-    except (OSError, ValueError, KeyError, TypeError, IndexError, StopIteration) as exc:
-        parser.error(f'未开始，无法读取黄金集，请核对 --golden-cases 和样本内容。{exc}')
-    jobs = [(c, m) for c in cases for m in c['modes']]
-    if args.plan:
-        print(f'仅核对计划，{len(cases)} 个场景，预计 {len(jobs)} 次请求，实际发送 0 次。')
-        return
-
-    mode_name = 'full' if args.full else 'smoke'
-    ts = datetime.datetime.now().strftime('%Y%m%d-%H%M%S')
-    os.umask(0o077)
-    out_dir = (args.output or Path(tempfile.gettempdir()) / f'translatehud-regression-{mode_name}-{ts}').resolve()
-    if out_dir.is_relative_to(ROOT) and out_dir.relative_to(ROOT).parts[:1] not in (
-            ('build',), ('.translatehud-ci',), ('.local-fixtures',)):
-        parser.error('请将原始结果保存在本机专用目录 build/ 或工作树之外')
-    out_dir.mkdir(mode=0o700, parents=True, exist_ok=False)
-    def provenance():
-        def git(*args):
-            return subprocess.check_output(['git',*args], cwd=ROOT)
-        return (git('rev-parse','HEAD').decode().strip(), bool(git('status','--porcelain')),
-                hashlib.sha256(args.golden_cases.read_bytes()).hexdigest())
-    revision, dirty, golden_sha = provenance()
-
-    endpoint, model, api_key = load_provider_config()
-    print(f'开始 {mode_name} 回归：模型={model}，共 {len(jobs)} 次真实请求...', flush=True)
-
-    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
-        records = list(pool.map(lambda jm: call_model(endpoint, model, api_key, jm[0], jm[1]), jobs))
-
-    (out_dir / 'responses.json').write_text(json.dumps(records,ensure_ascii=False), encoding='utf-8')
+def score_cases(cases, records, out_dir):
+    """Use the same structural, translation and client checks on service and model output."""
     case_map = {c['id']: c for c in cases}
     validator_inputs = []
     report_items = []
@@ -621,6 +582,52 @@ def main():
                 flagged = [(i, f) for i, f in enumerate(o['flags']) if f]
                 item['validatorFlagged'] = flagged
                 item['issues'].append(f'客户端校验器拦截: {flagged}')
+
+    return report_items, stats, val_outcomes, val_pass, val_warn, val_blk
+
+
+def main():
+    parser = argparse.ArgumentParser(description='TranslateHUD 真模型翻译效果回归脚本')
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument('--smoke', action='store_true', help='轻量抽测（RP-42 + 日常单位/保护项 + 德语严格防串语 + 流式保护项）')
+    group.add_argument('--full', action='store_true', help='全量回归（黄金集 15 例 + 日常单位/流式 + 6 种非中文严格防串语）')
+    parser.add_argument('--golden-cases', type=Path, default=GOLDEN_CASES_JSON,
+                        help='使用指定的本机黄金集，默认读取代码仓库内的 cases.json')
+    parser.add_argument('--plan', action='store_true', help='仅核对案例清单和请求数，不访问服务配置或模型')
+    parser.add_argument('--output', type=Path, help='本机专用的新报告目录，不覆盖已有结果')
+    args = parser.parse_args()
+    try:
+        cases = build_cases(args.full, args.golden_cases)
+    except (OSError, ValueError, KeyError, TypeError, IndexError, StopIteration) as exc:
+        parser.error(f'未开始，无法读取黄金集，请核对 --golden-cases 和样本内容。{exc}')
+    jobs = [(c, m) for c in cases for m in c['modes']]
+    if args.plan:
+        print(f'仅核对计划，{len(cases)} 个场景，预计 {len(jobs)} 次请求，实际发送 0 次。')
+        return
+
+    mode_name = 'full' if args.full else 'smoke'
+    ts = datetime.datetime.now().strftime('%Y%m%d-%H%M%S')
+    os.umask(0o077)
+    out_dir = (args.output or Path(tempfile.gettempdir()) / f'translatehud-regression-{mode_name}-{ts}').resolve()
+    if out_dir.is_relative_to(ROOT) and out_dir.relative_to(ROOT).parts[:1] not in (
+            ('build',), ('.translatehud-ci',), ('.local-fixtures',)):
+        parser.error('请将原始结果保存在本机专用目录 build/ 或工作树之外')
+    out_dir.mkdir(mode=0o700, parents=True, exist_ok=False)
+    def provenance():
+        def git(*args):
+            return subprocess.check_output(['git',*args], cwd=ROOT)
+        return (git('rev-parse','HEAD').decode().strip(), bool(git('status','--porcelain')),
+                hashlib.sha256(args.golden_cases.read_bytes()).hexdigest())
+    revision, dirty, golden_sha = provenance()
+
+    endpoint, model, api_key = load_provider_config()
+    print(f'开始 {mode_name} 回归：模型={model}，共 {len(jobs)} 次真实请求...', flush=True)
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+        records = list(pool.map(lambda jm: call_model(endpoint, model, api_key, jm[0], jm[1]), jobs))
+
+    (out_dir / 'responses.json').write_text(json.dumps(records,ensure_ascii=False), encoding='utf-8')
+    report_items, stats, val_outcomes, val_pass, val_warn, val_blk = score_cases(cases, records, out_dir)
 
     attempts = []
     for item, rec in zip(report_items,records):

@@ -56,22 +56,18 @@ function readEnv(source = process.env) {
 async function defaultVerifyUser({ gateway, token, fetchImpl }) {
   const doFetch = fetchImpl || fetch
   const response = await doFetch(`${gateway}/auth/v1/user/me`, {
-    headers: { Authorization: `Bearer ${token}` }
+    headers: { Authorization: `Bearer ${token}` },
+    redirect: 'error',
+    signal: AbortSignal.timeout(10_000)
   })
-  if (!response.ok) {
-    const error = new Error('unauthorized')
-    error.status = 401
-    error.code = 'trial_auth'
-    throw error
-  }
+  // Only a rejected access token returns null. A failed lookup never says
+  // anything about the device's refresh token and must never open an account.
+  if (response.status === 401) return null
+  if (!response.ok) throw new Error('identity unavailable')
   const body = await response.json()
-  const uid = String(body.sub || body.user_id || '').trim()
-  if (!uid) {
-    const error = new Error('unauthorized')
-    error.status = 401
-    error.code = 'trial_auth'
-    throw error
-  }
+  const raw = body?.sub || body?.user_id
+  const uid = typeof raw === 'string' ? raw.trim() : ''
+  if (!uid) throw new Error('incomplete identity')
   // Do not accept a client-supplied phone or persist profile contact data.
   // hasEligiblePhone is profile shape only. Redeem does not require it.
   const phone = typeof body.phone_number === 'string' ? body.phone_number.replace(/[\s()-]/g, '') : ''
@@ -87,10 +83,13 @@ async function identify(ctx, cache = false) {
     const user = cache ? await verifyTranslationUser({
       gateway, token, verifyUser: ctx.verifyUser, ttlValue: ctx.env.TRIAL_AUTH_CACHE_TTL_MS, now: ctx.now
     }) : await ctx.verifyUser({ gateway, token })
-    if (!user || !user.uid) return errorResult(401, 'trial_auth', MESSAGES.auth)
-    return { uid: String(user.uid), hasEligiblePhone: user.hasEligiblePhone === true }
+    // Older clients delete their session on trial_auth. Access rejection
+    // authorizes one refresh, never a logout or replay of a billed request.
+    if (user === null) return errorResult(401, 'trial_access_rejected', MESSAGES.authUnavailable)
+    if (typeof user?.uid !== 'string' || !user.uid.trim()) throw new Error('incomplete identity')
+    return { uid: user.uid.trim(), hasEligiblePhone: user.hasEligiblePhone === true }
   } catch {
-    return errorResult(401, 'trial_auth', MESSAGES.auth)
+    return errorResult(503, 'trial_auth_unavailable', MESSAGES.authUnavailable)
   }
 }
 

@@ -241,7 +241,7 @@ private enum FailureClassification {
         }
         if let auth = error as? CloudBaseAuthError {
             switch auth {
-            case .invalidPhone, .invalidIdentifier, .userMissing, .userExists:
+            case .invalidPhone, .invalidIdentifier, .userMissing, .userExists, .refreshRejected:
                 return .business("auth")
             case .message(let text):
                 return classifyService(text)
@@ -249,6 +249,8 @@ private enum FailureClassification {
         }
         if let proxy = error as? TrialProxyError {
             switch proxy {
+            case .accessRejected:
+                return .business("auth")
             case .message(let text):
                 return classifyService(text)
             }
@@ -411,7 +413,7 @@ private enum FailureClassification {
             return "invite"
         case TrialCopy.empty:
             return "empty_input"
-        case TrialCopy.upstream, TrialCopy.usageMissing, TrialCopy.store, TrialCopy.notConfigured:
+        case TrialCopy.upstream, TrialCopy.usageMissing, TrialCopy.store, TrialCopy.notConfigured, TrialCopy.authUnavailable:
             return "unavailable"
         case TrialCopy.sourceRequired, TrialCopy.needProxy, TrialCopy.badProxy:
             return "config"
@@ -509,7 +511,7 @@ private enum FailureClassification {
             return "length"
         case "trial_balance_exhausted", "trial_balance_insufficient":
             return "quota"
-        case "trial_auth":
+        case "trial_auth", "trial_access_rejected":
             return "permission"
         case "trial_concurrency":
             return "rate_limit"
@@ -518,7 +520,7 @@ private enum FailureClassification {
         case "trial_invite_required", "trial_invite_claimed", "trial_invite_invalid",
              "trial_invite_exhausted", "trial_invite_unconfigured":
             return "invite"
-        case "trial_upstream", "trial_usage_missing", "trial_store", "trial_not_configured":
+        case "trial_upstream", "trial_usage_missing", "trial_store", "trial_not_configured", "trial_auth_unavailable":
             return "unavailable"
         case "trial_source_required":
             return "config"

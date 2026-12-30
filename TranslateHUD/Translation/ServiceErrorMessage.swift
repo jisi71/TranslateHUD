@@ -66,6 +66,10 @@ enum ServiceErrorMessage {
     /// Trial-proxy codes map to fixed sentences. The response body is never shown,
     /// so a buggy proxy cannot leak the source text or the server key into the HUD.
     static func trialMessage(_ body: String) -> String? {
+        trialCopy(serviceCode(body))
+    }
+
+    static func serviceCode(_ body: String) -> String? {
         guard body.utf8.count <= 65_536, let data = body.data(using: .utf8),
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         let code: String?
@@ -76,7 +80,7 @@ enum ServiceErrorMessage {
         } else {
             code = root["code"] as? String
         }
-        return trialCopy(code)
+        return code
     }
 
     static func stream(_ error: Any) -> String {
@@ -94,7 +98,7 @@ enum ServiceErrorMessage {
         case "trial_free_concurrency": return "当前有一笔免费翻译正在进行，请完成后再试。"
         case "trial_balance_exhausted": return TrialCopy.balanceExhausted
         case "trial_balance_insufficient": return TrialCopy.balanceInsufficient
-        case "trial_auth": return TrialCopy.authExpired
+        case "trial_auth", "trial_access_rejected", "trial_auth_unavailable": return TrialCopy.authUnavailable
         case "trial_not_configured": return TrialCopy.notConfigured
         case "trial_upstream": return TrialCopy.upstream
         case "trial_usage_missing": return TrialCopy.usageMissing

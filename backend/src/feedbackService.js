@@ -25,7 +25,7 @@ const FEEDBACK_MESSAGES = {
   tooLarge: '这次提交太大了，请少传几张图片。',
   store: '提交没有成功，请稍后再试。',
   login: '请先登录后再提交反馈。',
-  auth: '登录已失效。请重新登录后再提交反馈。',
+  auth: '暂时无法确认反馈权限，请稍后重试。',
   dailyLimit: '今日反馈次数已达上限。',
   badJson: '提交内容无法读取，请稍后再试。'
 }

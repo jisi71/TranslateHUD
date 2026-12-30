@@ -4,6 +4,161 @@ import XCTest
 
 @MainActor
 final class TrialSessionRaceTests: XCTestCase {
+    // These tests use their own in-memory vault. The offline host may already
+    // have recorded a denied system Keychain read while building its menu.
+    override func setUp() {
+        super.setUp()
+        KeychainGate.resetUserDeniedAccessForTests()
+    }
+
+    override func tearDown() {
+        KeychainGate.resetUserDeniedAccessForTests()
+        super.tearDown()
+    }
+
+    private func withSavedLogin(expired: Bool = false, replies: [(Int, String)],
+                                check: (TrialAccountStore, RaceKeychain, AuthReplies) async throws -> Void) async throws {
+        let name = "TrialAuthRecovery.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        let keychain = RaceKeychain()
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [RaceURLProtocol.self]
+        let session = URLSession(configuration: config)
+        let server = AuthReplies(replies)
+        RaceURLProtocol.handler = { server.handle($0) }
+        defer {
+            RaceURLProtocol.handler = nil
+            session.invalidateAndCancel()
+            defaults.removePersistentDomain(forName: name)
+        }
+        let store = TrialAccountStore(networkSession: session, defaults: defaults, defaultsDomain: name,
+            keychain: keychain, gatewayURL: URL(string: "https://auth.example")!,
+            proxyBaseURL: "https://proxy.example/v1", deviceID: "isolated", startsQuotaRefresh: false)
+        try save("A", defaults: defaults, keychain: keychain, expiresAt: expired ? .distantPast : Date().addingTimeInterval(3600))
+        store.restore(refreshAccount: false)
+        try await check(store, keychain, server)
+        let saved = TrialKeychain.restore(defaults: defaults, domain: name, keychain: keychain)
+        XCTAssertEqual(saved.isLoggedIn, store.isLoggedIn)
+        XCTAssertEqual(saved.userId, store.userId)
+    }
+
+    private let refreshed = (200, #"{"access_token":"renewed","refresh_token":"rotated","sub":"A","expires_in":7200}"#)
+    private let account = (200, #"{"userId":"A","displayId":"00037","balanceMicroYuan":45678,"dailyTokens":378,"dailyLimit":3000,"dailyResetsAt":4102444800000,"inviteRedeemed":true}"#)
+
+    func testUncertainRefreshPreservesSavedSession() async throws {
+        for response in [(401, "{}"), (401, #"{"error":"unauthorized"}"#), (400, #"{"error":"unknown","error_description":"invalid_grant"}"#),
+                         (429, #"{"error":"invalid_grant"}"#), (503, #"{"error":"invalid_grant"}"#),
+                         (200, "{"), (200, #"{"access_token":"missing-rotation"}"#),
+                         (200, #"{"access_token":"wrong","refresh_token":"wrong","sub":"B"}"#),
+                         (0, "")] {
+            try await withSavedLogin(expired: true, replies: [response]) { store, vault, server in
+                let old = vault.values
+                do { _ = try await store.validAccessToken(); XCTFail("must fail closed") }
+                catch { XCTAssertFalse(error.localizedDescription.contains("重新登录")) }
+                XCTAssertTrue(store.isLoggedIn)
+                XCTAssertEqual(store.userId, "A")
+                XCTAssertEqual(vault.values, old)
+                XCTAssertEqual(server.paths, ["/auth/v1/token"])
+            }
+        }
+    }
+
+    func testOnlyExplicitRefreshRejectionClearsCurrentLogin() async throws {
+        for error in ["invalid_grant", "invalid_refresh_token"] {
+            try await withSavedLogin(expired: true, replies: [(400, "{\"error\":\"\(error)\"}")]) { store, vault, _ in
+                await store.refreshFromServer()
+                XCTAssertFalse(store.isLoggedIn)
+                XCTAssertTrue(vault.values.isEmpty)
+                XCTAssertEqual(store.statusMessage, TrialCopy.authExpired)
+            }
+        }
+    }
+
+    func testDeniedAccountRefreshRotatesOnceAndKeepsTheSameAccount() async throws {
+        for code in ["trial_auth", "trial_access_rejected"] {
+            let denial = (401, "{\"error\":{\"code\":\"\(code)\"}}")
+            try await withSavedLogin(replies: [denial, refreshed, account]) { store, vault, server in
+                await store.refreshFromServer()
+                XCTAssertEqual(server.paths, ["/v1/trial/account", "/auth/v1/token", "/v1/trial/account"])
+                XCTAssertEqual(server.authorizations, ["Bearer access-A", "", "Bearer renewed"])
+                XCTAssertEqual(store.userId, "A")
+                XCTAssertEqual(store.displayId, "00037")
+                XCTAssertEqual(store.balanceMicroYuan, 45678)
+                XCTAssertEqual(store.dailyQuota?.used, 378)
+                XCTAssertTrue(store.inviteRedeemed)
+                XCTAssertTrue(vault.values.values.first?.contains("rotated") == true)
+            }
+            try await withSavedLogin(replies: [denial, refreshed, denial]) { store, _, server in
+                await store.refreshFromServer()
+                XCTAssertEqual(server.paths.count, 3)
+                XCTAssertTrue(store.isLoggedIn)
+                XCTAssertFalse(store.statusMessage.contains("重新登录"))
+            }
+        }
+    }
+
+    func testTransientAccountFailuresPreserveBalanceAndLoginWithoutRefresh() async throws {
+        for fail in [(503, #"{"error":{"code":"trial_auth"}}"#), (503, #"{"error":{"code":"trial_auth_unavailable"}}"#),
+                     (401, "unrecognized"), (403, "{}"), (429, "{}"), (0, ""),
+                     (200, #"{"userId":"B","balanceMicroYuan":1,"displayId":"00999"}"#)] {
+            try await withSavedLogin(replies: [account, fail, account]) { store, vault, server in
+                await store.refreshFromServer()
+                let saved = vault.values
+                await store.refreshFromServer()
+                XCTAssertTrue(store.isLoggedIn)
+                XCTAssertEqual(store.userId, "A")
+                XCTAssertEqual(store.balanceMicroYuan, 45678)
+                XCTAssertTrue(store.inviteRedeemed)
+                XCTAssertEqual(store.dailyQuota?.used, 378)
+                XCTAssertEqual(store.displayId, "00037")
+                XCTAssertFalse(store.statusMessage.contains("重新登录"))
+                XCTAssertEqual(vault.values, saved)
+                await store.refreshFromServer()
+                XCTAssertEqual(store.balanceState, .loaded)
+                XCTAssertEqual(server.paths, Array(repeating: "/v1/trial/account", count: 3))
+            }
+        }
+    }
+
+    func testRedeemRejectionDoesNotResubmitOrDiscardSession() async throws {
+        try await withSavedLogin(replies: [(401, #"{"error":{"code":"trial_auth"}}"#), refreshed, account]) { store, _, server in
+            store.inviteCode = "original"
+            await store.redeemInvite()
+            XCTAssertTrue(store.isLoggedIn)
+            XCTAssertFalse(store.statusMessage.contains("重新登录"))
+            await store.refreshFromServer()
+            XCTAssertEqual(server.paths, ["/v1/trial/redeem", "/auth/v1/token", "/v1/trial/account"])
+            XCTAssertEqual(store.balanceMicroYuan, 45678)
+        }
+    }
+
+    func testConcurrentAccessSharesRotatingRefresh() async throws {
+        try await withSavedLogin(expired: true, replies: [refreshed]) { store, _, server in
+            let group = (0..<12).map { _ in Task { try await store.validAccessToken() } }
+            for task in group {
+                let value = try await task.value
+                XCTAssertEqual(value, "renewed")
+            }
+            XCTAssertEqual(server.paths, ["/auth/v1/token"])
+            XCTAssertTrue(store.isLoggedIn)
+        }
+    }
+
+    func testRotatedSessionIsNotReusedIfSavingNeedsAnotherAttempt() async throws {
+        try await withSavedLogin(expired: true, replies: [refreshed]) { store, vault, server in
+            vault.denyWrites = true
+            let old = vault.values
+            _ = try? await store.validAccessToken()
+            XCTAssertTrue(store.isLoggedIn)
+            XCTAssertEqual(vault.values, old)
+            vault.denyWrites = false
+            let value = try await store.validAccessToken()
+            XCTAssertEqual(value, "renewed")
+            XCTAssertTrue(vault.values.values.first?.contains("rotated") == true)
+            XCTAssertEqual(server.paths, ["/auth/v1/token"])
+        }
+    }
+
     func testEligibilityDoesNotCarryOverOnAccountSwitchOrRefreshFailure() async throws {
         let name = "TrialEligibility.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
@@ -269,10 +424,34 @@ final class TrialSessionRaceTests: XCTestCase {
     }
 }
 
+private final class AuthReplies: @unchecked Sendable {
+    private let lock = NSLock()
+    private var replies: [(Int, String)]
+    private var calls: [(String, String)] = []
+    init(_ replies: [(Int, String)]) { self.replies = replies }
+    var paths: [String] { lock.withLock { calls.map(\.0) } }
+    var authorizations: [String] { lock.withLock { calls.map(\.1) } }
+    func handle(_ r: RaceURLProtocol) {
+        let (status, body) = lock.withLock {
+            calls.append((r.request.url!.path, r.request.value(forHTTPHeaderField: "Authorization") ?? ""))
+            return replies.isEmpty ? (500, "{}") : replies.removeFirst()
+        }
+        if status == 0 {
+            r.client?.urlProtocol(r, didFailWithError: URLError(.timedOut))
+        } else {
+            r.respond(status: status, body: body)
+        }
+    }
+}
+
 private final class RaceKeychain: KeychainStoring {
     var values: [String: String] = [:]
+    var denyWrites = false
     func lookup(_ key: String) -> KeychainLookup { values[key].map(KeychainLookup.found) ?? .missing }
-    func set(_ value: String, forKey key: String) throws { values[key] = value }
+    func set(_ value: String, forKey key: String) throws {
+        if denyWrites { throw TrialKeychainError.incompleteSession }
+        values[key] = value
+    }
     func delete(_ key: String) { values.removeValue(forKey: key) }
 }
 

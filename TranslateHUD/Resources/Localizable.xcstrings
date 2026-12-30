@@ -2132,19 +2132,19 @@
         }
       }
     },
-    "当前 App 的云开发环境和登录时不一致。请重新登录。": {
+    "当前服务环境与登录时不一致，已保留账号，请检查服务配置。": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "当前 App 的云开发环境和登录时不一致。请重新登录。"
+            "value": "当前服务环境与登录时不一致，已保留账号，请检查服务配置。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The app's cloud environment has changed since sign-in. Sign in again."
+            "value": "The service environment has changed. Your account is saved. Check the service settings."
           }
         }
       }
@@ -4070,19 +4070,36 @@
         }
       }
     },
-    "登录已失效。请重新登录后再提交反馈。": {
+    "暂时无法验证登录状态，请稍后重试。": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "登录已失效。请重新登录后再提交反馈。"
+            "value": "暂时无法验证登录状态，请稍后重试。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your session has expired. Sign in again before submitting feedback."
+            "value": "Sign-in status couldn't be verified. Try again later."
+          }
+        }
+      }
+    },
+    "暂时无法确认反馈权限，请稍后重试。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂时无法确认反馈权限，请稍后重试。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feedback access couldn't be verified. Try again later."
           }
         }
       }

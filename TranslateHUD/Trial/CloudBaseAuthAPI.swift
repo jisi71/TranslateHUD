@@ -17,6 +17,7 @@ enum CloudBaseAuthError: Error, LocalizedError, Equatable {
     case invalidIdentifier
     case userMissing
     case userExists
+    case refreshRejected
     case message(String)
 
     var errorDescription: String? { userMessage }
@@ -31,6 +32,8 @@ enum CloudBaseAuthError: Error, LocalizedError, Equatable {
             return "这个账号还没注册。"
         case .userExists:
             return "这个账号已经注册。"
+        case .refreshRejected:
+            return TrialCopy.authExpired
         case .message(let text):
             return text
         }
@@ -78,7 +81,12 @@ struct CloudBaseAuthAPI: Sendable {
             "grant_type": "refresh_token",
             "refresh_token": refreshToken
         ])
-        return try session(from: data, fallbackUserId: userId)
+        let renewed = try session(from: data, fallbackUserId: userId)
+        guard !userId.isEmpty, renewed.userId == userId, !renewed.refreshToken.isEmpty,
+              renewed.expiresAt > Date() else {
+            throw CloudBaseAuthError.message(TrialCopy.authUnavailable)
+        }
+        return renewed
     }
 
     private func verify(verificationId: String, code: String) async throws -> String {
@@ -129,7 +137,15 @@ struct CloudBaseAuthAPI: Sendable {
         }
         let refreshToken = json["refresh_token"] as? String ?? ""
         let expiresIn = intValue(json["expires_in"]) ?? 7200
-        let userId = ((json["sub"] as? String) ?? fallbackUserId).trimmingCharacters(in: .whitespacesAndNewlines)
+        if !fallbackUserId.isEmpty {
+            for key in ["sub", "user_id"] where json[key] != nil {
+                guard (json[key] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) == fallbackUserId else {
+                    throw CloudBaseAuthError.message(TrialCopy.authUnavailable)
+                }
+            }
+        }
+        let userId = ((json["sub"] as? String) ?? (json["user_id"] as? String) ?? fallbackUserId)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         return CloudBaseSession(
             accessToken: accessToken,
             refreshToken: refreshToken,
@@ -146,7 +162,7 @@ struct CloudBaseAuthAPI: Sendable {
         request.setValue(deviceId, forHTTPHeaderField: "x-device-id")
         if let accessToken { request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization") }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        return try await send(request)
+        return try await send(request, refreshing: path == "/auth/v1/token" && body["grant_type"] as? String == "refresh_token")
     }
 
     private func get(_ path: String, accessToken: String) async throws -> Data {
@@ -158,7 +174,7 @@ struct CloudBaseAuthAPI: Sendable {
         return try await send(request)
     }
 
-    private func send(_ request: URLRequest) async throws -> Data {
+    private func send(_ request: URLRequest, refreshing: Bool = false) async throws -> Data {
         let data: Data
         let response: URLResponse
         do {
@@ -172,6 +188,16 @@ struct CloudBaseAuthAPI: Sendable {
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? -1
         guard (200..<300).contains(status) else {
+            // A gateway failure or an error message alone is not proof of revocation.
+            if refreshing {
+                if [400, 401].contains(status), data.count <= 65_536,
+                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let code = json["error"] as? String,
+                   ["invalid_grant", "invalid_refresh_token"].contains(code.lowercased()) {
+                    throw CloudBaseAuthError.refreshRejected
+                }
+                throw CloudBaseAuthError.message(TrialCopy.authUnavailable)
+            }
             try throwAuthFailure(data: data, status: status)
             throw CloudBaseAuthError.message("登录没有成功，请稍后再试。")
         }

@@ -49,7 +49,7 @@ final class FeedbackAndLegalTests: XCTestCase {
         XCTAssertFalse(message.contains("@"))
         XCTAssertEqual(
             FeedbackClient.failureMessage(data: #"{"error":{"code":"feedback_auth","message":"\#(secret)"}}"#.data(using: .utf8)!),
-            "登录已失效。请重新登录后再提交反馈。"
+            "暂时无法确认反馈权限，请稍后重试。"
         )
         XCTAssertEqual(
             FeedbackClient.failureMessage(data: #"{"error":{"code":"feedback_login","message":"\#(secret)"}}"#.data(using: .utf8)!),

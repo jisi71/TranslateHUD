@@ -58,6 +58,16 @@ enum TrialDisplayId {
 }
 
 enum TrialProxyClient {
+    private static func checkFailure(status: Int, data: Data) throws {
+        guard !(200..<300).contains(status) else { return }
+        let body = String(data: data, encoding: .utf8) ?? ""
+        if status == 401, let code = ServiceErrorMessage.serviceCode(body),
+           code == "trial_auth" || code == "trial_access_rejected" {
+            throw TrialProxyError.accessRejected
+        }
+        if let message = ServiceErrorMessage.trialMessage(body) { throw TrialProxyError.message(message) }
+    }
+
     static func accountURL(proxyBase: String) -> URL? {
         guard TranslationRoute.isUsableProxy(proxyBase),
               var components = URLComponents(string: proxyBase.trimmingCharacters(in: .whitespacesAndNewlines)) else {
@@ -100,9 +110,7 @@ enum TrialProxyClient {
             throw TrialProxyError.message("网络不通，暂时读不到体验余额。")
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? -1
-        if let trial = ServiceErrorMessage.trialMessage(String(data: data, encoding: .utf8) ?? ""), !(200..<300).contains(status) {
-            throw TrialProxyError.message(trial)
-        }
+        try checkFailure(status: status, data: data)
         guard (200..<300).contains(status),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let balance = microBalance(json) else {
@@ -145,10 +153,7 @@ enum TrialProxyClient {
             throw TrialProxyError.message("网络不通，邀请码暂时兑不了。")
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? -1
-        let body = String(data: data, encoding: .utf8) ?? ""
-        if let trial = ServiceErrorMessage.trialMessage(body), !(200..<300).contains(status) {
-            throw TrialProxyError.message(trial)
-        }
+        try checkFailure(status: status, data: data)
         guard (200..<300).contains(status),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let balance = microBalance(json) else {
@@ -209,8 +214,12 @@ private func boolValue(_ value: Any?) -> Bool {
 }
 
 enum TrialProxyError: Error, LocalizedError {
+    case accessRejected
     case message(String)
     var errorDescription: String? {
-        switch self { case .message(let text): return text }
+        switch self {
+        case .accessRejected: return TrialCopy.authUnavailable
+        case .message(let text): return text
+        }
     }
 }

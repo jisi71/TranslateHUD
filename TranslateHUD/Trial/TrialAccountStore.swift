@@ -18,7 +18,14 @@ final class TrialAccountStore: ObservableObject {
     @Published private(set) var displayId = ""
     @Published private(set) var balanceMicroYuan: Int?
     @Published private(set) var dailyQuota: DailyTranslationQuota?
-    private(set) var sessionGeneration = UUID()
+    private(set) var sessionGeneration = UUID() {
+        didSet {
+            renewal = nil
+            pendingSave = nil
+        }
+    }
+    private var renewal: Task<String, Error>?
+    private var pendingSave: CloudBaseSession?
     private var accountDataRevision = UUID()
     private var latestAccountRefresh = UUID()
     /// Fen shown in the UI. Half-up from the micro-yuan ledger, display only.
@@ -221,13 +228,18 @@ final class TrialAccountStore: ObservableObject {
         do {
             let token = try await validAccessToken()
             guard sessionGeneration == generation else { return }
-            let snapshot = try await TrialProxyClient.redeem(
-                proxyBase: proxy,
-                accessToken: token,
-                code: entered,
-                session: networkSession
-            )
+            let snapshot: TrialAccountSnapshot
+            do {
+                snapshot = try await TrialProxyClient.redeem(
+                    proxyBase: proxy, accessToken: token, code: entered, session: networkSession
+                )
+            } catch TrialProxyError.accessRejected {
+                // Renewal belongs to the next request. Never replay an invite write.
+                if sessionGeneration == generation, accessToken == token { expiresAt = .distantPast }
+                throw TrialProxyError.accessRejected
+            }
             guard sessionGeneration == generation else { return }
+            try verifyOwner(snapshot)
             accountDataRevision = UUID()
             dailyQuota = snapshot.dailyQuota
             balanceMicroYuan = snapshot.balanceMicroYuan
@@ -246,11 +258,6 @@ final class TrialAccountStore: ObservableObject {
         } catch {
             guard sessionGeneration == generation else { return }
             let text = (error as? LocalizedError)?.errorDescription ?? "邀请码没有兑换成功，请稍后再试。"
-            if text == TrialCopy.authExpired || text == TrialCopy.envMismatch {
-                logout(message: text)
-                FailureReporter.report(error, surface: .inviteRedeem, path: .trial)
-                return
-            }
             if text == TrialCopy.inviteClaimed {
                 inviteRedeemed = true
                 inviteCode = ""
@@ -273,30 +280,63 @@ final class TrialAccountStore: ObservableObject {
     }
 
     func validAccessToken() async throws -> String {
+        guard isLoggedIn else { throw CloudBaseAuthError.message(TrialCopy.needLogin) }
         let generation = sessionGeneration
+        if let pendingSave {
+            try persist(pendingSave)
+            self.pendingSave = nil
+        }
         if TrialToken.disagrees(accessToken: accessToken, refreshToken: refreshToken, envId: TrialConfig.envId) {
-            logout(message: TrialCopy.envMismatch)
             throw CloudBaseAuthError.message(TrialCopy.envMismatch)
         }
         if !accessToken.isEmpty, expiresAt.timeIntervalSinceNow > 60 {
             return accessToken
         }
-        guard !refreshToken.isEmpty else {
-            logout(message: TrialCopy.authExpired)
-            throw CloudBaseAuthError.message(TrialCopy.authExpired)
+        guard !refreshToken.isEmpty else { throw CloudBaseAuthError.message(TrialCopy.authUnavailable) }
+        // Refresh tokens rotate. The request owns the rotation even if a waiter
+        // is cancelled. Another account cannot consume or clear the result.
+        let task: Task<String, Error>
+        if let renewal {
+            task = renewal
+        } else {
+            task = Task { try await renew(generation: generation) }
+            renewal = task
         }
+        let token = try await task.value
+        try Task.checkCancellation()
+        guard generation == sessionGeneration, token == accessToken else { throw CancellationError() }
+        return token
+    }
+
+    private func renew(generation: UUID) async throws -> String {
+        guard sessionGeneration == generation, isLoggedIn else { throw CancellationError() }
+        defer { if sessionGeneration == generation { renewal = nil } }
+        let session: CloudBaseSession
         do {
-            let session = try await auth.refresh(refreshToken: refreshToken, userId: userId)
-            guard sessionGeneration == generation, isLoggedIn else { throw CancellationError() }
-            try persist(session)
-            return session.accessToken
-        } catch let error as CloudBaseAuthError {
+            session = try await auth.refresh(refreshToken: refreshToken, userId: userId)
+        } catch {
             guard sessionGeneration == generation else { throw CancellationError() }
-            if case .message(let text) = error, text == "网络不通，请检查网络后再试。" {
+            if case CloudBaseAuthError.refreshRejected = error {
+                logout(message: TrialCopy.authExpired)
                 throw error
             }
-            logout(message: TrialCopy.authExpired)
-            throw CloudBaseAuthError.message(TrialCopy.authExpired)
+            if error is CancellationError { throw error }
+            throw CloudBaseAuthError.message(TrialCopy.authUnavailable)
+        }
+        guard sessionGeneration == generation, isLoggedIn else { throw CancellationError() }
+        guard !TrialToken.disagrees(accessToken: session.accessToken, refreshToken: session.refreshToken,
+                                    envId: TrialConfig.envId) else { throw CloudBaseAuthError.message(TrialCopy.envMismatch) }
+        // If the Keychain is temporarily unavailable, retry saving the new pair,
+        // not exchanging the already consumed refresh token.
+        pendingSave = session
+        try persist(session)
+        pendingSave = nil
+        return session.accessToken
+    }
+
+    private func verifyOwner(_ snapshot: TrialAccountSnapshot) throws {
+        guard snapshot.userId.isEmpty || snapshot.userId == userId else {
+            throw TrialProxyError.message(TrialCopy.authUnavailable)
         }
     }
 
@@ -311,10 +351,6 @@ final class TrialAccountStore: ObservableObject {
     func refreshFromServer(announceGift: Bool = false) async {
         guard isLoggedIn else { return }
         let generation = sessionGeneration
-        if TrialToken.disagrees(accessToken: accessToken, refreshToken: refreshToken, envId: TrialConfig.envId) {
-            logout(message: TrialCopy.envMismatch)
-            return
-        }
         let proxy = effectiveProxyBaseURL
         guard !proxy.isEmpty else {
             balanceState = .failed
@@ -333,9 +369,22 @@ final class TrialAccountStore: ObservableObject {
             let token = try await validAccessToken()
             try Task.checkCancellation()
             guard isCurrent() else { return }
-            let snapshot = try await TrialProxyClient.syncAccount(proxyBase: proxy, accessToken: token, session: networkSession)
+            let snapshot: TrialAccountSnapshot
+            do {
+                snapshot = try await TrialProxyClient.syncAccount(proxyBase: proxy, accessToken: token, session: networkSession)
+            } catch TrialProxyError.accessRejected {
+                // Older proxies may also use 401 for temporary outages. Only
+                // try the read-only account lookup once with a renewed session.
+                try Task.checkCancellation()
+                guard isCurrent() else { return }
+                if token == accessToken { expiresAt = .distantPast }
+                let renewed = try await validAccessToken()
+                guard isCurrent() else { return }
+                snapshot = try await TrialProxyClient.syncAccount(proxyBase: proxy, accessToken: renewed, session: networkSession)
+            }
             try Task.checkCancellation()
             guard isCurrent() else { return }
+            try verifyOwner(snapshot)
             accountDataRevision = UUID()
             dailyQuota = snapshot.dailyQuota
             balanceMicroYuan = snapshot.balanceMicroYuan
@@ -364,11 +413,6 @@ final class TrialAccountStore: ObservableObject {
                 return
             }
             let text = (error as? LocalizedError)?.errorDescription ?? TrialCopy.store
-            if text == TrialCopy.authExpired || text == TrialCopy.envMismatch {
-                logout(message: text)
-                FailureReporter.report(error, surface: .login, path: .trial)
-                return
-            }
             balanceState = .failed
             canRedeemInvite = nil
             statusMessage = text

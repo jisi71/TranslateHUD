@@ -70,7 +70,7 @@ function listen(store, options = {}) {
   const verifyUser = options.verifyUser || (async ({ token }) => {
     if (token === 'good-token') return { uid: 'uid-1', hasEligiblePhone: true }
     if (token === 'other-token') return { uid: 'uid-2', hasEligiblePhone: true }
-    throw new Error('nope')
+    return null
   })
   const inner = options.forward || (async () => ({ status: 200, text: modelJSON('你好') }))
   const forward = async (args) => {
@@ -160,6 +160,7 @@ test('redeem without a login is rejected and does not count', async () => {
       body: { code: 'translatehud-200' }
     })
     assert.equal(bad.status, 401)
+    assert.equal(bad.json.error.code, 'trial_access_rejected')
     assert.equal(store.invite.redeemedCount, 0)
     assert.equal(store.users.size, 0)
   } finally {

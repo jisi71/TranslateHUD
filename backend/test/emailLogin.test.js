@@ -61,12 +61,62 @@ for (const scenario of ['unauthorized', 'missing uid', 'transport failure']) {
       headers: { authorization: 'Bearer mock-access' }, rawBody: '{"code":"translatehud-200"}',
       verifyUser: args => defaultVerifyUser({ ...args, fetchImpl: async () => {
         if (scenario === 'transport failure') throw new Error('offline')
-        return { ok: scenario !== 'unauthorized', json: async () => ({ email: 'mock@outlook.com' }) }
+        return { ok: scenario !== 'unauthorized', status: scenario === 'unauthorized' ? 401 : 200,
+          json: async () => ({ email: 'mock@outlook.com' }) }
       } })
     }
-    assert.equal((await handleAccount(ctx)).status, 401)
-    assert.equal((await handleRedeem(ctx)).status, 401)
+    for (const op of [handleAccount, handleRedeem]) {
+      const result = await op(ctx)
+      assert.equal(result.status, scenario === 'unauthorized' ? 401 : 503)
+      // An existing client clears its saved session for trial_auth.
+      assert.equal(JSON.parse(result.body).error.code,
+        scenario === 'unauthorized' ? 'trial_access_rejected' : 'trial_auth_unavailable')
+    }
     assert.equal(store.users.size, 0)
     assert.equal(store.invite.redeemedCount, 0)
   })
 }
+
+test('unavailable identity service fails closed without spending, replaying or caching a failure', async () => {
+  const { handleTranslate } = require('../src/trialService')
+  for (const status of [403, 408, 429, 500, 502, 503, 504, 'timeout', 'truncated', 'invalid UID']) {
+    const store = new MemoryAccountStore()
+    const existing = { balanceMicroYuan: 1200000, displayNo: 37, dailyTokens: 321,
+      dailyDay: '2026-11-03', giftGranted: true, inviteRedeemedAt: 1 }
+    store.users.set('member', structuredClone(existing))
+    let failing = true, lookups = 0, calls = 0
+    const ctx = {
+      store, now: () => Date.parse('2026-11-03T05:10:00Z'),
+      env: { gateway: 'https://auth.invalid', TRIAL_AUTH_CACHE_TTL_MS: '30000' },
+      headers: { authorization: 'Bearer isolated', 'x-translatehud-source': Buffer.from('Good night').toString('base64') },
+      rawBody: JSON.stringify({ messages: [{ role: 'user', content: 'Good night' }] }),
+      verifyUser: args => defaultVerifyUser({ ...args, fetchImpl: async () => {
+        lookups++
+        if (!failing) return { ok: true, status: 200, json: async () => ({ sub: 'member' }) }
+        if (status === 'timeout') throw new Error('private error')
+        if (status === 'truncated') return { ok: true, status: 200, json: async () => { throw new Error('private error') } }
+        if (status === 'invalid UID') return { ok: true, status: 200, json: async () => ({ sub: { value: 'member' } }) }
+        return { ok: false, status, json: async () => ({ error: 'invalid_token' }) }
+      } }),
+      forward: async () => { calls++; throw new Error('must not be forwarded') }
+    }
+    for (const op of [handleAccount, handleRedeem, handleTranslate, handleTranslate]) {
+      const result = await op(ctx)
+      assert.equal(result.status, 503, String(status))
+      assert.equal(JSON.parse(result.body).error.code, 'trial_auth_unavailable')
+      assert.doesNotMatch(result.body, /private error|isolated|重新登录/)
+    }
+    assert.equal(calls, 0)
+    assert.equal(lookups, 4)
+    assert.equal(store.users.size, 1)
+    assert.deepEqual(store.users.get('member'), existing)
+    assert.equal(store.invite.redeemedCount, 0)
+    failing = false
+    const user = JSON.parse((await handleAccount(ctx)).body)
+    assert.equal(user.userId, 'member')
+    assert.equal(user.displayId, '00037')
+    assert.equal(user.balanceMicroYuan, 1200000)
+    assert.equal(user.dailyTokens, 321)
+    assert.equal(user.inviteRedeemed, true)
+  }
+})

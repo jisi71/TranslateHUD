@@ -56,7 +56,7 @@ function fixture(root = src, { free = false, latency = false, ttl = '3600000', t
     verifyUser: async () => {
       counts.auth++
       if (latency) await delay(8)
-      if (!accepted) throw new Error('revoked fixture')
+      if (!accepted) return null
       return { uid, hasEligiblePhone: true }
     },
     now: () => now, store,

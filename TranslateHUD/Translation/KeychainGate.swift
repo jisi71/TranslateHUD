@@ -351,7 +351,8 @@ enum TrialKeychain {
                     defaults.set(true, forKey: KeychainGate.trialSessionFlag)
                     return session
                 }
-                defaults.set(false, forKey: KeychainGate.trialSessionFlag)
+                // An unreadable item is not a confirmed logout. Leave it for the next launch.
+                keepForRetry(defaults)
                 return TrialKeychainSession(didRead: true)
             case .missing:
                 return migrateLegacyItems(defaults: defaults, keychain: keychain)

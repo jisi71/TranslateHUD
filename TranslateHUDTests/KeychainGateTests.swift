@@ -395,6 +395,20 @@ final class KeychainGateTests: XCTestCase {
         }
     }
 
+    func testIncompleteSessionReadDoesNotDisableFutureRestoration() throws {
+        try isolate { defaults, domain, keychain in
+            try TrialKeychain.write(accessToken: "first", refreshToken: "pair", userId: "member",
+                                    expiresAt: .distantFuture, defaults: defaults, keychain: keychain)
+            let saved = keychain.items
+            keychain.items[TrialKeychain.Account.session] = "{"
+            XCTAssertFalse(TrialKeychain.restore(defaults: defaults, domain: domain, keychain: keychain).isLoggedIn)
+            XCTAssertTrue(defaults.bool(forKey: KeychainGate.trialSessionFlag))
+            XCTAssertTrue(keychain.deletes.isEmpty)
+            keychain.items = saved
+            XCTAssertEqual(TrialKeychain.restore(defaults: defaults, domain: domain, keychain: keychain).userId, "member")
+        }
+    }
+
     func testFailedTrialReadKeepsTheSavedFlag() {
         isolate { defaults, domain, keychain in
             defaults.set(true, forKey: KeychainGate.trialSessionFlag)

@@ -37,6 +37,7 @@ const MESSAGES = {
   exhausted: '体验额度已用完。请在设置里填写你自己的 API Key，之后会直接使用你的接口。',
   insufficient: '体验额度不够支付这次翻译。请在设置里填写你自己的 API Key。',
   auth: '体验登录已失效，请在设置里重新登录。',
+  authUnavailable: '暂时无法验证登录状态，请稍后重试。',
   notConfigured: '体验翻译服务还没配置好。请稍后再试，或在设置里填写你自己的 API Key。',
   upstream: '体验翻译暂时没有完成，这次没有扣体验额度。请稍后再试。',
   usageMissing: '这次翻译没有返回用量，没有扣体验额度。请稍后再试。',

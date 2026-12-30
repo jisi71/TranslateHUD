@@ -25,7 +25,7 @@ enum FeedbackCopy {
     static let imageLarge = "有图片太大了，请换一张小一点的。"
     static let tooLarge = "这次提交太大了，请少传几张图片。"
     static let needLogin = "请先登录后再提交反馈。"
-    static let auth = "登录已失效。请重新登录后再提交反馈。"
+    static let auth = "暂时无法确认反馈权限，请稍后重试。"
     static let dailyLimit = "今日反馈次数已达上限。"
     static let badJson = "提交内容无法读取，请稍后再试。"
     static let network = "网络不通，请稍后再试。"
@@ -620,7 +620,7 @@ final class QualityFeedbackPreview: ObservableObject, Identifiable {
                 phase = .capabilityUnavailable
                 switch code {
                 case 401, 403:
-                    message = copy("提交权限已失效，请重新登录后再翻译。", "Sign in and translate again before reporting.")
+                    message = copy("暂时无法确认反馈权限，请稍后重试。", "Feedback access couldn't be verified. Try again later.")
                 case 409:
                     message = copy("该次翻译已提交过不同的反馈，未覆盖原记录。", "Another report already exists for this translation. It was not overwritten.")
                 case 429:

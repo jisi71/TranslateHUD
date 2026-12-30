@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -15,6 +16,8 @@ import attest
 import checks
 import common
 import hooks
+import impact
+import impact_run
 import privacy
 import testhost
 
@@ -222,3 +225,88 @@ class LocalCI(unittest.TestCase):
             with self.assertRaises(ValueError):
                 attest.submit()
             api.assert_not_called()
+
+    def test_merge_uses_all_changes_and_both_rename_paths(self):
+        self.save("TranslateHUD/Speech/First.swift", "one")
+        base = common.head()
+        self.git("update-ref", "refs/remotes/origin/main", base)
+        self.git("mv", "TranslateHUD/Speech/First.swift", "readme.md")
+        self.git("commit","-qm","rename")
+        self.save("docs/note.md","two")
+        tip = common.head()
+        self.assertEqual(impact.difference(impact.parent(tip),tip),["docs/note.md"])
+        self.assertEqual(impact.difference(impact.main_base(tip),tip),
+                         ["TranslateHUD/Speech/First.swift","docs/note.md","readme.md"])
+        self.git("update-ref", "refs/remotes/origin/main", tip)
+        with self.assertRaises(ValueError):
+            impact.main_base(tip)
+
+    def test_scoped_main_push_and_status_without_any_full_receipt(self):
+        # All code, remotes and data here live in the disposable repo.
+        source = Path(__file__).resolve().parents[2]
+        shutil.copytree(source/"scripts/ci", "scripts/ci", ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copyfile(source/"scripts/local-ci.py", "scripts/local-ci.py")
+        Path("Config").mkdir()
+        shutil.copyfile(source/"Config/test-impact.json", "Config/test-impact.json")
+        Path("project.yml").write_text("CURRENT_PROJECT_VERSION: 1\n")
+        Path("appcast.xml").write_text("<rss><channel><item><version>1</version></item></channel></rss>")
+        self.git("add","-f","scripts","Config","project.yml","appcast.xml")
+        self.git("commit","-qm","ci")
+        remote = Path.cwd()/".git/target.git"
+        self.git("init","-q","--bare","-b","main",str(remote))
+        self.git("remote","add","origin",str(remote))
+        self.git("push","-q","origin","HEAD:main")
+        hooks.install(Path.cwd())
+        base = common.head()
+        self.save("docs/first.md","first")
+        previous = common.head()
+        self.save("docs/second.md","second")
+        tip = common.head()
+        _, quick = common.latest("quick",tip)
+        self.assertEqual(quick["files"],["docs/second.md"])
+        self.assertEqual(quick["plan"]["checks"],["docs"])
+        self.git("push","-q","origin","HEAD:dev")
+        self.git("push","-q","origin","HEAD:main",ok=False)
+        self.assertFalse((common.state()/"runs"/tip/"full.json").exists())
+        path, run = impact_run.execute(True)
+        self.assertEqual(run["files"],["docs/first.md","docs/second.md"])
+        self.assertEqual(run["base"],base)
+        with self.assertRaises(ValueError):
+            checks.validated()
+        with self.assertRaises(ValueError):
+            hooks.module_receipt(tip,previous)
+        self.git("push","-q","origin","HEAD:main",ok=False)
+        writes=[]
+        public=previous
+        def endpoint(path, body=None):
+            if path=="branches/main":
+                return {"commit":{"sha":public}}
+            if "status?" in path:
+                return {"sha":tip,"statuses":list(writes)}
+            if "statuses/" in path:
+                writes.append(body)
+                return body
+            return {"sha":tip}
+        with patch.object(attest,"api",side_effect=endpoint):
+            with self.assertRaisesRegex(ValueError,"远端主线"):
+                attest.submit()
+            self.assertEqual(writes,[])
+            public=base
+            attest.submit()
+            self.assertEqual(writes,[{"context":attest.CONTEXT,"state":"success"}])
+        oldlog = (path/"diff.log").read_bytes()
+        (path/"diff.log").write_bytes(b"changed")
+        self.git("push","-q","origin","HEAD:main",ok=False)
+        (path/"diff.log").write_bytes(oldlog)
+        self.git("push","-q","origin","HEAD:main")
+        self.assertEqual(self.git("--git-dir="+str(remote),"rev-parse","refs/heads/main").stdout.decode().strip(),tip)
+        self.save("appcast.xml","<rss><channel><item><version>1</version></item></channel></rss>\n")
+        # Even a successful module receipt with the right tree cannot authorize a feed.
+        updated = common.head()
+        fake = common.folder("merge",updated)
+        (fake/"diff.log").write_bytes(oldlog)
+        common.save_result(fake,dict(run,revision=updated,tree=common.checked_source()["tree"],
+                                     base=tip,files=["appcast.xml"]))
+        with self.assertRaisesRegex(ValueError,"发布订阅"):
+            hooks.module_receipt(updated,tip)
+        self.git("push","-q","origin","HEAD:main",ok=False)

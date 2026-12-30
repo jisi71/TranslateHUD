@@ -10,6 +10,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent/"ci"))
 from common import head, latest, local_config, root, state
 from privacy import staged, outgoing, git
 import checks
+import impact
+import impact_run
 import hooks
 
 
@@ -20,7 +22,10 @@ def main():
     install = sub.add_parser("install", help="安装本机 Git 检查，登记当前工作目录")
     install.add_argument("--samples", type=Path, required=True)
     sub.add_parser("privacy", help="检查暂存区与待同步历史")
-    sub.add_parser("quick", help="只测试当前已提交的源码，使用临时目录")
+    plan = sub.add_parser("plan", help="预览工作区或最近提交所需的模块测试，不执行")
+    plan.add_argument("--merge", action="store_true", help="按相对 origin/main 的累计改动预览")
+    sub.add_parser("quick", help="只测试当前提交改到的模块，使用导出快照")
+    sub.add_parser("merge", help="验证主线到当前提交所涉及的模块，不合并或推送")
     full = sub.add_parser("full", help="干净构建并执行五组离线回归")
     full.add_argument("--samples",type=Path)
     sub.add_parser("status", help="查看当前提交的实际结果")
@@ -35,8 +40,10 @@ def main():
         staged()
         outgoing(head(),"0"*40,"origin")
         print("已检查当前提交、未同步历史和暂存路径")
-    elif args.action == "quick":
-        checks.quick()
+    elif args.action == "plan":
+        impact.preview(args.merge)
+    elif args.action in ("quick", "merge"):
+        impact_run.execute(args.action == "merge")
     elif args.action == "full":
         samples = args.samples or local_config().get("trusted",{}).get(str(root()),{}).get("samples")
         if not samples:
@@ -46,7 +53,7 @@ def main():
         import attest
         attest.submit()
     elif args.action == "status":
-        for name in ("quick","full","attestation"):
+        for name in ("quick","merge","full","attestation"):
             try:
                 path, result = latest(name,head(),require_pass=False)
                 print(name,result["status"],result["ended"] if "ended" in result else "未完成",path)

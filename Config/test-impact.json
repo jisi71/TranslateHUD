@@ -1,0 +1,278 @@
+{
+  "说明文档": {
+    "paths": ["*.md", "LICENSE", "docs/screenshots/*", "backend/src/tokenizers/*/LICENSE", "TranslateHUD/Resources/Legal/*LICENSE.txt"],
+    "checks": ["docs"]
+  },
+  "版本展示与更新": {
+    "paths": ["TranslateHUD/Updates/*.swift"],
+    "client": ["@update"]
+  },
+  "界面语言": {
+    "paths": ["TranslateHUD/Resources/Localizable.xcstrings", "TranslateHUD/Resources/*.lproj/*", "TranslateHUD/Shared/InterfaceLanguage.swift"],
+    "client": ["InterfaceLanguageTests"]
+  },
+  "设置与外观": {
+    "paths": ["TranslateHUD/Settings/Settings*.swift", "TranslateHUD/Settings/LaunchAtLoginSection.swift", "TranslateHUD/Settings/HelpView.swift", "TranslateHUD/Resources/Assets.xcassets/*", "TranslateHUD/Shared/AppearancePreference.swift"],
+    "client": ["SettingsUXTests", "AppearancePreferenceTests", "InterfaceLanguageTests"]
+  },
+  "欢迎与权限": {
+    "paths": ["TranslateHUD/App/Onboarding*.swift", "TranslateHUD/Permissions/*.swift"],
+    "client": ["OnboardingTests", "PermissionIntroTests", "DragAuthorizationTrialTests"]
+  },
+  "启动与菜单入口": {
+    "paths": ["TranslateHUD/App/AppDelegate.swift", "TranslateHUD/App/TranslateHUDApp.swift"],
+    "client": ["OnboardingTests", "ModeRouterTests", "UpdateMenuTests", "SettingsUXTests", "FloatingPanelEventTests"]
+  },
+  "服务配置": {
+    "paths": ["TranslateHUD/Translation/SettingsStore.swift", "TranslateHUD/Translation/ProviderConfig.swift"],
+    "client": ["SettingsUXTests", "KeychainGateTests", "TrialPolicyTests", "TargetLanguageTests"]
+  },
+  "登录与密钥": {
+    "paths": ["TranslateHUD/Translation/Keychain*.swift", "TranslateHUD/Trial/CloudBaseAuthAPI.swift", "TranslateHUD/Trial/TrialToken.swift", "TranslateHUD/Trial/TrialLoginIdentifier.swift", "TranslateHUD/Trial/PhoneNumberCN.swift", "TranslateHUD/Trial/TrialConfig.swift"],
+    "client": ["@access"]
+  },
+  "账号、会话与路由": {
+    "paths": ["TranslateHUD/Trial/TrialAccountStore.swift", "TranslateHUD/Trial/TranslationRoute.swift", "TranslateHUD/Trial/TranslationSession.swift", "TranslateHUD/Trial/TrialProxyClient.swift"],
+    "client": ["@access", "@billing", "TranslationReliabilityTests"]
+  },
+  "计量与额度": {
+    "paths": ["TranslateHUD/Trial/TrialPricing.swift", "TranslateHUD/Trial/TrialCopy.swift", "TranslateHUD/Trial/TrialSourceUnits.swift"],
+    "client": ["TrialSourceUnitsTests", "TrialPolicyTests"],
+    "backend": ["sourceUnits.test.js", "trialPolicy.test.js"]
+  },
+  "快捷键与模式": {
+    "paths": ["TranslateHUD/Hotkey/*.swift"],
+    "client": ["ModeRouterTests", "BlankSelectionProbeTests"]
+  },
+  "选区与剪贴板": {
+    "paths": ["TranslateHUD/Features/Selection/AX*.swift", "TranslateHUD/Features/Selection/Pasteboard*.swift", "TranslateHUD/Features/Selection/SelectionFetch*.swift", "TranslateHUD/Features/Selection/SelectionFlow.swift", "TranslateHUD/Features/Selection/TextContextFallback.swift"],
+    "client": ["@selection"]
+  },
+  "选区格式": {
+    "paths": ["TranslateHUD/Features/Selection/FormatPreserve/*.swift", "TranslateHUD/Features/Selection/HTMLToMarkdownConverter.swift"],
+    "client": ["SelectionFormatPreserveTests", "HTMLToMarkdownConverterTests", "Phase4MarkdownAcceptanceTests", "WikiRev17MarkdownAcceptanceTests"]
+  },
+  "代码说明": {
+    "paths": ["TranslateHUD/Features/Selection/FormatPreserve/CodeSnippetDetector.swift"],
+    "client": ["CodeSnippetExplanationTests"]
+  },
+  "选区浮窗": {
+    "paths": ["TranslateHUD/Features/Selection/FloatingTranslationPopover.swift", "TranslateHUD/Features/Selection/PopoverPositioner.swift"],
+    "client": ["FloatingPanelEventTests", "PopoverContentSizingTests", "PopoverPositionerTests", "FloatingPanelDismissPolicyTests"]
+  },
+  "共享浮窗": {
+    "paths": ["TranslateHUD/Shared/FloatingPanel*.swift", "TranslateHUD/Shared/TranslationPanel*.swift", "TranslateHUD/Shared/WindowRegistry.swift", "TranslateHUD/Shared/ContentFittingWindow.swift", "TranslateHUD/Shared/Panel*.swift", "TranslateHUD/Shared/SourceResizeDivider.swift", "TranslateHUD/Shared/ToastCenter.swift"],
+    "client": ["FloatingPanelDismissPolicyTests", "FloatingPanelEventTests", "PanelResizingTests", "PopoverContentSizingTests", "PopoverPositionerTests", "ScreenshotPanelLifecycleTests"]
+  },
+  "富文本显示": {
+    "paths": ["TranslateHUD/Shared/Markdown*.swift"],
+    "client": ["MarkdownDisplayTests", "Phase4MarkdownAcceptanceTests", "WikiRev17MarkdownAcceptanceTests"]
+  },
+  "正文编辑": {
+    "paths": ["TranslateHUD/Shared/DirectMarkdownEditor.swift", "TranslateHUD/Settings/PanelTextEditor.swift"],
+    "client": ["DirectMarkdownEditingTests"]
+  },
+  "朗读": {
+    "paths": ["TranslateHUD/Speech/*.swift"],
+    "client": ["SpeechControllerTests"]
+  },
+  "名词解释": {
+    "paths": ["TranslateHUD/Translation/*TermExplain*.swift", "TranslateHUD/Translation/TermExplanation*.swift"],
+    "client": ["TermExplanationTests"]
+  },
+  "屏幕截取": {
+    "paths": ["TranslateHUD/Features/Screenshot/ScreenCaptureService.swift"],
+    "client": ["ScreenshotPanelLifecycleTests", "ScreenshotDirectTranslationTests"]
+  },
+  "截图浮窗": {
+    "paths": ["TranslateHUD/Features/Screenshot/FloatingScreenshotWindow.swift", "TranslateHUD/Features/Screenshot/ScreenshotFlow.swift"],
+    "client": ["ScreenshotPanelLifecycleTests", "ScreenshotDirectTranslationTests", "ScreenshotPreviewStateTests"]
+  },
+  "截图编辑与重译": {
+    "paths": ["TranslateHUD/Features/Screenshot/ScreenshotInlineSourceEditor.swift", "TranslateHUD/Features/Screenshot/ScreenshotProofread*.swift", "TranslateHUD/Features/Screenshot/ScreenshotRunEditing.swift", "TranslateHUD/Features/Screenshot/ScreenshotSourceState.swift"],
+    "client": ["ScreenshotProofreadModelTests", "ScreenshotProofreadEditorHostTests", "ScreenshotFloatingEditorTests", "@edit/ScreenshotDirectTranslationTests", "@edit/ScreenshotPanelLifecycleTests"]
+  },
+  "二维码": {
+    "paths": ["TranslateHUD/Features/Screenshot/ScreenshotQRCode.swift"],
+    "client": ["ScreenshotQRCodeTests", "@capture/ScreenshotPanelLifecycleTests"]
+  },
+  "文字分栏与段落": {
+    "paths": ["TranslateHUD/Features/Screenshot/ScreenshotProseColumns.swift", "TranslateHUD/Features/Screenshot/ScreenshotReadingOrder.swift", "TranslateHUD/Features/Screenshot/ScreenshotTextLayout.swift", "TranslateHUD/Features/Screenshot/ScreenshotPlainText.swift"],
+    "client": ["ScreenshotParagraphLayoutTests", "ScreenshotProseColumnTests", "ScreenshotReadingOrderTests", "@capture/ScreenshotStructureTests"],
+    "checks": ["text"]
+  },
+  "表格识别": {
+    "paths": ["TranslateHUD/Features/Screenshot/ScreenshotGrid*.swift", "TranslateHUD/Features/Screenshot/ScreenshotHanCellReview.swift", "TranslateHUD/Features/Screenshot/ScreenshotStructuredCell.swift", "TranslateHUD/Features/Screenshot/ScreenshotTableRecognizer.swift", "TranslateHUD/Features/Screenshot/ScreenshotTableReconciler.swift", "TranslateHUD/Features/Screenshot/ScreenshotTableReview.swift", "TranslateHUD/Features/Screenshot/ScreenshotTableStyleMapper.swift", "TranslateHUD/Features/Screenshot/ScreenshotVisionTable.swift"],
+    "client": ["@table"],
+    "checks": ["grid", "tables"]
+  },
+  "共用识别与分流": {
+    "paths": ["TranslateHUD/Features/Screenshot/OCRService.swift", "TranslateHUD/Features/Screenshot/ScreenshotAutoPlan.swift", "TranslateHUD/Features/Screenshot/ScreenshotBoldDetector.swift", "TranslateHUD/Features/Screenshot/ScreenshotDeskew.swift", "TranslateHUD/Features/Screenshot/ScreenshotDocumentAssembler.swift", "TranslateHUD/Features/Screenshot/ScreenshotFocusedOCR.swift", "TranslateHUD/Features/Screenshot/ScreenshotOCRMetrics.swift", "TranslateHUD/Features/Screenshot/ScreenshotRegionRecovery.swift", "TranslateHUD/Features/Screenshot/ScreenshotTablePipeline.swift", "TranslateHUD/Features/Screenshot/ScreenshotTableRouting.swift"],
+    "client": ["@capture", "@table"],
+    "checks": ["screenshots", "tables"]
+  },
+  "截图翻译与格式": {
+    "paths": ["TranslateHUD/Features/Screenshot/ScreenshotStyleMarkers.swift", "TranslateHUD/Features/Screenshot/ScreenshotTranslationPlan.swift"],
+    "client": ["ScreenshotDirectTranslationTests", "ScreenshotStreamingAlignmentTests", "ScreenshotPreviewStateTests", "ScreenshotStructureTests", "TranslationReliabilityTests"]
+  },
+  "目标语言": {
+    "paths": ["TranslateHUD/Translation/TargetLanguage.swift"],
+    "client": ["TargetLanguageTests"]
+  },
+  "批量与流式输出": {
+    "paths": ["TranslateHUD/Translation/BatchPreview*.swift", "TranslateHUD/Translation/TranslationProgress.swift", "TranslateHUD/Translation/TranslationStreamEvent.swift"],
+    "client": ["BatchPreviewDecoderTests", "BatchPreviewTransportTests", "ScreenshotStreamingAlignmentTests", "ScreenshotPreviewStateTests", "TranslationReliabilityTests"]
+  },
+  "翻译请求与重试": {
+    "paths": ["TranslateHUD/Translation/OpenAICompatibleTranslator.swift", "TranslateHUD/Translation/Translator.swift", "TranslateHUD/Translation/TranslationAttemptPolicy.swift"],
+    "client": ["@translate", "TranslationReliabilityTests"],
+    "checks": ["golden"]
+  },
+  "翻译提示词与质检": {
+    "paths": ["TranslateHUD/Translation/TranslationContextPrompt.swift", "TranslateHUD/Translation/TranslationValidator.swift", "TranslateHUD/Translation/TranslationLexicon.swift"],
+    "client": ["TranslationContextPromptTests", "TranslationQualityTests", "TranslationReliabilityTests", "CodeSnippetExplanationTests", "SelectionFormatPreserveTests"],
+    "checks": ["golden"]
+  },
+  "错误提示与诊断": {
+    "paths": ["TranslateHUD/Shared/AppLog.swift", "TranslateHUD/Shared/DiagnosticsRunner.swift", "TranslateHUD/Shared/Failure*.swift", "TranslateHUD/Translation/ServiceErrorMessage.swift"],
+    "client": ["FailureEventTests", "ServiceErrorMessageTests"]
+  },
+  "本机失败留样": {
+    "paths": ["TranslateHUD/Shared/LocalFailureRegression.swift"],
+    "client": ["@local"]
+  },
+  "手动反馈": {
+    "paths": ["TranslateHUD/Shared/InlineQualityFeedback.swift", "TranslateHUD/Trial/QuickFeedback.swift", "TranslateHUD/Trial/FeedbackClient.swift", "TranslateHUD/Settings/FeedbackView.swift"],
+    "client": ["QuickFeedbackTests", "FeedbackAndLegalTests"],
+    "backend": ["quickFeedback.test.js"]
+  },
+  "隐私与协议": {
+    "paths": ["TranslateHUD/Settings/LegalDocumentView.swift", "website/privacy/index.html", "TranslateHUD/Resources/Legal/privacy-policy*.md", "TranslateHUD/Resources/Legal/user-agreement*.md"],
+    "client": ["FeedbackAndLegalTests"],
+    "backend": ["legalCopy.test.js"]
+  },
+  "反馈接收和清理": {
+    "paths": ["backend/functions/quality-feedback-*/*", "backend/src/qualityFeedback*.js"],
+    "backend": ["qualityFeedback.test.js", "qualityFeedbackFunctions.test.js", "quickFeedback.test.js"]
+  },
+  "反馈存储": {
+    "paths": ["backend/src/feedback*.js"],
+    "backend": ["feedback.test.js", "quickFeedback.test.js"]
+  },
+  "错误记录": {
+    "paths": ["backend/src/errorLog*.js"],
+    "backend": ["errorLog.test.js"]
+  },
+  "账号存储": {
+    "paths": ["backend/src/accountStore.js", "backend/src/cloudBaseStore.js"],
+    "backend": ["accountStore.test.js", "cloudBaseStore.test.js", "displayNo.test.js", "emailLogin.test.js", "freeAllowance.test.js", "inviteSharedPool.test.js"]
+  },
+  "邀请码": {
+    "paths": ["backend/src/invite.js"],
+    "backend": ["inviteCopy.test.js", "inviteSharedPool.test.js", "accountStore.test.js"]
+  },
+  "服务端字数": {
+    "paths": ["backend/src/sourceUnits.js"],
+    "client": ["TrialSourceUnitsTests"],
+    "backend": ["sourceUnits.test.js", "trialPolicy.test.js"]
+  },
+  "免费额度与结算": {
+    "paths": ["backend/src/dailyQuota.js", "backend/src/sourceTokens.js", "backend/src/tokenizers/*/tokenizer.json", "backend/src/trialPolicy.js", "backend/src/usage*.js", "backend/src/retryWaiver.js"],
+    "backend": ["freeAllowance.test.js", "usageBilling.test.js", "usageEvents.test.js", "trialPolicy.test.js", "trialGate.test.js", "retryWaiver.test.js", "httpApp.test.js"]
+  },
+  "模型请求与词表": {
+    "paths": ["backend/src/trialMessages.js", "backend/src/translationLexicon.*", "backend/src/structuredBold.js"],
+    "backend": ["trialMessages.test.js", "translationLexicon.test.js", "screenshotSynthetic.test.js", "structuredBold.test.js"]
+  },
+  "鉴权与并发": {
+    "paths": ["backend/src/translationAuthCache.js", "backend/src/translationSlot.js", "backend/src/translationTiming.js", "backend/src/inflight.js"],
+    "backend": ["translationSpeed.test.js", "trialGate.test.js", "httpApp.test.js"]
+  },
+  "服务接口与计费": {
+    "paths": ["backend/src/cloudEntry.js", "backend/src/httpApp.js", "backend/src/trialService.js", "backend/src/upstream.js"],
+    "backend": ["httpApp.test.js", "trialGate.test.js", "trialMessages.test.js", "freeAllowance.test.js", "retryWaiver.test.js", "usageBilling.test.js", "usageEvents.test.js", "translationSpeed.test.js"]
+  },
+  "服务入口与依赖": {
+    "paths": ["backend/functions/trial/*", "backend/functions/trial-stream-shared/*", "backend/package*.json", "backend/server.js", "backend/Dockerfile", "backend/.dockerignore", "backend/cloudbaserc.json", "backend/release-targets.json", "backend/.env.example"],
+    "backend": ["httpApp.test.js", "trialGate.test.js", "translationSpeed.test.js"],
+    "checks": ["backend-gate"]
+  },
+  "后端对照工具": {
+    "paths": ["backend/deployment-tests/*.js", "backend/deployment-tests/*.cjs", "backend/deployment-tests/*.patch", "backend/functions/translation-speed/*.patch", "scripts/backend-*.py", "scripts/ci/backend.py", "scripts/ci_tests/test_backend_gate.py"],
+    "checks": ["backend-gate", "syntax"]
+  },
+  "独立工具": {
+    "paths": ["backend/scripts/*.js", "backend/functions/web-analytics/*", "scripts/web-funnel-report.mjs", "bold-prototype/*.js", "bold-prototype/*.cjs", "bold-prototype/*.patch", "bold-prototype/*.py", "scripts/ci/feedback-wire.cjs", "scripts/probes/*.py", "scripts/probes/*.swift", "scripts/probes/*.txt", "scripts/probes/*.png"],
+    "checks": ["syntax"]
+  },
+  "内置表格样本": {
+    "paths": ["TranslateHUDTests/Fixtures/ScreenshotTables/*.png", "TranslateHUDTests/Fixtures/ScreenshotTables/*.json"],
+    "client": ["ScreenshotTablePreflightTests", "ScreenshotTableRecognizerTests", "ScreenshotTableStyleMapperTests", "TranslationReliabilityTests"],
+    "backend": ["screenshotSynthetic.test.js"]
+  },
+  "内置编辑样本": {
+    "paths": ["TranslateHUDTests/Fixtures/Phase4Markdown*/*.json", "TranslateHUDTests/Fixtures/*live.md", "TranslateHUDTests/Fixtures/*.html"],
+    "client": ["HTMLToMarkdownConverterTests", "Phase4MarkdownAcceptanceTests", "WikiRev17MarkdownAcceptanceTests"]
+  },
+  "网站": {
+    "paths": ["website/*.html", "website/css/*.css", "website/assets/*", "website/*.xml", "website/*.txt", "website/.nojekyll", ".github/workflows/pages.yml", "website/js/*.js"],
+    "checks": ["web"]
+  },
+  "下载与版本一致性": {
+    "paths": ["appcast.xml", "website/js/download.js", "website/index.html", "website/en/index.html", "website/privacy/index.html", "project.yml", "TranslateHUD/Resources/Info.plist", "Config/Sparkle.xcconfig", "Config/DeveloperTeamID"],
+    "checks": ["consistency"]
+  },
+  "客户端构建配置": {
+    "paths": ["Config/Tests.xcconfig", "project.yml", "TranslateHUD/Resources/Info.plist", "Config/Secrets.xcconfig.example"],
+    "client": ["OnboardingTests", "UpdatePolicyTests"],
+    "checks": ["hooks"]
+  },
+  "打包与更新脚本": {
+    "paths": ["scripts/*release*.sh", "scripts/*sparkle*", "scripts/install-local.sh", "scripts/setup-signing.sh", "scripts/update_appcast.py", "scripts/*appcast*.sh", "scripts/*release-consistency.py"],
+    "checks": ["release-tools", "updates", "consistency", "syntax"]
+  },
+  "发布门禁": {
+    "paths": ["scripts/release-gate.py", "scripts/ci/release.py", "scripts/ci/rollout.py", "scripts/ci_tests/test_release_gate.py"],
+    "checks": ["release-gate"]
+  },
+  "本机选测与隐私": {
+    "paths": ["scripts/local-ci.py", "scripts/ci/impact*.py", "scripts/ci/hooks.py", "scripts/ci/attest.py", "scripts/ci/privacy.py", "scripts/ci/testhost.py", "scripts/ci/checks.py", "scripts/ci_tests/test_local_ci.py", "scripts/ci_tests/test_impact*.py", "Config/test-impact.json", ".gitignore"],
+    "checks": ["hooks"]
+  },
+  "测试清单": {
+    "paths": ["Config/test-groups.json", "scripts/test-journeys.py", "scripts/test-groups.py", "scripts/test-grouping-checks.py", "scripts/test-macos.sh", "scripts/test-offline.py"],
+    "checks": ["inventory", "grouping"]
+  },
+  "基线与评分工具": {
+    "paths": ["scripts/ci/baseline.py", "scripts/ci/cohorts.py", "scripts/ci/metrics.py", "scripts/ci/render-cohort.swift", "scripts/ci_tests/test_lab.py", "scripts/test-lab.py", "scripts/translation-*.py", "scripts/score-*.py", "scripts/render-*.swift", "scripts/test-screenshot-regression.py", "scripts/verify-screenshot-tiers.py", "docs/截图识别分级基线.json"],
+    "checks": ["lab", "syntax"]
+  },
+  "选区转换验证": {
+    "paths": ["scripts/verify-html-to-markdown.py", "scripts/verify-selection-format-logic.py"],
+    "client": ["HTMLToMarkdownConverterTests", "SelectionFormatPreserveTests"]
+  },
+  "流程目录": {
+    "paths": ["Config/test-journeys.json"],
+    "checks": ["inventory"]
+  },
+  "外部表格入口": {
+    "paths": ["TranslateHUDTests/LocalTableSamplesTests.swift", "scripts/test-table-fixtures.py"],
+    "checks": ["tables"]
+  },
+  "截图导出工具": {
+    "paths": ["TranslateHUDTests/Screenshot*ExportTests.swift"],
+    "checks": ["inventory", "grouping", "build"]
+  },
+  "历史回包工具": {
+    "paths": ["scripts/test-history.py"],
+    "checks": ["golden"]
+  },
+  "共享验证工具": {
+    "paths": ["scripts/ci/common.py"],
+    "checks": ["hooks", "backend-gate", "release-gate", "lab"]
+  },
+  "表格编辑与重译": {
+    "paths": ["TranslateHUD/Features/Screenshot/ScreenshotTableEditModel.swift"],
+    "client": ["ScreenshotTableEditModelTests", "ScreenshotProofreadModelTests", "@edit/ScreenshotDirectTranslationTests"]
+  }
+}

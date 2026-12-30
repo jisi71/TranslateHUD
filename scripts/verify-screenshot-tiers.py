@@ -43,7 +43,7 @@ def index_cases(rows, group, count):
     return entries
 
 
-def verify(root):
+def verify(root, *, groups=None):
     tiers = read_cases(BASELINE)
     seen = set()
     for row in tiers:
@@ -60,8 +60,12 @@ def verify(root):
             raise ValueError("分级基线含无效或重复的 SHA-256")
         seen.add(digest)
 
+    if groups is not None and (not groups or not set(groups) <= GROUPS.keys()):
+        raise ValueError("未知或空的固定截图范围")
     verified = []
     for group, (folder, version, count) in GROUPS.items():
+        if groups is not None and group not in groups:
+            continue
         directory = root / folder
         baseline = index_cases([r for r in tiers if r["group"] == group], group, count)
         path = directory / version / "图片清单与哈希.json"

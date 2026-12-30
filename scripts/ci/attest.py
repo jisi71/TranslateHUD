@@ -6,6 +6,7 @@ import xml.etree.ElementTree as ET
 
 from checks import validated
 from common import assert_source, head, latest, make_run, sha
+from hooks import module_receipt
 from privacy import git
 from pathlib import Path
 
@@ -78,11 +79,24 @@ def check_distribution(public,revision):
 
 
 def submit():
-    path, tested = validated()
-    revision = tested["revision"]
+    revision = head()
+    if Path("Config/test-impact.json").is_file() and not git(
+            "diff", "--name-only", "refs/remotes/origin/main", revision, "--", "appcast.xml"):
+        from impact import main_base, plan
+        path, tested = module_receipt(revision, main_base(revision))
+        assert_source(tested)
+        if tested["plan"] != plan(tested["files"], Path.cwd()):
+            raise ValueError("选测计划与当前清单不一致")
+        latest("quick", revision)
+    else:
+        path, tested = validated()
+    if tested["revision"] != revision:
+        raise ValueError("本机验证与提交不一致")
     if tested.get("pendingPackage"):
         raise ValueError("待公证版本不能同步到主线，请先验收并提交最终订阅")
     public=verify_base(revision)
+    if tested.get("kind") == "merge" and public != tested["base"]:
+        raise ValueError("远端主线已变化，请更新主线后重新选测")
     check_distribution(public,revision)
     def worker(folder, report):
         assert_source(tested)
@@ -95,8 +109,10 @@ def submit():
                 raise ValueError("状态回执不符")
         if not readback():
             raise ValueError("没有读回预期的提交状态，请先核对远端")
-        verify_base(revision)
-        report.update(offline=sha(path/"report.json"),context=CONTEXT)
+        if verify_base(revision) != public:
+            raise ValueError("回传期间主线已变化，请重新验证")
+        report.update(offline=sha(path/"report.json"), context=CONTEXT, base=public,
+                      validation=tested.get("kind", "full"))
         report["steps"].append({"name":"github","code":0,"digest":sha(folder/"github.log")})
     def prepare(folder, report):
         (folder/"github.log").write_text(f"{CONTEXT} {revision}\n")

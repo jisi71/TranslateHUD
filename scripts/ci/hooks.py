@@ -59,6 +59,45 @@ def install(samples):
     print("已启用提交检查。本机快检仅在登记的工作目录执行。")
 
 
+def verify_baselines(run):
+    folder = state()/"baselines"
+    for role in ("release", "development"):
+        key = load(folder/(role+".json"))["hash"]
+        if (key != run.get("baselineIDs",{}).get(role) or
+                fingerprint(load(folder/(key+".json"))) != key):
+            raise ValueError("基线已变化，需重新验证并同步状态")
+
+
+def module_receipt(tip, base):
+    path, run = latest("merge", tip)
+    if (not base.strip("0") or run.get("base") != base or
+            run.get("tree") != git("rev-parse",tip+"^{tree}").decode().strip()):
+        raise ValueError("提交或主线与本机选测版本不同，需重新核对累计差异")
+    diff = git("diff","--no-renames","--name-only","-z",base,tip,"--")
+    files = sorted(os.fsdecode(x) for x in diff.split(b"\0") if x)
+    plan = run.get("plan", {})
+    if (not files or files != run.get("files") or not plan.get("modules")
+            or run.get("scopeID") != fingerprint(plan) or not run.get("steps")
+            or any(s["code"] or run["evidence"].get(s["name"]+".log") != s["digest"] for s in run["steps"])):
+        raise ValueError("本机选测记录不完整或与分支改动不一致")
+    steps = {step["name"]:step for step in run["steps"]}
+    if "diff" not in steps or len(steps) != len(run["steps"]):
+        raise ValueError("选测缺少差异检查或重复记账")
+    for name, count in (("client",len(plan["client"])), ("backend",sum(map(len,plan["backend"].values())))):
+        if count and steps.get(name,{}).get("passed") != count:
+            raise ValueError("通过数与选测计划不一致")
+    if "appcast.xml" in files or run.get("pendingPackage") is not False:
+        raise ValueError("发布订阅和待公证版本不能仅凭模块测试同步")
+    for name in {"tables","golden"}.intersection(plan["checks"]):
+        if steps.get(name,{}).get("passed") != 5:
+            raise ValueError("样本专项记录不完整")
+    if {"text", "grid", "screenshots"}.intersection(plan["checks"]):
+        if "screenshots" not in steps or "comparison.json" not in run["evidence"]:
+            raise ValueError("缺少截图执行或对比记录")
+        verify_baselines(run)
+    return path, run
+
+
 def handle_push(remote, lines, trusted):
     for line in lines:
         ref, oid, target, old = line.strip().split()
@@ -73,18 +112,18 @@ def handle_push(remote, lines, trusted):
             if old.strip("0") and subprocess.run(["git","merge-base","--is-ancestor",old,tip]).returncode:
                 raise ValueError("主线只允许快进")
             latest("quick",tip)
-            path, run = latest("full",tip)
             _, status = latest("attestation",tip)
+            if status.get("validation") == "merge":
+                path, run = module_receipt(tip, old)
+                if status.get("base") != old:
+                    raise ValueError("主线与回传状态时不一致")
+            else:
+                path, run = latest("full",tip)
+                verify_baselines(run)
             if status.get("offline") != sha(path/"report.json"):
                 raise ValueError("最近验证结果尚未回传")
             if run.get("pendingPackage") is not False:
                 raise ValueError("待公证版本不能同步到主线")
-            for role in ("release", "development"):
-                folder = state()/"baselines"
-                key = load(folder/(role+".json"))["hash"]
-                if (key != run.get("baselineIDs",{}).get(role) or
-                        fingerprint(load(folder/(key+".json"))) != key):
-                    raise ValueError("基线已变化，需重新验证并同步状态")
         elif trusted and target.startswith("refs/heads/"):
             latest("quick",tip)
 

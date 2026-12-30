@@ -45,13 +45,16 @@ def output_key(data):
     return fingerprint(parts)
 
 
-def snapshot(directory, inputs, sample_root, *, legacy=False):
+def snapshot(directory, inputs, sample_root, *, legacy=False, fixed_groups=None):
     """Use one scorer for the release-tag export, accepted commit and new candidate."""
     directory, inputs, sample_root = map(Path,(directory, inputs, sample_root))
-    fixed = tiers.verify(sample_root)
-    info = tiers.report_for(fixed,{g:directory/g/"ocr" for g in tiers.GROUPS})
-    quality = grid.evaluate(sample_root,directory/"table/ocr")
-    refs = {"table":quality["referenceSHA256"],"tiers":sha(tiers.BASELINE)}
+    fixed = tiers.verify(sample_root, groups=fixed_groups)
+    info = tiers.report_for(fixed,{g:directory/g/"ocr" for g in fixed_groups or tiers.GROUPS})
+    refs = {"tiers":sha(tiers.BASELINE)}
+    quality = None
+    if fixed_groups is None or "table" in fixed_groups:
+        quality = grid.evaluate(sample_root,directory/"table/ocr")
+        refs["table"] = quality["referenceSHA256"]
     values = {}
 
     def record(group, i, expected, tier, data, metrics):
@@ -68,7 +71,7 @@ def snapshot(directory, inputs, sample_root, *, legacy=False):
                                 checks=metrics)
 
     classification = {x["sha256"]:x for x in info["cases"]}
-    tables = {x["sha256"]:x for x in quality["cases"]}
+    tables = {x["sha256"]:x for x in quality["cases"]} if quality else {}
     for row in fixed:
         digest, g, i = row["sha256"], row["group"], row["index"]
         result = load(directory/g/"ocr"/f"{i:02}.json")
@@ -80,7 +83,7 @@ def snapshot(directory, inputs, sample_root, *, legacy=False):
                 checks.update(grid=item["structure"]["gridOK"], cells=item["structure"]["correctCells"])
         record(g,i,digest,row["tier"],result,checks)
 
-    for group, (count,_,__) in shots.FIXTURES.items():
+    for group, (count,_,__) in (shots.FIXTURES.items() if fixed_groups is None else ()):
         folder = directory/group/"ocr"
         manifest = inputs/"generated"/group/"manifest.json"
         refs[group] = sha(manifest)
@@ -95,26 +98,27 @@ def snapshot(directory, inputs, sample_root, *, legacy=False):
             i=x["index"]
             record(group,i,x["sha256"],x["tier"],load(folder/f"{i:02}.json"),checks)
 
-    manifest = inputs/"evidence/images/manifest.json"
-    refs["evidence"] = sha(manifest)
-    cases = load(manifest)["cases"]
-    if len(cases)!=sum(extra.GROUPS.values()):
-        raise ValueError("新增表格数不一致")
-    for item in cases:
-        i=item["index"]
-        image = manifest.parent/item["file"]
-        if image.is_symlink() or image.parent!=manifest.parent or sha(image)!=item["sha256"]:
-            raise ValueError("网格图片不匹配")
-        result=load(directory/"evidence/results/ocr"/f"{i:02}.json")
-        scoring=extra.score(item,result)
-        shape=scoring["structure"]
-        record("evidence",i,item["sha256"],"P1",result,dict(grid=shape["gridOK"],
-            blanks=shape["correctBlanks"],cells=shape["correctCells"],edits=-scoring["text"]["edits"]))
+    if quality:
+        manifest = inputs/"evidence/images/manifest.json"
+        refs["evidence"] = sha(manifest)
+        cases = load(manifest)["cases"]
+        if len(cases)!=sum(extra.GROUPS.values()):
+            raise ValueError("新增表格数不一致")
+        for item in cases:
+            i=item["index"]
+            image = manifest.parent/item["file"]
+            if image.is_symlink() or image.parent!=manifest.parent or sha(image)!=item["sha256"]:
+                raise ValueError("网格图片不匹配")
+            result=load(directory/"evidence/results/ocr"/f"{i:02}.json")
+            scoring=extra.score(item,result)
+            shape=scoring["structure"]
+            record("evidence",i,item["sha256"],"P1",result,dict(grid=shape["gridOK"],
+                blanks=shape["correctBlanks"],cells=shape["correctCells"],edits=-scoring["text"]["edits"]))
     times=timings([c["ms"] for c in values.values()])
     local=None if any(c["calls"] is None for c in values.values()) else sum(c["calls"]>0 for c in values.values())
     return dict(references=refs, platform=[platform.mac_ver()[0],platform.machine()],
                 cases=values, counts=dict(images=len(values),ordinary=info["ordinaryText"]["correct"],
-                fixed=info["all"]["correct"],table=quality["summary"]["primary"]["passed"],
+                fixed=info["all"]["correct"],table=quality["summary"]["primary"]["passed"] if quality else None,
                 localImages=local), timing=times)
 
 
@@ -171,8 +175,31 @@ def current(role):
     return record
 
 
-def compare_both(snapshot_data):
+def fixed_subset(snapshot_data, groups):
+    """Project a frozen reference by group, never by candidate IDs or candidate output."""
+    if not groups or not set(groups) <= tiers.GROUPS.keys():
+        raise ValueError("固定截图范围无效")
+    selected = set(groups)
+    refs = {"tiers"}
+    if "table" in selected:
+        refs.update(("table", "evidence"))
+        selected.add("evidence")
+    cases = {k:v for k,v in snapshot_data["cases"].items() if v["id"].split("-")[0] in selected}
+    counts = dict(images=len(cases), ordinary=sum(v["checks"]["class"] for v in cases.values()
+                  if v["id"].startswith("text-") and v["tier"] != "P2"),
+                  fixed=sum(v["checks"].get("class", False) for v in cases.values()),
+                  table=sum(v["checks"].get("primary", False) for v in cases.values()) if "table" in groups else None,
+                  localImages=None if any(v["calls"] is None for v in cases.values()) else
+                              sum(v["calls"] > 0 for v in cases.values()))
+    return dict(snapshot_data, references={k:snapshot_data["references"][k] for k in refs},
+                cases=cases, counts=counts, timing=timings([v["ms"] for v in cases.values()]))
+
+
+def compare_both(snapshot_data, *, fixed_groups=None):
     bases={role:current(role) for role in TYPES}
+    ids = {k:fingerprint(r) for k,r in bases.items()}
+    if fixed_groups is not None:
+        bases = {k:dict(r, snapshot=fixed_subset(r["snapshot"], fixed_groups)) for k,r in bases.items()}
     results={role:compare(b["snapshot"],snapshot_data) for role,b in bases.items()}
     # Known inherited differences against the shipping release remain visible.
     # Only a NEW difference can be introduced by the current change.
@@ -183,7 +210,7 @@ def compare_both(snapshot_data):
         return {(x["id"],m) for x in r["regressions"] for m in x["metrics"]}
     inherited=lost(release) & lost(carried)
     new=lost(release)-inherited
-    return dict(baselineIDs={k:fingerprint(r) for k,r in bases.items()}, comparisons=results,
+    return dict(baselineIDs=ids, comparisons=results,
                 inheritedReleaseRegressions=sorted(inherited), newReleaseRegressions=sorted(new),
                 requiresReview=dev["review"], observations=dev["observation"],
                 passed=not (dev["regressions"] or dev["review"] or new))

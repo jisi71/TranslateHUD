@@ -150,6 +150,17 @@ def regression(root, run, product, summary):
     summary["quality"] = {k: data[k] for k in ("detected", "primary", "includingSupplement")}
     checks = dict(ordinaryTextNoFalseTable=not tier["ordinaryText"]["falseTables"],
                   primaryTableRateAbove90=data["primary"]["passed"] * 10 > data["count"] * 9)
+    extra = table_evidence(run, product, {row["sha256"] for row in all_cases}, checks)
+    summary["tableEvidence"] = extra["summary"]["all"]
+    summary["combined"] = local.summary(all_cases + extra["cases"])
+    summary.update(status="COMPLETE", checks=checks)
+    print(f"识别完成 {summary['ready']}/{summary['count']} 张，固定组分类正确 "
+          f"{tier['all']['correct']}/{tier['all']['count']}，表格文字主口径达标 "
+          f"{data['primary']['passed']}/{data['count']}。输出完成不代表整图质量已验收。")
+    return 0 if all(checks.values()) else 2
+
+
+def table_evidence(run, product, seen, checks):
     # Keep the historical 159-image denominator stable. The extra cohort has
     # complete ground truth, including intentional blanks and legal near matches.
     review = run / "evidence"
@@ -162,22 +173,16 @@ def regression(root, run, product, summary):
     manifest = images / "manifest.json"
     export(product, review / "results", images, manifest)
     extra = importlib.import_module("score-table-evidence").evaluate(manifest, review / "results/ocr")
-    if {row["sha256"] for row in all_cases} & {row["sha256"] for row in extra["cases"]}:
+    if seen & {row["sha256"] for row in extra["cases"]}:
         raise ValueError("新旧样本出现重复图片")
     write(review / "score.json", extra)
     measured = extra["summary"]["all"]
-    summary["tableEvidence"] = measured
-    summary["combined"] = local.summary(all_cases + extra["cases"])
     checks["extraTableStructure"] = measured["structure"]["gridCorrect"] == measured["count"]
     checks["extraIndependentBlanks"] = measured["structure"]["correctBlanks"] == measured["structure"]["expectedBlanks"]
     checks["extraTableText"] = measured["textPassed"] == measured["count"]
     print(f'新增表格 {measured["count"]} 张，结构正确 {measured["structure"]["gridCorrect"]}，'
           f'逐格正确 {measured["structure"]["correctCells"]}/{measured["structure"]["expectedCells"]}')
-    summary.update(status="COMPLETE", checks=checks)
-    print(f"识别完成 {summary['ready']}/{summary['count']} 张，固定组分类正确 "
-          f"{tier['all']['correct']}/{tier['all']['count']}，表格文字主口径达标 "
-          f"{data['primary']['passed']}/{data['count']}。输出完成不代表整图质量已验收。")
-    return 0 if all(checks.values()) else 2
+    return extra
 
 
 def main():

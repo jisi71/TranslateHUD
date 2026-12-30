@@ -1,4 +1,5 @@
 """Quick checks use a snapshot of the commit. Full checks use a fresh local build."""
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import platform
@@ -44,9 +45,9 @@ def validate_test_log(name, logfile):
     return int(m[1])
 
 
-def run_quick(path, rec):
-    import backend
-    commit = rec["revision"]
+@contextmanager
+def snapshot(commit):
+    """Use only committed files, even when a worktree contains other edits."""
     check_paths(git("ls-tree", "-r", "--name-only", "-z", commit))
     with tempfile.TemporaryDirectory() as temporary:
         base = Path(temporary)
@@ -61,6 +62,14 @@ def run_quick(path, rec):
             stream.extractall(tree, filter="data")
         env = dict(PATH=os.environ["PATH"], HOME=str(home), TMPDIR=temporary,
                    LANG="en_US.UTF-8", CI="true", PYTHONDONTWRITEBYTECODE="1")
+        yield tree, home, env
+
+
+def run_quick(path, rec):
+    import backend
+    commit = rec["revision"]
+    with snapshot(commit) as (tree, home, env):
+        base = tree.parent
         files = sorted((tree/"backend/test").glob("*.test.js"))
         if not files:
             raise ValueError("后端测试清单为空")
@@ -98,7 +107,7 @@ def run_quick(path, rec):
             raise ValueError("执行期间提交已改变")
 
 
-def quick():
+def release_precheck():
     return make_run("quick", {"revision": head(), "tree": git("rev-parse","HEAD^{tree}").decode().strip()}, run_quick)
 
 
@@ -139,7 +148,7 @@ def validate_offline(folder, revision):
 def full(samples):
     import backend, baseline
     info = checked_source()
-    fast_path, fast = quick()
+    fast_path, fast = release_precheck()
     def worker(path, rec):
         rec["quick"] = sha(fast_path/"report.json")
         rec["pendingPackage"] = fast["pendingPackage"]

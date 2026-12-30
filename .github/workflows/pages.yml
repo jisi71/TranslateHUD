@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - main
+    paths:
+      - 'website/**'
   workflow_dispatch:
 
 permissions:
@@ -17,6 +19,8 @@ concurrency:
 
 jobs:
   deploy:
+    # Also honor a merge-only push if GitHub cannot calculate the path filter.
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.event.head_commit.message && !contains(github.event.head_commit.message, '[no pages]'))
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

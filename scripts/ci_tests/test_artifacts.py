@@ -160,6 +160,27 @@ class Retention(unittest.TestCase):
         self.file(self.state/".keep")
         self.assertEqual(a.prune(self.state,apply=True),[])
 
+    def test_change_while_checking_open_files_prevents_deletion(self):
+        first = self.report(1)
+        self.report(2)
+        self.report(3)
+        changed = first/"client.xcresult/Data/data.entry"
+        def during_check(bundle):
+            self.assertEqual(bundle.parent, first)
+            changed.write_text("updated while checking")
+            return False
+        self.busy.side_effect = during_check
+        self.assertEqual(a.prune(self.state, apply=True), [])
+        self.assertEqual(changed.read_text(), "updated while checking")
+
+    def test_malformed_history_neither_breaks_cleanup_nor_counts_as_a_newer_result(self):
+        jobs = [self.report(i) for i in range(1, 4)]
+        for value in ([], None, {"steps": "invalid"}):
+            with self.subTest(value=value):
+                self.file(jobs[-1]/"report.json", json.dumps(value))
+                self.assertEqual(a.prune(self.state, apply=True), [])
+                self.assertTrue(all((job/"client.xcresult").is_dir() for job in jobs))
+
     def test_modified_newer_copy_cannot_replace_an_old_result(self):
         self.report(1)
         self.report(2)

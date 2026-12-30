@@ -85,6 +85,8 @@ def _receipt(bundle):
             or response["status"]["_value"] != "succeeded" or action["testPlanName"]["_value"] != "TranslateHUD"):
         raise ValueError("测试未完整通过")
     coverage = response.get("coverage", {})
+    if not isinstance(coverage, dict) or not isinstance(coverage.get("hasCoverageData", {}), dict):
+        raise ValueError("覆盖率信息格式无效")
     return count, int(metrics["testsSkippedCount"]["_value"]), bool(
         coverage.get("archiveRef") and coverage.get("reportRef")
         and str(coverage.get("hasCoverageData", {}).get("_value")).lower() == "true")
@@ -160,11 +162,15 @@ def _eligible(run):
     if file.is_symlink() or not file.is_file() or not (run/"client.xcresult").is_dir():
         return None
     r = json.loads(file.read_bytes())
+    if not isinstance(r, dict):
+        return None
     if (not isinstance(r.get(MARK), dict) or r.get("kind") != "quick" or r.get("status") != "PASS"
             or r[MARK].get("identity") != list(_identity(run/"client.xcresult"))
             or r.get("pendingPackage") is not False or r.get("revision") != rev.name
             or not isinstance(r.get("ended"),str) or not r["ended"] or not r.get("steps")
-            or not r["plan"]["client"] or any(s["code"] for s in r["steps"])
+            or not isinstance(r.get("plan"),dict) or not isinstance(r["plan"].get("client"),dict)
+            or not isinstance(r["steps"],list) or not isinstance(r.get("evidence"),dict)
+            or not r["plan"]["client"] or any(not isinstance(s,dict) or s.get("code") != 0 for s in r["steps"])
             or not any(s["name"]=="client" and s.get("passed")==len(r["plan"]["client"])
                        and "reusedFrom" not in s for s in r["steps"])):
         return None
@@ -207,7 +213,7 @@ def prune(state, *, apply=False):
                     groups.setdefault(key,[]).append((r["ended"],run,r[MARK]))
             except (OSError, KeyError, ValueError, TypeError):
                 continue
-        for group in groups.values():
+        for key, group in groups.items():
             if len(group) <= RETAIN:
                 continue
             kept = 0
@@ -224,7 +230,12 @@ def prune(state, *, apply=False):
                         continue
                     if apply:
                         current = _eligible(run)
-                        if not current or current[MARK] != seal or _pinned(root) or _pinned(runs):
+                        # The occupancy check can take seconds. A user may have edited the
+                        # report, changed the test plan or pinned the run in the meantime.
+                        if (not current or current[MARK] != seal
+                                or json.dumps([current["plan"], seal["platform"]],sort_keys=True) != key
+                                or _seal(bundle) != seal["digest"]
+                                or _pinned(root) or _pinned(runs)):
                             continue
                         _remove(bundle, original)
                     removed.append(run)

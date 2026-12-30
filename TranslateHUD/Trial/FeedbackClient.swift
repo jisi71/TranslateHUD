@@ -473,52 +473,6 @@ struct QualityFeedbackHTTPClient: QualityFeedbackTransport {
     }
 }
 
-/// Public builds offer quick reports only to accounts enabled by the receiver.
-/// Internal builds can preview the UI offline. Submission is always authorized
-/// again against the live session and capability, irrespective of this cache.
-@MainActor
-final class FeedbackAvailability: ObservableObject {
-    #if TRANSLATEHUD_DISTRIBUTION
-    static let shared = FeedbackAvailability(transport: QualityFeedbackHTTPClient())
-    #else
-    static let shared = FeedbackAvailability(transport: nil)
-    #endif
-
-    private let transport: (any QualityFeedbackTransport)?
-    @Published private var allowed: QualityFeedbackOwner?
-    private var checked: QualityFeedbackOwner?
-    private var deadline = Date.distantPast
-    private var task: Task<Void, Never>?
-
-    init(transport: (any QualityFeedbackTransport)?) { self.transport = transport }
-
-    func refresh(owner: QualityFeedbackOwner?, token: () -> String?) {
-        guard let transport else { return }
-        if let owner, checked == owner, Date() < deadline { return }
-        task?.cancel()
-        checked = nil
-        allowed = nil
-        guard let owner, let access = token(), !access.isEmpty else { return }
-        checked = owner
-        deadline = Date().addingTimeInterval(30)
-        task = Task { [weak self] in
-            guard let cap = try? await transport.capability(token: access),
-                  !Task.isCancelled, let self, self.checked == owner,
-                  cap.schemaVersion == 1, cap.ownerID == owner.accountID else { return }
-            deadline = Date().addingTimeInterval(600)
-            if cap.enabled && cap.quickFeedback == true { allowed = owner }
-        }
-    }
-
-    enum Entry { case quick, legacy, hidden }
-    func entry(for result: QuickFeedback, current: QualityFeedbackOwner?) -> Entry {
-        if transport == nil { return .quick }
-        guard let current, current == result.owner else { return .hidden }
-        if allowed == current { return .quick }
-        return result.warning == nil ? .hidden : .legacy
-    }
-}
-
 @MainActor
 final class QualityFeedbackPreview: ObservableObject, Identifiable {
     enum Phase: Equatable { case preview, capabilityUnavailable, adjust, ready, submitting, submitted, failed }
@@ -616,7 +570,7 @@ final class QualityFeedbackPreview: ObservableObject, Identifiable {
         guard !invalidated, phase == .preview, task == nil else { return }
         guard let owner = report.owner, currentOwner() == owner else {
             phase = .capabilityUnavailable
-            message = copy("请登录后重新翻译再反馈。","Sign in and translate again to send feedback.")
+            message = copy("请先登录，重新翻译后即可提交反馈。","Sign in and translate again to send feedback.")
             return
         }
         let run = generation

@@ -23,7 +23,7 @@ const store = createMemoryQualityFeedbackStore()
 const receiver = createFeedbackReceiver({
   readEnvironment: () => ({ CLOUDBASE_ENV_ID: 'offline', QUALITY_FEEDBACK_ENABLED: 'true',
     QUALITY_FEEDBACK_QUICK_ENABLED: 'true',
-    QUALITY_FEEDBACK_QUICK_OWNER_SHA256: crypto.createHash('sha256').update(owner).digest('hex') }),
+    QUALITY_FEEDBACK_QUICK_AUDIENCE: 'authenticated' }),
   now: () => 10000,
   verifyUser: async () => ({ uid: owner }),
   storeFactory: () => store

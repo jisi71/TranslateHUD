@@ -48,39 +48,57 @@ final class QuickFeedbackTests: XCTestCase {
         return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
 
-    func testFeedbackVisibilityIsBoundToAnEnabledSessionAndSendsNoContent() async {
+    func testAllSignedInAccountsCanConfirmOnlyAfterOpeningTheirOwnPreview() async throws {
+        for account in [owner, QualityFeedbackOwner(accountID: "another-account", generation: UUID())] {
+            let service = ReportTransport(owner: account.accountID, enabled: true, fail: false, rejection: nil)
+            let model = QualityFeedbackPreview(report: result(account), image: screenshot(), transport: service,
+                currentOwner: { account }, token: { "offline" })
+            let before = await service.checkCount
+            XCTAssertEqual(before, 0)
+            model.confirm()
+            XCTAssertEqual(model.phase, .preview)
+            model.open()
+            await waitUntil { model.phase == .ready }
+            let opened = await service.posts
+            XCTAssertTrue(opened.isEmpty)
+            XCTAssertEqual(try packet(model)["ownerID"] as? String, account.accountID)
+            model.setScreenshot(false)
+            model.confirm()
+            await waitUntil { model.phase == .submitted }
+            let posts = await service.posts
+            XCTAssertEqual(posts.count, 1)
+        }
+    }
+
+    func testUnsignedOrStaleFeedbackCannotAdoptAnotherLoginOrSubmit() async {
         let service = transport()
-        let availability = FeedbackAvailability(transport: service)
-        let report = result(owner)
-        XCTAssertEqual(availability.entry(for: report, current: owner), .hidden)
-        availability.refresh(owner: owner) { "offline" }
-        await waitUntil { availability.entry(for: report, current: self.owner) == .quick }
-        availability.refresh(owner: owner) { XCTFail("Use cached capability"); return nil }
-        let second = QualityFeedbackOwner(accountID: owner.accountID, generation: UUID())
-        XCTAssertEqual(availability.entry(for: report, current: second), .hidden)
-        XCTAssertEqual(availability.entry(for: result(second), current: second), .hidden)
-        availability.refresh(owner: nil) { XCTFail("Logged out"); return nil }
-        XCTAssertEqual(availability.entry(for: report, current: owner), .hidden)
-        XCTAssertEqual(availability.entry(for: result(nil), current: nil), .hidden)
+        let current = QualityFeedbackOwner(accountID: owner.accountID, generation: UUID())
+        for session in [nil, owner] as [QualityFeedbackOwner?] {
+            let model = QualityFeedbackPreview(report: result(session), image: screenshot(), transport: service,
+                currentOwner: { session == nil ? nil : current }, token: { XCTFail("Wrong login"); return "" })
+            model.open()
+            XCTAssertEqual(model.phase, .capabilityUnavailable)
+            XCTAssertTrue(model.message.contains("登录") || model.message.contains("Sign in"))
+            model.confirm()
+        }
+        let checks = await service.checkCount
         let posts = await service.posts
+        XCTAssertEqual(checks, 0)
         XCTAssertTrue(posts.isEmpty)
         for wrongOwner in [true, false] {
             let unavailable = ReportTransport(owner: wrongOwner ? "different" : owner.accountID, enabled: true,
                                               fail: false, rejection: nil, offline: !wrongOwner)
-            let access = FeedbackAvailability(transport: unavailable)
-            access.refresh(owner: owner) { "offline" }
-            await unavailable.waitForCheck()
-            await Task.yield()
-            XCTAssertEqual(access.entry(for: report, current: owner), .hidden)
+            let model = preview(result(owner), image: nil, fake: unavailable)
+            model.open()
+            await waitUntil { model.phase == .capabilityUnavailable }
+            model.confirm()
             let sent = await unavailable.posts
             XCTAssertTrue(sent.isEmpty)
         }
     }
 
-    func testRestrictedFeedbackKeepsLegacyWarningWithoutAnAttachment() async throws {
+    func testLegacyWarningWithoutAnAttachmentUsesTheOriginalContract() async throws {
         let service = transport(false)
-        let availability = FeedbackAvailability(transport: service)
-        availability.refresh(owner: owner) { "offline" }
         let warning = try XCTUnwrap(TranslationSoftWarning.make(sources: ["Open the files and review the changes."],
             candidates: ["打开文件。"], target: .chinese, failures: [[.underTranslated]], model: "offline", origin: "test"))
         let report = QuickFeedback(id: warning.resultID, owner: owner, kind: .warning, screenshot: true,
@@ -88,8 +106,6 @@ final class QuickFeedbackTests: XCTestCase {
         let model = preview(report, image: nil, fake: service)
         model.open()
         await waitUntil { model.phase == .ready }
-        XCTAssertEqual(availability.entry(for: result(owner), current: owner), .hidden)
-        XCTAssertEqual(availability.entry(for: report, current: owner), .legacy)
         XCTAssertFalse(model.includesScreenshot)
         XCTAssertEqual(try packet(model)["schemaVersion"] as? Int, 1)
         XCTAssertNil(try packet(model)["screenshot"])
@@ -799,7 +815,7 @@ private actor ReportTransport: QualityFeedbackTransport {
     private(set) var posts: [Data] = []
     let rejection: Int?
     private let offline: Bool
-    private var checked = false
+    private(set) var checkCount = 0
     init(owner:String,enabled:Bool,fail:Bool,rejection:Int?,offline:Bool = false) {
         self.owner = owner
         self.enabled = enabled
@@ -807,15 +823,8 @@ private actor ReportTransport: QualityFeedbackTransport {
         self.rejection = rejection
         self.offline = offline
     }
-    func waitForCheck() async {
-        for _ in 0..<250 {
-            if checked { return }
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-        XCTFail("Expected a capability request")
-    }
     func capability(token:String) async throws -> QualityFeedbackCapability {
-        checked = true
+        checkCount += 1
         if offline { throw URLError(.notConnectedToInternet) }
         return .init(schemaVersion:1,enabled:true,ownerID:owner,maxBytes:262144,hourlyLimit:10,retentionDays:30,
               contentTrust:"authenticated-submitter",quickFeedback:enabled)

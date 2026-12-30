@@ -10,7 +10,6 @@ struct TranslationPanel: View {
     @ObservedObject var speech: SpeechController
     @ObservedObject private var settings = SettingsStore.shared
     @ObservedObject private var trial = TrialAccountStore.shared
-    @ObservedObject private var feedbackAvailability = FeedbackAvailability.shared
     @ObservedObject private var appearance = PanelAppearance.shared
     @Environment(\.colorScheme) private var systemScheme
     var heightBudget: PanelHeightBudget = PopoverContent.heightBudget(visibleHeight: 2_000)
@@ -158,9 +157,6 @@ struct TranslationPanel: View {
         }
         .onChange(of: progress.feedbackResult?.id) { _, newID in
             if submittedFeedbackID != newID { submittedFeedbackID = nil }
-        }
-        .task(id: trial.qualityFeedbackOwner) {
-            feedbackAvailability.refresh(owner: trial.qualityFeedbackOwner, token: trial.freshAccessToken)
         }
         .onChange(of: trial.qualityFeedbackOwner) { _, owner in
             if progress.feedbackPreview?.report.owner != owner { progress.dismissFeedback() }
@@ -485,18 +481,13 @@ struct TranslationPanel: View {
                 Text(progress.displayError.map { interfaceLanguage.error($0, operation: "翻译") } ?? interfaceLanguage.text(message)).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
-            if let result = progress.feedbackResult, sourceEditor == nil, progress.feedbackPreview == nil,
-               feedbackAvailability.entry(for: result, current: trial.qualityFeedbackOwner) != .hidden {
+            // Everyone can open the preview. The preview verifies the original
+            // session on explicit open and confirmation, never during translation.
+            if let result = progress.feedbackResult, sourceEditor == nil, progress.feedbackPreview == nil {
                 let sent = submittedFeedbackID == result.id
                 let english = interfaceLanguage.locale.language.languageCode?.identifier == "en"
                 Button {
-                    switch feedbackAvailability.entry(for: result, current: trial.qualityFeedbackOwner) {
-                    case .quick:
-                        progress.presentFeedback(QualityFeedbackPreview(report: result, image: image))
-                    case .legacy:
-                        progress.presentFeedback(QualityFeedbackPreview(report: result, image: nil))
-                    case .hidden: break
-                    }
+                    progress.presentFeedback(QualityFeedbackPreview(report: result, image: image))
                 } label: {
                     Label(sent ? (english ? "Sent" : "已反馈") : (english ? "Feedback" : "反馈"),
                           systemImage: sent ? "checkmark" : "bubble.left")

@@ -20,12 +20,12 @@ const fixture = () => ({
 
 const hash = uid => crypto.createHash('sha256').update(uid, 'utf8').digest('hex')
 
-function offline({ enabled = true, max = 262144, allowed = hash(owner), auth = () => owner } = {}) {
+function offline({ enabled = true, max = 262144, allowed = hash(owner), audience, auth = () => owner } = {}) {
   const store = createMemoryQualityFeedbackStore()
   const receiver = createFeedbackReceiver({
     readEnvironment: () => ({ CLOUDBASE_ENV_ID: 'offline', QUALITY_FEEDBACK_ENABLED: 'true',
       QUALITY_FEEDBACK_QUICK_ENABLED: String(enabled), QUALITY_FEEDBACK_MAX_BYTES: String(max),
-      QUALITY_FEEDBACK_QUICK_OWNER_SHA256: allowed }),
+      QUALITY_FEEDBACK_QUICK_OWNER_SHA256: allowed, QUALITY_FEEDBACK_QUICK_AUDIENCE: audience }),
     now: () => 1000, verifyUser: async () => ({ uid: auth() }), storeFactory: () => store
   })
   function submit(payload, checksum) {
@@ -77,6 +77,39 @@ test('an enabled switch alone, invalid account or multiple accounts cannot enabl
   }
 })
 
+test('all authenticated accounts may opt in, without sharing snapshots or quotas', async () => {
+  let subject = owner
+  const service = offline({ audience: 'authenticated', allowed: null, auth: () => subject })
+  for (const uid of [owner, 'another-verified-user']) {
+    subject = uid
+    const cap = JSON.parse((await service.capabilities()).body)
+    assert.equal(cap.quickFeedback, true)
+    assert.equal(cap.ownerID, uid)
+    assert.equal((await service.submit({ ...fixture(), ownerID: 'not-me' })).statusCode, 403)
+    const payload = { ...fixture(), ownerID: uid, resultID: crypto.randomUUID() }
+    const first = await service.submit(payload)
+    assert.equal(first.statusCode, 200)
+    assert.deepEqual(await service.submit(payload), first)
+  }
+  assert.equal(service.store.inspect()[SNAPSHOTS].length, 2)
+  assert.deepEqual(service.store.inspect()[QUOTAS].map(t => t.events.length), [1, 1])
+  subject = null
+  assert.equal((await service.capabilities()).statusCode, 401)
+  assert.equal((await service.submit(fixture())).statusCode, 401)
+  assert.equal(service.store.inspect()[SNAPSHOTS].length, 2)
+})
+
+test('global quick reports require the exact audience and both enabled switches', async () => {
+  for (const audience of ['*', 'all', 'authenticated ', 'AUTHENTICATED', true, ['authenticated']]) {
+    const service = offline({ allowed: null, audience })
+    assert.equal((await service.capabilities()).body, legacyCapability(owner))
+    assert.notEqual((await service.submit(fixture())).statusCode, 200)
+  }
+  const disabled = offline({ allowed: null, enabled: false, audience: 'authenticated' })
+  assert.equal((await disabled.capabilities()).body, legacyCapability(owner))
+  assert.notEqual((await disabled.submit(fixture())).statusCode, 200)
+})
+
 test('capability and POST both use the current authenticated subject even after another user opened the preview', async () => {
   let subject = owner
   const { capabilities, submit, store } = offline({ auth: () => subject })
@@ -107,8 +140,10 @@ test('legacy reports keep the same receipts and quota on both sides of the accou
       origin: 'screenshot', providerModel: 'offline' }
     const before = offline({ enabled: false, auth: () => uid })
     const after = offline({ auth: () => uid })
+    const general = offline({ audience: 'authenticated', allowed: null, auth: () => uid })
     const original = await before.submit(legacy)
     assert.equal(original.statusCode, 200)
+    assert.deepEqual(await general.submit(legacy), original)
     assert.deepEqual(await after.submit(legacy), original)
     assert.deepEqual(await after.submit(legacy), original)
     assert.deepEqual(after.store.inspect(), before.store.inspect())

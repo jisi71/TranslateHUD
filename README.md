@@ -10,6 +10,8 @@
 
 使用指南：[在 Mac 上截图翻译表格并保留行列](https://translatehud.com/guides/table-translation/) · [用自己的 API Key 或本地 Ollama 翻译](https://translatehud.com/guides/byok-ollama/)
 
+登录后可从浮窗提交翻译反馈。点“反馈”先检查原文、译文和诊断信息，截图翻译可以取消附图。只有确认提交才会发送反馈。正式版不会自动保存失败原文和截图。
+
 ## 界面预览
 
 <img src="docs/screenshots/translation-panel.png" width="720" alt="TranslateHUD 深色翻译浮窗，包含目标语言、置顶、原文、译文、复制、朗读及底部 API 操作栏" />

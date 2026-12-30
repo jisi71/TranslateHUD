@@ -36,7 +36,7 @@ The current notarized release is **v0.4.15** (build 25). Highlights from the [re
 - Two-column captures follow reading order more closely. Table recognition handles faint rules, vertically merged cells and full-width footers more reliably.
 - With your own DeepSeek API key, supported tables and multi-paragraph selections can show results as they arrive.
 - Line breaks are preserved when paragraphs and numbered lists appear together. Inline code, ordinary words, brands and abbreviations are handled more accurately in context. Some long, multiline translations using the included service appear together after a completeness check.
-- Feedback uses the text shown in the panel and preserves backslashes in paths and code. Quick feedback is available to selected accounts.
+- Feedback uses the text shown in the panel and preserves backslashes in paths and code. Anyone can open the preview. Sign in to submit and choose whether to include the screenshot.
 
 ## Features
 

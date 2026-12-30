@@ -16,7 +16,9 @@ function bounded(value, fallback, min, max) {
 function qualityFeedbackConfig(env = process.env) {
   return {
     enabled: env.QUALITY_FEEDBACK_ENABLED === 'true',
-    // An unset, malformed or multi-account value never means "everyone".
+    // Broad rollout is explicit. Empty/invalid owner digests never widen access.
+    quickAuthenticated: env.QUALITY_FEEDBACK_QUICK_ENABLED === 'true' &&
+      env.QUALITY_FEEDBACK_QUICK_AUDIENCE === 'authenticated',
     quickOwnerSHA256: env.QUALITY_FEEDBACK_QUICK_ENABLED === 'true'
       ? env.QUALITY_FEEDBACK_QUICK_OWNER_SHA256 : undefined,
     maxBytes: bounded(env.QUALITY_FEEDBACK_MAX_BYTES, MAX_BYTES, 1024, MAX_BYTES),
@@ -122,8 +124,9 @@ async function handleQualityFeedback(ctx) {
     if (!config.enabled) return failure(503, 'quality_feedback_unavailable')
     // Only the identity verified for this request can opt in. A previous
     // capability check and the ownerID sent by a client cannot grant access.
-    const allowQuick = typeof config.quickOwnerSHA256 === 'string' &&
-      config.quickOwnerSHA256 === crypto.createHash('sha256').update(uid, 'utf8').digest('hex')
+    const allowQuick = config.quickAuthenticated === true ||
+      (typeof config.quickOwnerSHA256 === 'string' &&
+       config.quickOwnerSHA256 === crypto.createHash('sha256').update(uid, 'utf8').digest('hex'))
     const store = ctx.qualityFeedbackStore || configuredQualityFeedbackStore()
     if (!store) return failure(503, 'quality_feedback_unavailable')
     if (ctx.capability === true) {

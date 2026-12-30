@@ -105,6 +105,23 @@ class Selection(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     impact_run.client_result(log, {"Other/testB":False})
 
+    def test_document_links_resolve_temp_alias_without_allowing_escape(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(impact_run.subprocess,"run") as before:
+            before.return_value.returncode = 1
+            parent = Path(tmp)
+            tree = parent/"source"
+            tree.mkdir()
+            alias = parent/"alias"
+            alias.symlink_to(tree,target_is_directory=True)
+            (tree/"文档.md").write_text("safe")
+            (tree/"index.md").write_text("[链接](文档.md)")
+            impact_run.added_links(alias,"index.md","old")
+            (parent/"outside.md").write_text("outside")
+            for link in ("../outside.md","missing.md"):
+                (tree/"index.md").write_text("[链接]("+link+")")
+                with self.assertRaises(ValueError):
+                    impact_run.added_links(alias,"index.md","old")
+
     def test_never_reuse_failed_foreign_or_different_quick_evidence(self):
         record = dict(kind="merge",revision="candidate",tree="tree")
         plan = self.select("TranslateHUD/Speech/SpeechButton.swift")

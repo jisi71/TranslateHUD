@@ -42,6 +42,7 @@ def client_result(log, methods):
 
 
 def added_links(tree, name, base):
+    tree = tree.resolve(strict=True)  # macOS can expose the same temporary directory via /var and /private/var.
     pattern = r"(?<!!)\[[^\]\n]+\]\(([^()\s]+)\)"
     before = subprocess.run(["git", "show", base+":"+name], capture_output=True)
     prior = set(re.findall(pattern, before.stdout.decode(errors="replace"))) if not before.returncode else set()

@@ -70,6 +70,20 @@ final class QuickFeedbackTests: XCTestCase {
         }
     }
 
+    func testLockedLoginFeedbackDoesNotCheckPermissionsOrRequestSignIn() async {
+        let service = transport()
+        let model = QualityFeedbackPreview(report: result(nil), image: screenshot(), transport: service,
+            currentOwner: { nil }, token: { XCTFail("No credentials available"); return "" })
+        model.open(savedLoginBlocked: true)
+        XCTAssertEqual(model.phase, .capabilityUnavailable)
+        XCTAssertEqual(model.message, InterfaceLanguageStore.shared.text(TrialCopy.savedLoginUnavailable))
+        model.confirm()
+        let checks = await service.checkCount
+        let posts = await service.posts
+        XCTAssertEqual(checks, 0)
+        XCTAssertTrue(posts.isEmpty)
+    }
+
     func testUnsignedOrStaleFeedbackCannotAdoptAnotherLoginOrSubmit() async {
         let service = transport()
         let current = QualityFeedbackOwner(accountID: owner.accountID, generation: UUID())

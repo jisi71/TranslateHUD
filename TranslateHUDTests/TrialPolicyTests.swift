@@ -115,6 +115,20 @@ final class TrialPolicyTests: XCTestCase {
         XCTAssertEqual(TranslationRoute.gate(longEnglish), .allowOwnKey)
     }
 
+    func testLockedLoginBlocksOnlyTrialAndDoesNotAskToSignIn() {
+        var input = sampleTrial(balanceFen: nil, source: "hello")
+        input.isLoggedIn = false
+        XCTAssertEqual(TranslationRoute.gate(input), .block(title: "需要登录", message: TrialCopy.needLogin))
+        input.savedLoginBlocked = true
+        XCTAssertEqual(TranslationRoute.gate(input), .block(title: TrialCopy.savedLoginTitle, message: TrialCopy.savedLoginUnavailable))
+        XCTAssertEqual(TranslationRoute.endpoint(input), .unavailable)
+        input.hasOwnAPIKey = true
+        XCTAssertEqual(TranslationRoute.gate(input), .allowOwnKey)
+        input.hasOwnAPIKey = false
+        input.baseURL = "http://localhost:11434/v1"
+        XCTAssertEqual(TranslationRoute.gate(input), .allowOwnKey)
+    }
+
     func testLocalModelWithoutAKeyStaysOnTheDirectPath() {
         let input = TranslationRouteInput(
             hasOwnAPIKey: false,

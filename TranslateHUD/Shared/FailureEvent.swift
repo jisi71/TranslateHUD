@@ -413,7 +413,8 @@ private enum FailureClassification {
             return "invite"
         case TrialCopy.empty:
             return "empty_input"
-        case TrialCopy.upstream, TrialCopy.usageMissing, TrialCopy.store, TrialCopy.notConfigured, TrialCopy.authUnavailable:
+        case TrialCopy.upstream, TrialCopy.usageMissing, TrialCopy.store, TrialCopy.notConfigured,
+             TrialCopy.authUnavailable, TrialCopy.savedLoginUnavailable:
             return "unavailable"
         case TrialCopy.sourceRequired, TrialCopy.needProxy, TrialCopy.badProxy:
             return "config"

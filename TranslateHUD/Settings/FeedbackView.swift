@@ -53,7 +53,7 @@ struct FeedbackView: View {
                     .disabled(submitting || !trial.isLoggedIn)
                 }
                 if !trial.isLoggedIn {
-                    Text(language.text(FeedbackCopy.needLogin))
+                    Text(language.text(trial.savedLoginBlocked ? TrialCopy.savedLoginUnavailable : FeedbackCopy.needLogin))
                         .font(.caption)
                         .foregroundStyle(colors.muted)
                 }
@@ -138,7 +138,7 @@ struct FeedbackView: View {
     @MainActor
     private func submit() async {
         guard trial.isLoggedIn else {
-            show(FeedbackCopy.needLogin, success: false)
+            show(trial.savedLoginBlocked ? TrialCopy.savedLoginUnavailable : FeedbackCopy.needLogin, success: false)
             return
         }
         let draft = FeedbackDraft(

@@ -12,6 +12,7 @@ final class TrialAccountStore: ObservableObject {
     @Published var isBusy = false
     @Published var codeCooldown = 0
     @Published private(set) var isLoggedIn = false
+    @Published private(set) var savedLoginBlocked = false
     @Published private(set) var maskedPhone = ""
     @Published private(set) var userId = ""
     /// 设置里给用户看的短号，例如 00001。登录和扣费仍用 userId。
@@ -122,13 +123,16 @@ final class TrialAccountStore: ObservableObject {
     private var quotaRefreshTask: Task<Void, Never>?
 
     func restore(refreshAccount: Bool = true) {
-        sessionGeneration = UUID()
-        canRedeemInvite = nil
         let session = TrialKeychain.restore(
             defaults: defaults,
             domain: defaultsDomain,
             keychain: keychain
         )
+        // A failed disk read cannot supersede a live session or its pending rotation.
+        guard !(session.readBlocked && isLoggedIn) else { return }
+        sessionGeneration = UUID()
+        canRedeemInvite = nil
+        savedLoginBlocked = session.readBlocked
         accessToken = session.accessToken
         refreshToken = session.refreshToken
         userId = session.userId
@@ -280,6 +284,7 @@ final class TrialAccountStore: ObservableObject {
     }
 
     func validAccessToken() async throws -> String {
+        guard !savedLoginBlocked else { throw CloudBaseAuthError.message(TrialCopy.savedLoginUnavailable) }
         guard isLoggedIn else { throw CloudBaseAuthError.message(TrialCopy.needLogin) }
         let generation = sessionGeneration
         if let pendingSave {
@@ -435,6 +440,7 @@ final class TrialAccountStore: ObservableObject {
         refreshToken = session.refreshToken
         userId = session.userId
         expiresAt = session.expiresAt
+        savedLoginBlocked = false
         isLoggedIn = true
     }
 
@@ -453,6 +459,7 @@ final class TrialAccountStore: ObservableObject {
         inviteRedeemed = false
         canRedeemInvite = nil
         inviteCode = ""
+        savedLoginBlocked = false
         isLoggedIn = false
         verificationId = nil
         pendingIdentifier = nil

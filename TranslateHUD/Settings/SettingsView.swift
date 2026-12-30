@@ -50,6 +50,7 @@ struct SettingsView: View {
     @Environment(\.colorScheme) private var systemScheme
     @State private var preset = ProviderPreset.matching(baseURL: SettingsStore.shared.baseURL)
     @State private var showApiKey = false
+    @State private var showManualLogin = false
     @State private var testStatus: TestStatus = .idle
     @State private var testFailure: Error?
     @StateObject private var speechPreview = SpeechController()
@@ -450,8 +451,15 @@ struct SettingsView: View {
                             .textSelection(.enabled)
                     }
                 }
+            } else if trial.savedLoginBlocked && !showManualLogin {
+                Text(interfaceLanguage.text(TrialCopy.savedLoginTitle))
+                Text(interfaceLanguage.text(TrialCopy.savedLoginUnavailable))
+                    .font(.caption)
+                    .foregroundStyle(colors.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("手动登录") { showManualLogin = true }
             } else {
-                accountIdentity
+                if !trial.savedLoginBlocked { accountIdentity }
                 LabeledContent("手机号或邮箱") {
                     TextField("", text: $trial.loginIdentifier, prompt: Text("手机号或邮箱"))
                     .accessibilityLabel(interfaceLanguage.text("手机号或邮箱"))

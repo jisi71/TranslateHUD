@@ -307,6 +307,7 @@ struct TrialKeychainSession: Equatable {
     var expiresAt = Date.distantPast
     var isLoggedIn = false
     var didRead = false
+    var readBlocked = false
 }
 
 enum TrialKeychain {
@@ -344,16 +345,14 @@ enum TrialKeychain {
         case .read, .migrate:
             switch KeychainGate.guardedLookup(Account.session, keychain: keychain) {
             case .skipped, .unavailable:
-                keepForRetry(defaults)
-                return TrialKeychainSession(didRead: true)
+                return keepForRetry(defaults)
             case .found(let raw):
                 if let session = decodeSession(raw) {
                     defaults.set(true, forKey: KeychainGate.trialSessionFlag)
                     return session
                 }
                 // An unreadable item is not a confirmed logout. Leave it for the next launch.
-                keepForRetry(defaults)
-                return TrialKeychainSession(didRead: true)
+                return keepForRetry(defaults)
             case .missing:
                 return migrateLegacyItems(defaults: defaults, keychain: keychain)
             }
@@ -390,10 +389,11 @@ enum TrialKeychain {
         defaults.set(false, forKey: KeychainGate.trialSessionFlag)
     }
 
-    private static func keepForRetry(_ defaults: UserDefaults) {
+    private static func keepForRetry(_ defaults: UserDefaults) -> TrialKeychainSession {
         if defaults.object(forKey: KeychainGate.trialSessionFlag) == nil {
             defaults.set(true, forKey: KeychainGate.trialSessionFlag)
         }
+        return TrialKeychainSession(didRead: true, readBlocked: true)
     }
 
     /// 旧版五条都读成功才收成一条。中途被拒绝就停，不写一半，也不再读后面的。
@@ -410,8 +410,7 @@ enum TrialKeychain {
             case .missing:
                 values.append("")
             case .unavailable, .skipped:
-                keepForRetry(defaults)
-                return TrialKeychainSession(didRead: true)
+                return keepForRetry(defaults)
             }
         }
         let access = values[0]
@@ -424,6 +423,10 @@ enum TrialKeychain {
             expiresAt = Date(timeIntervalSince1970: interval)
         }
         let loggedIn = !access.isEmpty && !refresh.isEmpty && !userId.isEmpty
+        if !loggedIn, !access.isEmpty || !refresh.isEmpty || !userId.isEmpty {
+            // Missing part of an older multi-item session. Do not forget the rest.
+            return keepForRetry(defaults)
+        }
         let session = TrialKeychainSession(
             accessToken: access,
             refreshToken: refresh,

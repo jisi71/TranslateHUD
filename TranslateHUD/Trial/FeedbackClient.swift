@@ -566,8 +566,13 @@ final class QualityFeedbackPreview: ObservableObject, Identifiable {
                        "Only sent after confirmation. Feedback is kept for \(cap.retentionDays) days.")
     }
 
-    func open() {
+    func open(savedLoginBlocked: Bool = false) {
         guard !invalidated, phase == .preview, task == nil else { return }
+        if savedLoginBlocked {
+            phase = .capabilityUnavailable
+            message = InterfaceLanguageStore.shared.text(TrialCopy.savedLoginUnavailable)
+            return
+        }
         guard let owner = report.owner, currentOwner() == owner else {
             phase = .capabilityUnavailable
             message = copy("请先登录，重新翻译后即可提交反馈。","Sign in and translate again to send feedback.")

@@ -125,7 +125,7 @@ struct InlineQualityFeedback: View {
         .background(colors.quietWell)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("quality-feedback-inline")
-        .task { model.open() }
+        .task { model.open(savedLoginBlocked: TrialAccountStore.shared.savedLoginBlocked) }
         .onChange(of: model.phase) { _, phase in
             if phase == .submitted { onSubmitted() }
         }

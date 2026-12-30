@@ -61,23 +61,14 @@ private struct MenuBarMenu: View {
     }
 
     private var trialLabel: String {
-        let input = TranslationRouteInput(
-            hasOwnAPIKey: settings.hasOwnAPIKey,
-            baseURL: settings.baseURL,
-            isLoggedIn: trial.isLoggedIn,
-            proxyBaseURL: trial.effectiveProxyBaseURL,
-            balanceFen: trial.balanceFen,
-            balanceMicroYuan: trial.balanceMicroYuan,
-            sourceText: nil,
-            inviteRedeemed: trial.inviteRedeemed
-        )
+        let input = TranslationSession.currentInput(sourceText: nil)
         switch TranslationRoute.endpoint(input) {
         case .trial:
             return trial.balanceTitle
         case .ownKey:
             return "正在使用自己的 API"
         case .unavailable:
-            return "手机号或邮箱登录后可试用"
+            return input.savedLoginBlocked ? TrialCopy.savedLoginTitle : "手机号或邮箱登录后可试用"
         }
     }
 }

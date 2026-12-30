@@ -13,6 +13,7 @@ struct TranslationRouteInput: Equatable {
     /// False until this account has received the ¥2 invite gift or an older automatic gift.
     var inviteRedeemed: Bool = true
     var dailyQuota: DailyTranslationQuota? = nil
+    var savedLoginBlocked = false
 }
 
 enum TranslationEndpoint: Equatable {
@@ -52,7 +53,7 @@ enum TranslationRoute {
         if prefersOwnEndpoint(hasOwnAPIKey: input.hasOwnAPIKey, baseURL: input.baseURL) {
             return .ownKey
         }
-        if input.isLoggedIn, isUsableProxy(input.proxyBaseURL) {
+        if !input.savedLoginBlocked, input.isLoggedIn, isUsableProxy(input.proxyBaseURL) {
             return .trial
         }
         return .unavailable
@@ -66,6 +67,9 @@ enum TranslationRoute {
         }
         if prefersOwnEndpoint(hasOwnAPIKey: input.hasOwnAPIKey, baseURL: input.baseURL) {
             return .allowOwnKey
+        }
+        if input.savedLoginBlocked {
+            return .block(title: TrialCopy.savedLoginTitle, message: TrialCopy.savedLoginUnavailable)
         }
         guard input.isLoggedIn else {
             return .block(title: "需要登录", message: TrialCopy.needLogin)

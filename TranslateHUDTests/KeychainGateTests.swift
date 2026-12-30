@@ -401,11 +401,30 @@ final class KeychainGateTests: XCTestCase {
                                     expiresAt: .distantFuture, defaults: defaults, keychain: keychain)
             let saved = keychain.items
             keychain.items[TrialKeychain.Account.session] = "{"
-            XCTAssertFalse(TrialKeychain.restore(defaults: defaults, domain: domain, keychain: keychain).isLoggedIn)
+            let blocked = TrialKeychain.restore(defaults: defaults, domain: domain, keychain: keychain)
+            XCTAssertFalse(blocked.isLoggedIn)
+            XCTAssertTrue(blocked.readBlocked)
             XCTAssertTrue(defaults.bool(forKey: KeychainGate.trialSessionFlag))
             XCTAssertTrue(keychain.deletes.isEmpty)
             keychain.items = saved
             XCTAssertEqual(TrialKeychain.restore(defaults: defaults, domain: domain, keychain: keychain).userId, "member")
+        }
+    }
+
+    func testPartialLegacyLoginDoesNotLoseRestorationOnNextLaunch() {
+        isolate { defaults, domain, keychain in
+            defaults.set("device", forKey: "trial.deviceId")
+            keychain.items = [TrialKeychain.Account.access: "access", TrialKeychain.Account.userId: "A"]
+            let partial = TrialKeychain.restore(defaults: defaults, domain: domain, keychain: keychain)
+            XCTAssertFalse(partial.isLoggedIn)
+            XCTAssertTrue(partial.readBlocked)
+            XCTAssertTrue(defaults.bool(forKey: KeychainGate.trialSessionFlag))
+            XCTAssertTrue(keychain.deletes.isEmpty && keychain.sets.isEmpty)
+            keychain.items[TrialKeychain.Account.refresh] = "refreshed"
+            let restored = TrialKeychain.restore(defaults: defaults, domain: domain, keychain: keychain)
+            XCTAssertTrue(restored.isLoggedIn)
+            XCTAssertFalse(restored.readBlocked)
+            XCTAssertEqual(restored.userId, "A")
         }
     }
 

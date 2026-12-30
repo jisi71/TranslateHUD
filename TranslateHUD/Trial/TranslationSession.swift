@@ -494,7 +494,8 @@ enum TranslationSession {
             balanceMicroYuan: trial.balanceMicroYuan,
             sourceText: sourceText,
             inviteRedeemed: trial.inviteRedeemed,
-            dailyQuota: trial.dailyQuota
+            dailyQuota: trial.dailyQuota,
+            savedLoginBlocked: trial.savedLoginBlocked
         )
     }
 }

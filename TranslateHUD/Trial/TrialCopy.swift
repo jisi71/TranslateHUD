@@ -8,6 +8,8 @@ enum TrialCopy {
     static let balanceInsufficient = "体验额度不够支付这次翻译。请在设置里填写你自己的 API Key。"
     static let authExpired = "体验登录已失效，请在设置里重新登录。"
     static let authUnavailable = "暂时无法验证登录状态，请稍后重试。"
+    static let savedLoginTitle = "暂时无法读取登录信息"
+    static let savedLoginUnavailable = "请检查钥匙串访问权限，然后重新打开 TranslateHUD。"
     static let notConfigured = "体验翻译服务还没配置好。请稍后再试，或在设置里填写你自己的 API Key。"
     static let upstream = "体验翻译暂时没有完成，这次没有扣体验额度。请稍后再试。"
     static let usageMissing = "这次翻译没有返回用量，没有扣体验额度。请稍后再试。"

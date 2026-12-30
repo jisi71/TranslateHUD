@@ -666,17 +666,7 @@ struct TranslationPanel: View {
     }
 
     private var routeInput: TranslationRouteInput {
-        TranslationRouteInput(
-            hasOwnAPIKey: settings.hasOwnAPIKey,
-            baseURL: settings.baseURL,
-            isLoggedIn: trial.isLoggedIn,
-            proxyBaseURL: trial.effectiveProxyBaseURL,
-            balanceFen: trial.balanceFen,
-            balanceMicroYuan: trial.balanceMicroYuan,
-            sourceText: nil,
-            inviteRedeemed: trial.inviteRedeemed,
-            dailyQuota: trial.dailyQuota
-        )
+        TranslationSession.currentInput(sourceText: nil)
     }
 
     private var footerTitle: String {
@@ -686,7 +676,7 @@ struct TranslationPanel: View {
         case .ownKey:
             return providerName
         case .unavailable:
-            return "请登录或填写 API Key"
+            return trial.savedLoginBlocked ? TrialCopy.savedLoginTitle : "请登录或填写 API Key"
         }
     }
 

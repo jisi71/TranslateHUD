@@ -45,6 +45,38 @@ final class TrialSessionRaceTests: XCTestCase {
     private let refreshed = (200, #"{"access_token":"renewed","refresh_token":"rotated","sub":"A","expires_in":7200}"#)
     private let account = (200, #"{"userId":"A","displayId":"00037","balanceMicroYuan":45678,"dailyTokens":378,"dailyLimit":3000,"dailyResetsAt":4102444800000,"inviteRedeemed":true}"#)
 
+    func testLockedKeychainAtLaunchDoesNotRequestAnotherLogin() async throws {
+        let name = "TrialLockedLaunch.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let vault = RaceKeychain()
+        try save("A", defaults: defaults, keychain: vault)
+        let original = vault.values
+        let store = TrialAccountStore(defaults: defaults, defaultsDomain: name, keychain: vault,
+                                      deviceID: "isolated", startsQuotaRefresh: false)
+        KeychainGate.noteUserDeniedAccess()
+        store.restore(refreshAccount: false)
+        XCTAssertFalse(store.isLoggedIn)
+        XCTAssertTrue(store.savedLoginBlocked)
+        XCTAssertNil(store.qualityFeedbackOwner)
+        do { _ = try await store.validAccessToken(); XCTFail("No access while locked") }
+        catch { XCTAssertEqual(error.localizedDescription, TrialCopy.savedLoginUnavailable) }
+        XCTAssertEqual(vault.values, original)
+        KeychainGate.resetUserDeniedAccessForTests() // next launch, after unlocking
+        store.restore(refreshAccount: false)
+        XCTAssertFalse(store.savedLoginBlocked)
+        let token = try await store.validAccessToken()
+        XCTAssertEqual(token, "access-A")
+        XCTAssertEqual(store.userId, "A")
+        let generation = store.sessionGeneration
+        KeychainGate.noteUserDeniedAccess()
+        store.restore(refreshAccount: false)
+        XCTAssertEqual(store.sessionGeneration, generation)
+        XCTAssertTrue(store.isLoggedIn)
+        XCTAssertFalse(store.savedLoginBlocked)
+        XCTAssertEqual(vault.values, original)
+    }
+
     func testUncertainRefreshPreservesSavedSession() async throws {
         for response in [(401, "{}"), (401, #"{"error":"unauthorized"}"#), (400, #"{"error":"unknown","error_description":"invalid_grant"}"#),
                          (429, #"{"error":"invalid_grant"}"#), (503, #"{"error":"invalid_grant"}"#),

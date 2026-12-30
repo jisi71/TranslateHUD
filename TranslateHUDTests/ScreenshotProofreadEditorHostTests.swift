@@ -27,6 +27,16 @@ final class ScreenshotProofreadEditorHostTests: XCTestCase {
         try XCTUnwrap(descendants(host).compactMap { $0 as? ScreenshotInputTextView }.first)
     }
 
+    private func waitForBinding(_ expected: ScreenshotTextEditor.Binding, in view: ScreenshotInputTextView,
+                                file: StaticString = #filePath, line: UInt = #line) throws {
+        let coordinator = try XCTUnwrap(view.delegate as? ScreenshotTextEditor.Coordinator, file: file, line: line)
+        let deadline = ProcessInfo.processInfo.systemUptime + 1
+        while coordinator.binding != expected && ProcessInfo.processInfo.systemUptime < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+        XCTAssertEqual(coordinator.binding, expected, file: file, line: line)
+    }
+
     private func pressMouse(_ button: NSButton, in window: NSWindow) -> Bool {
         let point = button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
         let time = ProcessInfo.processInfo.systemUptime
@@ -366,7 +376,9 @@ final class ScreenshotProofreadEditorHostTests: XCTestCase {
         XCTAssertFalse(view.hasMarkedText())
         XCTAssertEqual(view.string, "First")
         XCTAssertEqual(state.errorMessage, "内容正在更新，请再次输入。")
-        pump()
+        let after = try XCTUnwrap(state.editorBinding)
+        XCTAssertNotEqual(after.revision, before.revision)
+        try waitForBinding(after, in: view)
         XCTAssertTrue(view === (try editor(host)))
         XCTAssertEqual(view.string, "Second")
         XCTAssertEqual(state.selection, view.selectedRange())
@@ -472,7 +484,7 @@ final class ScreenshotProofreadEditorHostTests: XCTestCase {
         view.undoManager?.undo()
         XCTAssertEqual(view.string, "AX")
         XCTAssertEqual(try state.model.plan().sourceTexts, ["B", "AX"])
-        pump()
+        try waitForBinding(XCTUnwrap(state.editorBinding), in: view)
         XCTAssertEqual(view.string, "B")
         XCTAssertFalse(try XCTUnwrap(view.undoManager).canUndo)
         window.contentView = nil

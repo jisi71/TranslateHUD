@@ -44,7 +44,11 @@ enum ScreenshotProofreadWindow {
         container.addSubview(accept)
         panel.contentView = container
         panel.center()
+        #if !TRANSLATEHUD_OFFLINE_TEST_HOST
+        // The isolated test host drives the modal directly. Keep the user's
+        // keyboard focus in the foreground app during those tests.
         NSApp.activate(ignoringOtherApps: true)
+        #endif
         return withExtendedLifetime(confirm) {
             while true {
                 panel.makeKeyAndOrderFront(nil)

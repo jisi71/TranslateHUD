@@ -135,9 +135,16 @@ async function service(directory, config) {
 
 async function main() {
   process.umask(0o077)
-  let input = ''
-  for await (const chunk of process.stdin) input += chunk
-  const config = JSON.parse(input)
+  // A pipe may split a UTF-8 character between reads. Decode the entire plan
+  // once, then check every billed source before contacting either provider.
+  const chunks = []
+  for await (const chunk of process.stdin) chunks.push(chunk)
+  const config = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)))
+  for (const job of config.jobs) {
+    const content = job.body.messages[1].content
+    const source = job.body.stream ? content : JSON.parse(content).map(item => item.text).join('\n')
+    if (source !== job.source) throw Error('unmatched input')
+  }
   if (!/^https:\/\/api\.deepseek\.com\/(?:v1\/)?chat\/completions$/.test(config.endpoint) ||
       !['deepseek-v4-flash', 'deepseek-flash'].includes(config.model) || !config.key) throw Error('provider')
   const peers = {}

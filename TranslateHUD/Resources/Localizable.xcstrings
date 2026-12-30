@@ -1,6 +1,14 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "当前版本": {"extractionState":"manual","localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"当前版本"}},"en":{"stringUnit":{"state":"translated","value":"Current version"}}}},
+    "最新版本": {"extractionState":"manual","localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"最新版本"}},"en":{"stringUnit":{"state":"translated","value":"Latest version"}}}},
+    "已是最新版本": {"extractionState":"manual","localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"已是最新版本"}},"en":{"stringUnit":{"state":"translated","value":"Up to date"}}}},
+    "正在检查…": {"extractionState":"manual","localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"正在检查…"}},"en":{"stringUnit":{"state":"translated","value":"Checking…"}}}},
+    "暂时无法获取": {"extractionState":"manual","localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"暂时无法获取"}},"en":{"stringUnit":{"state":"translated","value":"Temporarily unavailable"}}}},
+    "无法检查更新": {"extractionState":"manual","localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"无法检查更新"}},"en":{"stringUnit":{"state":"translated","value":"Updates unavailable"}}}},
+    "重新检查": {"extractionState":"manual","localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"重新检查"}},"en":{"stringUnit":{"state":"translated","value":"Check Again"}}}},
+    "%@（构建 %@）": {"extractionState":"manual","localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"%@（构建 %@）"}},"en":{"stringUnit":{"state":"translated","value":"%@ (build %@)"}}}},
     "译文的换行结构无法对应": {"extractionState":"manual","localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"译文的换行结构无法对应"}},"en":{"stringUnit":{"state":"translated","value":"The translation line breaks do not match the original"}}}},
     "本次自动重试不可用。可手动重新翻译。": {"extractionState":"manual","localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"本次自动重试不可用。可手动重新翻译。"}},"en":{"stringUnit":{"state":"translated","value":"This automatic retry is unavailable. You can translate again manually."}}}},
     "欢迎使用 TranslateHUD": {"extractionState": "manual", "localizations": {"zh-Hans": {"stringUnit": {"state": "translated", "value": "欢迎使用 TranslateHUD"}}, "en": {"stringUnit": {"state": "translated", "value": "Welcome to TranslateHUD"}}}},

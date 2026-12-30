@@ -4,7 +4,7 @@ import Sparkle
 /// 公证版才创建 Sparkle。本机包走 checkForUpdates 时只说明原因，不访问更新地址。
 /// 更新的是当前这个包：包标识保持 com.qi.TranslateHUD，Sparkle 原地替换 .app。
 /// 辅助功能和屏幕录制能否沿用，取决于发版脚本钉住的同一支 Developer ID。
-/// 有没有新版本只看订阅清单。没有单独的推送；每天查一次，或用户点菜单时再查。
+/// 设置页的只读版本查询独立进行，下载与安装仍只由 Sparkle 负责。
 @MainActor
 final class UpdateCenter: NSObject, SPUUpdaterDelegate, @preconcurrency SPUStandardUserDriverDelegate {
     static let shared = UpdateCenter()
@@ -75,6 +75,14 @@ final class UpdateCenter: NSObject, SPUUpdaterDelegate, @preconcurrency SPUStand
             self.didBringUpdateForward = false
             NSApp.setActivationPolicy(.accessory)
         }
+    }
+
+    func updater(_: SPUUpdater, didFinishLoading appcast: SUAppcast) {
+        let latest = appcast.items
+            .filter { $0.channel == nil && $0.isMacOsUpdate }
+            .compactMap { UpdateVersion(number: $0.displayVersionString, build: $0.versionString) }
+            .max { $0.build < $1.build }
+        UpdateVersionModel.shared.receive(latest)
     }
 
     func updater(_: SPUUpdater, didFindValidUpdate _: SUAppcastItem) {

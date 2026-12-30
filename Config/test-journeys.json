@@ -62,7 +62,7 @@
     {
       "id": "update",
       "label": "检查更新与升级",
-      "client": ["UpdateMenuTests", "UpdatePolicyTests"]
+      "client": ["UpdateMenuTests", "UpdatePolicyTests", "UpdateVersionTests"]
     },
     {
       "id": "service",

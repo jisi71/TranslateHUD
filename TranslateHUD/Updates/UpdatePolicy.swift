@@ -34,6 +34,9 @@ enum UpdatePolicy {
         var feedURL: URL?
         var reason: BlockReason?
 
+        /// A signed local build can show public metadata without granting installation rights.
+        var readOnlyFeedURL: URL?
+        var versionInfoURL: URL? { feedURL ?? readOnlyFeedURL }
         var isEnabled: Bool { reason == nil && feedURL != nil }
 
         var statusMessage: String {
@@ -54,7 +57,16 @@ enum UpdatePolicy {
             return Decision(feedURL: nil, reason: .debugBuild)
         }
         guard isAffirmative(input.updatesEnabledFlag) else {
-            return Decision(feedURL: nil, reason: .switchedOff)
+            let localBuild: Bool
+            switch input.updatesEnabledFlag {
+            case .bool(false): localBuild = true
+            case .text(let value):
+                localBuild = ["no", "false", "0"].contains(value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+            default: localBuild = false
+            }
+            let readOnly = input.isDeveloperIDSigned && localBuild
+            return Decision(feedURL: nil, reason: .switchedOff,
+                            readOnlyFeedURL: readOnly ? sanitizedFeedURL(input.feedURL) : nil)
         }
         guard sanitizedKey(input.publicKey) != nil else {
             return Decision(feedURL: nil, reason: .missingPublicKey)
@@ -120,7 +132,8 @@ enum UpdatePolicy {
     static func sanitizedFeedURL(_ raw: String) -> URL? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty || trimmed.contains("$(") { return nil }
-        guard let url = URL(string: trimmed), url.scheme?.lowercased() == "https", url.host != nil else {
+        guard let url = URL(string: trimmed), url.scheme?.lowercased() == "https",
+              url.host != nil, url.user == nil, url.password == nil else {
             return nil
         }
         return url

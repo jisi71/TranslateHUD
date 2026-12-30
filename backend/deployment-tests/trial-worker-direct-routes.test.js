@@ -17,7 +17,10 @@ test('direct translation reaches JWT verification and the internal path still re
 
   const listener = createRequestListener({
     env: {},
-    verifyUser: async ({ token }) => token === 'fixture-user' ? { uid: 'fixture' } : null,
+    verifyUser: async ({ token }) => {
+      if (token === 'fixture-unavailable') throw new Error('profile temporarily unavailable')
+      return token === 'fixture-user' ? { uid: 'fixture' } : null
+    },
     forward: async () => { providerCalls += 1; throw new Error('unexpected translation') }
   })
   const server = http.createServer(restrictWorker(listener, key)).listen(0, '127.0.0.1')
@@ -29,10 +32,16 @@ test('direct translation reaches JWT verification and the internal path still re
   })
 
   for (const route of ['/v1/chat/completions', '/v1-screenshot/chat/completions?fixture=1']) {
-    for (const headers of [{}, { Authorization: 'Bearer fixture-invalid' }]) {
+    for (const [headers, status, code] of [
+      [{}, 401, 'trial_auth'],
+      [{ Authorization: 'Bearer fixture-invalid' }, 401, 'trial_access_rejected'],
+      [{ Authorization: 'Bearer fixture-unavailable' }, 503, 'trial_auth_unavailable']
+    ]) {
       const denied = await post(route, headers)
-      assert.equal(denied.status, 401)
-      assert.equal((await denied.json()).error.code, 'trial_auth')
+      assert.equal(denied.status, status)
+      assert.equal((await denied.json()).error.code, code)
+      assert.equal(denied.headers.get('x-translatehud-worker-ack'), null)
+      assert.equal(providerCalls, 0)
     }
     const empty = await post(route, { Authorization: authorization })
     assert.equal(empty.status, 400)

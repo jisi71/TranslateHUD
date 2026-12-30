@@ -11,6 +11,7 @@ import re
 import subprocess
 import sys
 from ci.testhost import verify as verify_test_host
+from ci import artifacts
 
 
 SCRIPTS = Path(__file__).resolve().parent
@@ -43,20 +44,20 @@ def invoke(log, command, *, cwd=PROJECT, **extra):
 
 
 def build(run, *, include_local=False):
-    derived = run / "DerivedData"
     invoke(run / "xcodegen.log", ["xcodegen", "generate", "--spec", "project.yml"])
-    invoke(run / "build.log", [
-        "xcodebuild", "build-for-testing", "-project", "TranslateHUD.xcodeproj",
-        "-scheme", "TranslateHUD", "-destination", "platform=macOS", "-derivedDataPath", derived,
-        "CODE_SIGNING_ALLOWED=NO",
-        "TRANSLATEHUD_LOCAL_CONDITION=" + ("TRANSLATEHUD_LOCAL_FAILURES" if include_local else ""),
-        "TRANSLATEHUD_LOCAL_FAILURE_BUILD=",
-        "-skipPackageUpdates",
-    ], XCODE_XCCONFIG_FILE=str(PROJECT / "Config/Tests.xcconfig"))
-    products = list((derived / "Build/Products").glob("*.xctestrun"))
-    if len(products) != 1:
-        raise ValueError("构建必须生成唯一的 xctestrun")
-    verify_test_host(products[0])
+    with artifacts.build_directory(run) as derived:
+        invoke(run / "build.log", [
+            "xcodebuild", "build-for-testing", "-project", "TranslateHUD.xcodeproj",
+            "-scheme", "TranslateHUD", "-destination", "platform=macOS", "-derivedDataPath", derived,
+            "CODE_SIGNING_ALLOWED=NO",
+            "TRANSLATEHUD_LOCAL_CONDITION=" + ("TRANSLATEHUD_LOCAL_FAILURES" if include_local else ""),
+            "TRANSLATEHUD_LOCAL_FAILURE_BUILD=",
+            "-skipPackageUpdates",
+        ], XCODE_XCCONFIG_FILE=str(PROJECT / "Config/Tests.xcconfig"))
+        products = list((derived / "Build/Products").glob("*.xctestrun"))
+        if len(products) != 1:
+            raise ValueError("构建必须生成唯一的 xctestrun")
+        verify_test_host(products[0])
     return products[0]
 
 
@@ -75,20 +76,21 @@ def export(product, dest, images, manifest):
     verify_test_host(product)
     dest.mkdir()
     log = dest / "run.log"
-    invoke(log, [
-        "xcodebuild", "test-without-building", "-xctestrun", product,
-        "-destination", "platform=macOS", "-parallel-testing-enabled", "NO",
-        f"-only-testing:{SELECTOR}", "-resultBundlePath", dest / "session.xcresult",
-    ], TEST_RUNNER_TRANSLATEHUD_DATASET_INPUT=str(images),
-       TEST_RUNNER_TRANSLATEHUD_DATASET_MANIFEST=str(manifest),
-       TEST_RUNNER_TRANSLATEHUD_DATASET_OUTPUT=str(dest / "ocr"),
-       TEST_RUNNER_TRANSLATEHUD_DATASET_METRICS="1", TEST_RUNNER_TRANSLATEHUD_DATASET_BOXES="1")
-    # xcodebuild can exit 0 when a selector matches nothing or a test skips.
-    outcomes = re.findall(r"Test Case '-\[([^\]]+)\]' (passed|failed|skipped)",
-                          log.read_text(errors="replace"))
-    bundle, suite, method = SELECTOR.split("/")
-    if outcomes != [(f"{bundle}.{suite} {method}", "passed")]:
-        raise ValueError(f"{dest.name} 未单独通过指定的截图测试，请检查 run.log")
+    with artifacts.execution(dest / "session.xcresult") as outputs:
+        invoke(log, [
+            "xcodebuild", "test-without-building", "-xctestrun", product,
+            "-destination", "platform=macOS", "-parallel-testing-enabled", "NO",
+            f"-only-testing:{SELECTOR}", *outputs,
+        ], TEST_RUNNER_TRANSLATEHUD_DATASET_INPUT=str(images),
+           TEST_RUNNER_TRANSLATEHUD_DATASET_MANIFEST=str(manifest),
+           TEST_RUNNER_TRANSLATEHUD_DATASET_OUTPUT=str(dest / "ocr"),
+           TEST_RUNNER_TRANSLATEHUD_DATASET_METRICS="1", TEST_RUNNER_TRANSLATEHUD_DATASET_BOXES="1")
+        # xcodebuild can exit 0 when a selector matches nothing or a test skips.
+        outcomes = re.findall(r"Test Case '-\[([^\]]+)\]' (passed|failed|skipped)",
+                              log.read_text(errors="replace"))
+        bundle, suite, method = SELECTOR.split("/")
+        if outcomes != [(f"{bundle}.{suite} {method}", "passed")]:
+            raise ValueError(f"{dest.name} 未单独通过指定的截图测试，请检查 run.log")
 
 
 def regression(root, run, product, summary):

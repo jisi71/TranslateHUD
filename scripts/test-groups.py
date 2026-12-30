@@ -2,6 +2,7 @@
 """Index XCTest methods and run self-contained checks or one explicit local entry."""
 import argparse
 from collections import Counter
+from contextlib import nullcontext
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 from ci.testhost import verify as verify_test_host
+from ci import artifacts
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = ROOT / "Config/test-groups.json"
@@ -176,8 +178,10 @@ def execute(args, methods, backend):
         return log
 
     try:
-        log = run(apple + ["-parallel-testing-enabled", "NO"] + filters, "client.log")
-        actual = apple_result(log, selected, args.require_local or bool(entry.get("local")))
+        session = artifacts.execution(folder/"client.xcresult") if args.xctestrun else nullcontext([])
+        with session as outputs:
+            log = run(apple + ["-parallel-testing-enabled", "NO", *outputs] + filters, "client.log")
+            actual = apple_result(log, selected, args.require_local or bool(entry.get("local")))
         results["client"] = actual
         if args.action == "failure-history":
             line = re.search(r"^LOCAL_FAILURE_REPLAY (.+)$", log.read_text(errors="replace"), re.M)

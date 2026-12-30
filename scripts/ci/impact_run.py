@@ -1,5 +1,6 @@
 """Run scoped checks on a single exported commit. No network writes or publishing."""
 from collections import Counter
+from contextlib import nullcontext
 import importlib
 import shutil
 from pathlib import Path
@@ -9,15 +10,16 @@ import sys
 from urllib.parse import unquote, urlsplit
 import xml.etree.ElementTree as ET
 
+import artifacts
 import checks
 import impact
 from common import (assert_source, build_id, checked_source, fingerprint, head, latest, load, local_config,
-                    make_run, python, root, run_step, sha, write)
+                    make_run, python, root, run_step, sha, state, write)
 from privacy import git
 from testhost import verify
 
 TOOLS = {
-    "hooks": ("test_local_ci.py", "test_impact*.py"),
+    "hooks": ("test_local_ci.py", "test_impact*.py", "test_artifacts.py"),
     "backend-gate": ("test_backend_gate.py",),
     "release-gate": ("test_release_gate.py",),
     "lab": ("test_lab.py",),
@@ -221,13 +223,18 @@ def run_scope(path, record):
                 record.update(host=verify(product), buildID=build_id(product))
             if scope["client"]:
                 filters = ["-only-testing:TranslateHUDTests/"+k for k in scope["client"]]
-                step = run("client", ["xcodebuild","test-without-building","-xctestrun",str(product),
-                    "-destination","platform=macOS","-parallel-testing-enabled","NO",*filters],native=True)
-                sys.path.insert(0, str(tree/"scripts"))
-                try:
-                    step["passed"] = client_result(path/"client.log", scope["client"])
-                finally:
-                    sys.path.pop(0)
+                session = (nullcontext([]) if "client" in same
+                           else artifacts.execution(path/"client.xcresult"))
+                with session as outputs:
+                    step = run("client", ["xcodebuild","test-without-building","-xctestrun",str(product),
+                        "-destination","platform=macOS","-parallel-testing-enabled","NO",*outputs,*filters],native=True)
+                    sys.path.insert(0, str(tree/"scripts"))
+                    try:
+                        step["passed"] = client_result(path/"client.log", scope["client"])
+                        if "client" not in same:
+                            artifacts.mark_quick(path, record)
+                    finally:
+                        sys.path.pop(0)
             if samples:
                 sample_results(run, path, record, jobs, product, samples)
         for step in record["steps"]:
@@ -245,7 +252,10 @@ def run_scope(path, record):
 def execute(merge):
     source = checked_source() if merge else dict(revision=head(), tree=git("rev-parse","HEAD^{tree}").decode().strip())
     base = (impact.main_base if merge else impact.parent)(source["revision"])
-    return make_run("merge" if merge else "quick", dict(source, base=base), run_scope)
+    result = make_run("merge" if merge else "quick", dict(source, base=base), run_scope)
+    if artifacts.MARK in result[1]:
+        artifacts.maintain(state())
+    return result
 
 
 def fixed(args, shots):

@@ -236,7 +236,7 @@
     "checks": ["release-gate"]
   },
   "本机选测与隐私": {
-    "paths": ["scripts/local-ci.py", "scripts/ci/impact*.py", "scripts/ci/hooks.py", "scripts/ci/attest.py", "scripts/ci/privacy.py", "scripts/ci/testhost.py", "scripts/ci/checks.py", "scripts/ci_tests/test_local_ci.py", "scripts/ci_tests/test_impact*.py", "Config/test-impact.json", ".gitignore"],
+    "paths": ["scripts/local-ci.py", "scripts/ci/impact*.py", "scripts/ci/artifacts.py", "scripts/ci_tests/test_artifacts.py", "scripts/ci/hooks.py", "scripts/ci/attest.py", "scripts/ci/privacy.py", "scripts/ci/testhost.py", "scripts/ci/checks.py", "scripts/ci_tests/test_local_ci.py", "scripts/ci_tests/test_impact*.py", "Config/test-impact.json", ".gitignore"],
     "checks": ["hooks"]
   },
   "测试清单": {

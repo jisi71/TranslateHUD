@@ -9,6 +9,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent/"ci"))
 from common import head, latest, local_config, root, state
 from privacy import staged, outgoing, git
+import artifacts
 import checks
 import impact
 import impact_run
@@ -28,6 +29,7 @@ def main():
     sub.add_parser("merge", help="验证主线到当前提交所涉及的模块，不合并或推送")
     full = sub.add_parser("full", help="干净构建并执行五组离线回归")
     full.add_argument("--samples",type=Path)
+    sub.add_parser("artifacts", help="只看可回收的旧成功快检包，不删除")
     sub.add_parser("status", help="查看当前提交的实际结果")
     sub.add_parser("attest", help="显式将本机检查状态写入已同步的 GitHub 提交")
     args = parser.parse_args()
@@ -52,6 +54,11 @@ def main():
     elif args.action == "attest":
         import attest
         attest.submit()
+    elif args.action == "artifacts":
+        candidates = artifacts.prune(state())
+        print(f"符合自动回收条件的历史快检包 {len(candidates)} 份，仅预览。")
+        for run in candidates:
+            print(run/"client.xcresult")
     elif args.action == "status":
         for name in ("quick","merge","full","attestation"):
             try:

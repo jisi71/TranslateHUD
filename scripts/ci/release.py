@@ -9,6 +9,7 @@ import xml.etree.ElementTree as ET
 from common import (build_id, head, latest, checked_source, assert_source, load, make_run, now,
                     run_step, root, sha, state, write, fingerprint, local_config)
 from checks import validated
+import artifacts
 from privacy import git
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
@@ -39,11 +40,12 @@ def native():
         if sha(product)!=verified["results"]["testPlan"]:
             raise ValueError("测试构建与离线验证不符")
         record["offline"]=sha(directory/"report.json")
-        cmd=["xcodebuild","test-without-building","-xctestrun",product,"-destination","platform=macOS",
-             "-parallel-testing-enabled","NO","-resultBundlePath",path/"native.xcresult"]
-        prefix = path/"synthetic"
-        record["steps"].append(run_step(path,"client",cmd,root(),extra_env={
-            "TEST_RUNNER_TRANSLATEHUD_SYNTHETIC_REPORT_OUTPUT":str(prefix)+".json"}))
+        with artifacts.execution(path/"native.xcresult") as outputs:
+            cmd=["xcodebuild","test-without-building","-xctestrun",product,"-destination","platform=macOS",
+                 "-parallel-testing-enabled","NO",*outputs]
+            prefix = path/"synthetic"
+            record["steps"].append(run_step(path,"client",cmd,root(),extra_env={
+                "TEST_RUNNER_TRANSLATEHUD_SYNTHETIC_REPORT_OUTPUT":str(prefix)+".json"}))
         record["steps"].append(run_step(path,"backend",["node","--test","--test-reporter=tap",
             *sorted((root()/"backend/test").glob("*.test.js"))],root()))
         record["steps"].append(run_step(path,"feedback-wire",

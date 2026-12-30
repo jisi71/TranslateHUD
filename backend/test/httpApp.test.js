@@ -260,10 +260,11 @@ test('over 1000 graphemes is rejected, the upstream is not called, and nothing i
   }
 })
 
-test('a zero balance does not call the upstream', async () => {
+test('an exhausted balance and daily allowance do not call the upstream', async () => {
   const store = new MemoryAccountStore()
   await grant(store)
   await store.charge('uid-1', GIFT_MICRO_YUAN)
+  Object.assign(store.users.get('uid-1'), { dailyDay: '1970-01-01', dailyTokens: 3000 })
   const { server, base, calls } = await listen(store)
   try {
     const result = await request(base, '/v1/chat/completions', {
@@ -271,11 +272,12 @@ test('a zero balance does not call the upstream', async () => {
       source: '你好',
       body: { model: 'm', messages: [{ role: 'user', content: '你好' }] }
     })
-    assert.equal(result.status, 402)
-    assert.equal(result.json.error.code, 'trial_balance_exhausted')
-    assert.equal(result.json.error.message, MESSAGES.exhausted)
+    assert.equal(result.status, 429)
+    assert.equal(result.json.error.code, 'trial_daily_limit')
+    assert.match(result.json.error.message, /今日免费额度已用完/)
     assert.equal(calls.length, 0)
     const saved = await store.ensure('uid-1')
+    assert.equal(saved.record.dailyTokens, 3000)
     assert.equal(saved.record.balanceMicroYuan, 0)
     assert.equal(saved.record.balanceFen, 0)
   } finally {

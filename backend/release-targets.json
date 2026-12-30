@@ -1,0 +1,22 @@
+{
+  "trial": {
+    "type": "Event",
+    "runtime": "Nodejs18.15",
+    "entry": "index.main",
+    "routes": [
+      "/v1"
+    ],
+    "baselineSHA256": "afaffb7652878dc50833864669c2bf96e1897a5c28a08e304aea9c20fc227f86"
+  },
+  "trial-stream-shared": {
+    "type": "HTTP",
+    "runtime": "Nodejs18.15",
+    "entry": "scf_bootstrap",
+    "routes": [
+      "/v1/chat/completions",
+      "/v1-screenshot/chat/completions"
+    ],
+    "baselineVersion": "6",
+    "baselineSHA256": "f704aef02c33d1f87fb7c2bc23916321445fdbbe9fc2d66eb4b0cab69c31209c"
+  }
+}

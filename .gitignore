@@ -25,6 +25,7 @@ Artwork/
 backend/.env
 backend/data/
 backend/node_modules/
+backend/functions/*/node_modules/
 backend/functions/trial/src/
 Config/Secrets.xcconfig
 

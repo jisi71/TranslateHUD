@@ -83,5 +83,10 @@ test('synthetic screenshot keeps label cells and bold spans through the trial ba
   assert.deepEqual(restored[12], { i: 12, t: '人工智能系统', boldRanges: [[6, 12]] })
   assert.ok(body.translatehud_trial)
   const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, '../../TranslateHUDTests/Fixtures/ScreenshotTables/synthetic-structured-response.json'), 'utf8'))
-  assert.deepEqual(body, fixture)
+  // Preserve the legacy payload including all charged amounts. The five
+  // additional fields report the daily allowance, unused by this paid request.
+  assert.deepEqual(body, { ...fixture, translatehud_trial: {
+    ...fixture.translatehud_trial, dailyDay: '2026-11-04', dailyCharacters: 0,
+    dailyTokens: 0, dailyLimit: 3000, dailyResetsAt: Date.parse('2026-11-05T00:00:00+08:00')
+  } })
 })

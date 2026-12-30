@@ -1,5 +1,6 @@
 'use strict'
 
+const { performance } = require('node:perf_hooks')
 const { defaultForward } = require('./upstream')
 const {
   PUBLIC_HEADERS,
@@ -58,6 +59,48 @@ function readBody(req, limit, limitCode) {
   })
 }
 
+function translationTiming(res) {
+  const started = performance.now()
+  let since = started
+  let phase = 'body_read_ms'
+  const durations = {}
+  const quota = {}
+  const round = (ms) => Math.round(ms * 1000) / 1000
+  const timing = {
+    stream: false,
+    now() { return performance.now() },
+    addQuota(name, start) {
+      quota[name] = (quota[name] || 0) + (performance.now() - start)
+    },
+    async measureQuota(name, operation) {
+      const start = performance.now()
+      try {
+        return await operation()
+      } finally {
+        this.addQuota(name, start)
+      }
+    },
+    step(next, at = performance.now()) {
+      durations[phase] = round(at - since)
+      since = at
+      phase = next
+    }
+  }
+  res.once('finish', () => {
+    if (timing.stream) return
+    const ended = performance.now()
+    timing.step(null, ended)
+    console.info(JSON.stringify({
+      event: 'trial_translate_timing',
+      status: res.statusCode,
+      total_ms: round(ended - started),
+      ...durations,
+      ...Object.fromEntries(Object.entries(quota).map(([name, ms]) => [name, round(ms)]))
+    }))
+  })
+  return timing
+}
+
 function createRequestListener(deps = {}) {
   const store = deps.store
   const verifyUser = deps.verifyUser || defaultVerifyUser
@@ -101,6 +144,7 @@ function createRequestListener(deps = {}) {
     // req "close" also fires when the body has been read, while the response
     // is still open. Aborting there cancels every upstream call. Only stop
     // the upstream when the client goes away before the response finishes.
+    const timing = route === 'translate' ? translationTiming(res) : null
     let releaseInflight = async () => {}
     let responseStream
     const abort = new AbortController()
@@ -136,7 +180,8 @@ function createRequestListener(deps = {}) {
         signal: abort.signal,
         usageEvents: deps.usageEvents || null,
         errorLog,
-        errorRateLimiter
+        errorRateLimiter,
+        timing
       }
       let result
       if (isQuality) result = await handleQualityFeedback({ ...ctx, method: req.method, capability: route === 'quality-capability',
@@ -153,6 +198,7 @@ function createRequestListener(deps = {}) {
         await releaseInflight()
         return
       }
+      timing?.step('response_write_ms')
       res.writeHead(result.status, result.headers || { 'Content-Type': 'application/json; charset=utf-8' })
       if (result.stream) {
         responseStream = result.stream
@@ -178,6 +224,7 @@ function createRequestListener(deps = {}) {
       const message = feedbackTooLarge
         ? FEEDBACK_MESSAGES.tooLarge
         : (tooLarge ? MESSAGES.body : (storeFailed ? MESSAGES.store : MESSAGES.upstream))
+      timing?.step('response_write_ms')
       res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' })
       res.end(JSON.stringify({ error: { code, message } }))
       req.destroy()

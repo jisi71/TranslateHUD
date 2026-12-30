@@ -105,19 +105,17 @@ test('unsettled first attempts cannot be claimed and failed retries cannot be re
   assert.equal(f.usageEvents.events.length, 1)
 })
 
-if (process.env.TRIAL_RETRY_TEST_ROOT) {
-  test('daily quota and balance are unchanged by an eligible waived retry', async () => {
-    const f = await fixture({ daily: true })
-    const id = randomUUID()
-    const first = await issue(f, id)
-    assert.ok(first.dailyTokens > 0)
-    const final = await f.receipt(await f.send({ 'X-TranslateHUD-Retry-Of': id }))
-    assert.equal(final.dailyTokens, first.dailyTokens)
-    assert.equal(final.balanceMicroYuan, 0)
-    assert.equal(final.chargedMicroYuan, 0)
-    assert.equal(f.usageEvents.events[1].retryWaived, true)
-  })
-}
+test('daily quota and balance are unchanged by an eligible waived retry', async () => {
+  const f = await fixture({ daily: true })
+  const id = randomUUID()
+  const first = await issue(f, id)
+  assert.ok(first.dailyTokens > 0)
+  const final = await f.receipt(await f.send({ 'X-TranslateHUD-Retry-Of': id }))
+  assert.equal(final.dailyTokens, first.dailyTokens)
+  assert.equal(final.balanceMicroYuan, 0)
+  assert.equal(final.chargedMicroYuan, 0)
+  assert.equal(f.usageEvents.events[1].retryWaived, true)
+})
 
 test('two independent workers atomically contend for the same waiver', async () => {
   const now = Date.UTC(2026, 10, 19, 8)
@@ -146,11 +144,7 @@ test('two independent workers atomically contend for the same waiver', async () 
   const attempt = { ...record.retryReceipts[0], retry: true }
   const claim = () => {
     const store = new TransactionalAccountStore(begin)
-    return process.env.TRIAL_RETRY_TEST_ROOT
-      ? (process.env.TRIAL_RETRY_TEST_ROOT.includes('trial-stream-shared')
-        ? store.acquireInflight(f.uid, now, 0, undefined, attempt)
-        : store.acquireInflight(f.uid, now, 0, attempt))
-      : store.acquireInflight(f.uid, now, attempt)
+    return store.acquireInflight(f.uid, now, 0, undefined, attempt)
   }
   const claims = await Promise.all([claim(), claim()])
   assert.equal(claims.filter(result => result.ok).length, 1)

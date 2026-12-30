@@ -127,11 +127,10 @@ test('new accounts open and receive a display number during admission without gr
   assert.equal(account.displayNo, 2)
   assert.equal(account.giftGranted, false)
   assert.equal(account.balanceMicroYuan, 0)
-  const daily = hasDailyQuota(src)
-  assert.equal(response.status, daily ? 200 : 402)
-  assert.equal(f.counts.transactions, daily ? 2 : 1)
-  assert.equal(f.counts.upstream, daily ? 1 : 0)
-  if (daily) assert.ok(account.dailyTokens > 0)
+  assert.equal(response.status, 200)
+  assert.equal(f.counts.transactions, 2)
+  assert.equal(f.counts.upstream, 1)
+  assert.ok(account.dailyTokens > 0)
 })
 
 test('upstream failure and missing stream usage each release their slot once', async () => {

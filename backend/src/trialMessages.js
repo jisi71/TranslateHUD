@@ -657,7 +657,10 @@ function bindUpstreamMessages(body, sourceText) {
     stream,
     format,
     temperature: temperatureFor(body, mode),
-    retrySubject: mode === 'terms' ? null : [mode, language, sourceText, parsed.texts, parsed.passage, parsed.ranges, codeLanguageHint]
+    // Preserve the v6 receipt identity across rolling upgrades, including
+    // retries that change only the strictness of the translation prompt.
+    retrySubject: mode === 'terms' ? null : [mode, language, sourceText, parsed.texts, parsed.passage, parsed.ranges,
+      ...(mode === 'code_explain' ? [codeLanguageHint] : [])]
   }
 }
 

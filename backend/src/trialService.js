@@ -11,6 +11,9 @@ const { costMicroYuanFromUsage, parseUsage, readTrialPrices, settlementFields } 
 const { createSettlingStream, formatSSE } = require('./usageStream')
 const { restoreBoldResult, formatFailureReason } = require('./structuredBold')
 
+const { dailyQuota } = require('./dailyQuota')
+const { countSourceTokens } = require('./sourceTokens')
+
 const MAX_BODY_BYTES = 48 * 1024
 
 function errorResult(status, code, message) {
@@ -104,7 +107,7 @@ async function handleAccount(ctx) {
     return {
       status: 200,
       headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
-      body: JSON.stringify(accountPayload(identified.uid, opened.record, false, true))
+      body: JSON.stringify(accountPayload(identified.uid, opened.record, false, ctx.now(), true))
     }
   } catch (error) {
     return storeFailure(error)
@@ -127,6 +130,11 @@ function billingHeaders(settled, usage) {
   return {
     'Cache-Control': 'no-cache, no-transform',
     'X-Accel-Buffering': 'no',
+    'X-Trial-Daily-Tokens': String(fields.dailyTokens),
+    'X-Trial-Daily-Characters': String(fields.dailyCharacters),
+    'X-Trial-Daily-Limit': String(fields.dailyLimit),
+    'X-Trial-Daily-Resets-At': String(fields.dailyResetsAt),
+    'X-Trial-Daily-Day': fields.dailyDay,
     'X-Trial-Cost-Micro-Yuan': String(fields.costMicroYuan),
     'X-Trial-Charged-Micro-Yuan': String(fields.chargedMicroYuan),
     'X-Trial-Balance-Micro-Yuan': String(fields.balanceMicroYuan),
@@ -179,8 +187,9 @@ async function recordUsageEvent(ctx, { uid, usage, settled, startedAt }) {
   }
 }
 
-function accountPayload(uid, record, giftedNow, canRedeemInvite) {
+function accountPayload(uid, record, giftedNow, now, canRedeemInvite) {
   return {
+    ...dailyQuota(record, now),
     userId: uid,
     displayNo: record.displayNo || 0,
     displayId: formatDisplayId(record.displayNo),
@@ -252,7 +261,7 @@ async function handleRedeem(ctx) {
     return {
       status: 200,
       headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
-      body: JSON.stringify(accountPayload(identified.uid, result.record, true, true))
+      body: JSON.stringify(accountPayload(identified.uid, result.record, true, ctx.now(), true))
     }
   } catch (error) {
     return storeFailure(error)
@@ -277,15 +286,19 @@ async function handleTranslate(ctx) {
 
 async function translate(ctx, metrics) {
   const startedAt = ctx.now()
+  const timing = ctx.timing
+  timing?.step('body_check_ms')
   const rawBody = ctx.rawBody || ''
   if (Buffer.byteLength(rawBody) > MAX_BODY_BYTES) {
     return errorResult(413, 'trial_body_limit', MESSAGES.body)
   }
+  timing?.step('auth_ms')
   const endAuth = metrics?.start('authMs')
   const identified = await identify(ctx, ctx.allowAuthCache !== false)
   endAuth?.()
   if (identified.status) return identified
 
+  timing?.step('prepare_ms')
   const decoded = decodeSourceHeader(sourceHeader(ctx.headers || {}))
   if (!decoded.ok) return errorResult(decoded.status, decoded.code, decoded.message)
   const quote = quoteSource(decoded.text)
@@ -304,6 +317,7 @@ async function translate(ctx, metrics) {
     const prepared = prepareUpstreamPayload(rawBody, config, decoded.text)
     payload = prepared.payload
     stream = prepared.stream
+    if (timing) timing.stream = stream
     format = prepared.format
     attempt = readAttempt(ctx.headers || {}, prepared.retrySubject && [config.endpoint, config.model, prepared.retrySubject])
     if (attempt?.invalid || (prepared.requiresWaiver && !attempt?.retry)) {
@@ -315,9 +329,13 @@ async function translate(ctx, metrics) {
   }
 
   const endAcquire = metrics?.start('acquireMs')
+  timing?.step('quota_ms')
+  const quotaTiming = stream ? null : timing
+  let sourceTokens
+  const countTokens = () => sourceTokens ??= countSourceTokens(decoded.text, quotaTiming)
   let held
   try {
-    held = await ctx.store.acquireInflight(identified.uid, ctx.now(), attempt)
+    held = await ctx.store.acquireInflight(identified.uid, ctx.now(), countTokens, quotaTiming, attempt)
   } catch (error) {
     return storeFailure(error)
   }
@@ -333,6 +351,7 @@ async function translate(ctx, metrics) {
   const release = slot.release
 
   try {
+    timing?.step('upstream_ms')
     const endUpstream = metrics?.start('upstreamMs')
     const upstream = await ctx.forward({
       endpoint: config.endpoint,
@@ -340,6 +359,7 @@ async function translate(ctx, metrics) {
       payload,
       signal: ctx.signal
     })
+    timing?.step('parse_upstream_ms')
     if (!stream) endUpstream?.()
     if (!upstream || upstream.status < 200 || upstream.status >= 300) {
       await release()
@@ -403,6 +423,7 @@ async function translate(ctx, metrics) {
     }
     let settled
     try {
+      timing?.step('settlement_ms')
       settled = await slot.settle(() => settleUsage(ctx, identified.uid, usage, prices, held.slotId, attempt, metrics))
     } catch (error) {
       await release()
@@ -415,11 +436,13 @@ async function translate(ctx, metrics) {
     const endUsage = metrics?.start('usageWriteMs')
     // Start the write before formatting and join it before returning to SCF.
     const usageWrite = recordUsageEvent(ctx, { uid: identified.uid, usage, settled, startedAt }).finally(endUsage)
+    timing?.step('format_ms')
     const endFormat = metrics?.start('formatMs')
     try {
       return translationResponse(parsed, format, settled, usage)
     } finally {
       endFormat?.()
+      timing?.step('usage_event_ms')
       await usageWrite
     }
   } catch (error) {
@@ -428,7 +451,10 @@ async function translate(ctx, metrics) {
     console.error(`trial upstream threw`)
     return errorResult(502, 'trial_upstream', MESSAGES.upstream)
   } finally {
-    if (!stream) await release()
+    if (!stream) {
+      timing?.step('release_ms')
+      await release()
+    }
   }
 }
 

@@ -45,6 +45,7 @@ def validate_test_log(name, logfile):
 
 
 def run_quick(path, rec):
+    import backend
     commit = rec["revision"]
     check_paths(git("ls-tree", "-r", "--name-only", "-z", commit))
     with tempfile.TemporaryDirectory() as temporary:
@@ -67,6 +68,8 @@ def run_quick(path, rec):
         rec["pendingPackage"] = pending
         if pending:
             env["TRANSLATEHUD_CI_PRE_PACKAGE"] = "1"
+        # Use the pinned quota tokenizer, never a developer's global modules.
+        backend.install_locked(tree/"backend", home)
         actions = {
             "backend": ["node", "--test", "--test-reporter=tap", *files],
             "consistency": python("check-release-consistency") + (["--pre-package"] if pending else []),
@@ -134,7 +137,7 @@ def validate_offline(folder, revision):
 
 
 def full(samples):
-    import baseline
+    import backend, baseline
     info = checked_source()
     fast_path, fast = quick()
     def worker(path, rec):
@@ -147,6 +150,7 @@ def full(samples):
         rec["steps"].append(run_step(path, "offline", python("test-offline") +
             ["--root", samples, "--require-local", "--output", offline], root()))
         rec["results"] = validate_offline(offline, rec["revision"])
+        rec["services"] = backend.stage(path/"services", info, rec)
         data = baseline.snapshot(offline/"screenshots",offline/"screenshots",samples)
         rec["measured"] = data["timing"]
         rec["counts"] = data["counts"]
@@ -165,11 +169,12 @@ def full(samples):
 
 
 def validated():
-    import baseline
+    import backend, baseline
     from common import fingerprint
     source = checked_source()
     p, info = latest("full", source["revision"])
     assert_source(info)
+    backend.checked_manifest(p, info)
     quick_path, _ = latest("quick", source["revision"])
     if sha(quick_path/"report.json") != info["quick"]:
         # Re-running a quick test must not hide a failure or alter a full result.

@@ -51,7 +51,7 @@
       "id": "billing",
       "label": "兑换、额度与结算",
       "client": ["TrialPolicyTests", "TrialSourceUnitsTests"],
-      "backend": ["accountStore.test.js", "cloudBaseStore.test.js", "inviteCopy.test.js", "inviteSharedPool.test.js", "retryWaiver.test.js", "sourceUnits.test.js", "trialGate.test.js", "trialPolicy.test.js", "usageBilling.test.js", "usageEvents.test.js"]
+      "backend": ["accountStore.test.js", "freeAllowance.test.js", "cloudBaseStore.test.js", "inviteCopy.test.js", "inviteSharedPool.test.js", "retryWaiver.test.js", "sourceUnits.test.js", "trialGate.test.js", "trialPolicy.test.js", "usageBilling.test.js", "usageEvents.test.js"]
     },
     {
       "id": "support",
@@ -106,14 +106,13 @@
     "billing": {
       "CloudBaseLoginTests": ["testInviteEligibilityDecodesOnlyActualBooleans", "testInviteEntryIgnoresTheOldPhoneEligibilityFlag"],
       "TranslationReliabilityTests": ["testTrialHeaderReceiptIsAppliedEvenWhenResponseIsNotJSON", "testTrialResponseFailuresReportOnlyReceiptsActuallyReceived", "testTrialQualityRetryUsesSameRequestIdAndRequiresWaiverInBody", "testTrialQualityFailureWithoutMatchingReceiptDoesNotSendBillableRetry", "testTrialStreamWaitsForWaiverReceiptBeforeRetryingEarlyEcho"],
-      "httpApp.test.js": ["account call does not gift, and a second call still does not", "trial translation bills the source, hides the server key, and lowers the balance", "500, 501 and 1000 graphemes reach the translation service", "200 English words, a markdown link with a long URL, and a bare URL reach the service", "1001 English words are rejected and a long uncounted URL does not trip the old header cap", "over 1000 graphemes is rejected, the upstream is not called, and nothing is gifted or charged", "a zero balance does not call the upstream", "a short balance still calls the upstream and settlement stops at zero", "a finished response without usage is not billed", "one cache-hit token is not forced up to 1 fen", "a sub-fen remainder still starts a call and the ledger keeps the remainder", "a bad token price refuses before the upstream call and does not gift", "upstream failure does not charge", "closing the client before usage arrives does not charge", "a finished stream without usage does not charge", "cloud function dispatch reads the account without gifting"]
+      "httpApp.test.js": ["account call does not gift, and a second call still does not", "trial translation bills the source, hides the server key, and lowers the balance", "500, 501 and 1000 graphemes reach the translation service", "200 English words, a markdown link with a long URL, and a bare URL reach the service", "1001 English words are rejected and a long uncounted URL does not trip the old header cap", "over 1000 graphemes is rejected, the upstream is not called, and nothing is gifted or charged", "an exhausted balance and daily allowance do not call the upstream", "a short balance still calls the upstream and settlement stops at zero", "a finished response without usage is not billed", "one cache-hit token is not forced up to 1 fen", "a sub-fen remainder still starts a call and the ledger keeps the remainder", "a bad token price refuses before the upstream call and does not gift", "upstream failure does not charge", "closing the client before usage arrives does not charge", "a finished stream without usage does not charge", "cloud function dispatch reads the account without gifting"]
     },
     "support": {
       "cloudBaseStore.test.js": ["a feedback submit writes the China-day count onto the account document"]
     }
   },
   "candidateOnly": {
-    "retryWaiver.test.js": ["daily quota and balance are unchanged by an eligible waived retry"],
     "translationSpeed.test.js": ["records baseline and optimized call counts with fixed mock latency"]
   },
   "plan": [

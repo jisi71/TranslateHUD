@@ -114,7 +114,15 @@ function sanitizeSlots(slots) {
     const id = String(slot.id || '').trim()
     const until = Math.floor(Number(slot.until))
     if (!id || !Number.isFinite(until)) continue
-    clean.push({ id, until })
+    // Leases from older clients and quality retries have only id/until.
+    const lease = { id, until }
+    if (slot.dailyDay) {
+      lease.dailyDay = String(slot.dailyDay)
+      if (slot.characters != null) lease.characters = Math.max(0, Math.floor(Number(slot.characters) || 0))
+      lease.sourceTokens = Math.max(0, Math.floor(Number(slot.sourceTokens) || 0))
+      lease.free = slot.free === true
+    }
+    clean.push(lease)
     if (clean.length >= 20) break
   }
   return clean
@@ -267,6 +275,9 @@ function ledgerRecord(microYuan, record) {
     giftGranted: !record || record.giftGranted !== false,
     createdAt: record && record.createdAt ? record.createdAt : 0,
     inviteRedeemedAt: redeemedAt > 0 ? redeemedAt : 0,
+    dailyDay: String(record && record.dailyDay || ''),
+    dailyCharacters: Math.max(0, Math.floor(Number(record && record.dailyCharacters) || 0)),
+    dailyTokens: Math.max(0, Math.floor(Number(record && record.dailyTokens) || 0)),
     displayNo: readDisplayNo(record),
     inflight: sanitizeSlots(record && record.inflight)
   }

@@ -37,7 +37,7 @@ for (const version of ['$LATEST', '1']) {
     }
     runInNewContext(readFileSync(entry, 'utf8'), {
       require: name => name === 'http' ? http : load(name),
-      process: { env: { SCF_FUNCTIONVERSION: version, PORT: '9000' } },
+      process: { env: { SCF_FUNCTIONVERSION: version, PORT: '9000', CLOUDBASE_APIKEY: 'offline-worker' } },
       console: { log: line => logs.push(JSON.parse(line)) }
     }, { filename: entry })
     assert.equal(listened, true)

@@ -146,7 +146,7 @@ class MemoryAccountStore {
     return localNumbering(this.users, this.invite, uid, existing, now)
   }
 
-  async acquireInflight(uid, now = Date.now(), attempt) {
+  async acquireInflight(uid, now = Date.now(), sourceTokens = 0, _timing, attempt) {
     const acquire = () => this.lock(uid, async () => {
       const existing = this.users.has(uid) ? clone(this.users.get(uid)) : null
       const plan = !attempt?.retry && readDisplayNo(existing) <= 0
@@ -155,7 +155,7 @@ class MemoryAccountStore {
       const account = plan?.record ?? existing
       const decision = attempt?.retry
         ? reserveRetry(account, attempt, now, MAX_INFLIGHT, INFLIGHT_LEASE_MS, MESSAGES.concurrency)
-        : acquireSlot(account, now)
+        : acquireSlot(account, now, sourceTokens)
       if (plan) {
         for (const update of plan.others) this.users.set(update.uid, clone(update.record))
         this.invite = plan.counter
@@ -191,7 +191,7 @@ class MemoryAccountStore {
   async settle(uid, costMicroYuan, slotId, now = Date.now(), attempt) {
     return this.lock(uid, async () => {
       const existing = this.users.get(uid)
-      const settled = settleSlot(existing ? clone(existing) : null, attempt?.retry ? 0 : costMicroYuan, slotId)
+      const settled = settleSlot(existing ? clone(existing) : null, attempt?.retry ? 0 : costMicroYuan, slotId, now)
       const decision = finishAttempt(settled, attempt, now, costMicroYuan, displayFen)
       if (decision.record) this.users.set(uid, clone(decision.record))
       return decision
@@ -338,7 +338,7 @@ class FileAccountStore {
     })
   }
 
-  async acquireInflight(uid, now = Date.now(), attempt) {
+  async acquireInflight(uid, now = Date.now(), sourceTokens = 0, _timing, attempt) {
     return this.lock(async () => {
       const existing = this.users.has(uid) ? clone(this.users.get(uid)) : null
       const plan = !attempt?.retry && readDisplayNo(existing) <= 0
@@ -347,7 +347,7 @@ class FileAccountStore {
       const account = plan?.record ?? existing
       const decision = attempt?.retry
         ? reserveRetry(account, attempt, now, MAX_INFLIGHT, INFLIGHT_LEASE_MS, MESSAGES.concurrency)
-        : acquireSlot(account, now)
+        : acquireSlot(account, now, sourceTokens)
       if (plan) {
         for (const update of plan.others) this.users.set(update.uid, clone(update.record))
         this.invite = plan.counter
@@ -388,7 +388,7 @@ class FileAccountStore {
 
   async settle(uid, costMicroYuan, slotId, now = Date.now(), attempt) {
     return this.lock(async () => {
-      const settled = settleSlot(this.users.has(uid) ? clone(this.users.get(uid)) : null, attempt?.retry ? 0 : costMicroYuan, slotId)
+      const settled = settleSlot(this.users.has(uid) ? clone(this.users.get(uid)) : null, attempt?.retry ? 0 : costMicroYuan, slotId, now)
       const decision = finishAttempt(settled, attempt, now, costMicroYuan, displayFen)
       if (decision.record) {
         this.users.set(uid, clone(decision.record))
@@ -519,29 +519,32 @@ class TransactionalAccountStore {
     })
   }
 
-  async acquireInflight(uid, now = Date.now(), attempt) {
+  async acquireInflight(uid, now = Date.now(), sourceTokens = 0, timing, attempt) {
+    const db = (step, operation) => timing ? timing.measureQuota(step, operation) : operation()
     return this.withRetry(async () => {
-      const tx = await this.begin()
+      const tx = await db('quota_db_begin_ms', () => this.begin())
       try {
-        const existing = await tx.get(uid)
+        const existing = await db('quota_db_read_ms', () => tx.get(uid))
+        const start = timing?.now()
         const plan = !attempt?.retry && readDisplayNo(existing) <= 0
           ? await transactionNumbering(tx, uid, existing, now)
           : null
         const account = plan?.record ?? existing
         const decision = attempt?.retry
           ? reserveRetry(account, attempt, now, MAX_INFLIGHT, INFLIGHT_LEASE_MS, MESSAGES.concurrency)
-          : acquireSlot(account, now)
+          : acquireSlot(account, now, sourceTokens)
         const changed = decision.record && JSON.stringify(decision.record.inflight || []) !== JSON.stringify(account?.inflight || [])
+        timing?.addQuota('quota_slot_decision_ms', start)
         if (plan) await saveNumbering(tx, plan)
         if (plan || decision.ok || changed) {
           const saved = decision.record ?? account
-          if (existing) await tx.save(uid, saved)
-          else await tx.create(uid, saved)
+          if (existing) await db('quota_db_write_ms', () => tx.save(uid, saved))
+          else await db('quota_db_write_ms', () => tx.create(uid, saved))
         }
-        await tx.commit()
+        await db('quota_db_commit_ms', () => tx.commit())
         return decision
       } catch (error) {
-        await tx.rollback().catch(() => {})
+        await db('quota_db_rollback_ms', () => tx.rollback()).catch(() => {})
         throw error
       }
     })
@@ -589,7 +592,7 @@ class TransactionalAccountStore {
       const tx = await this.begin()
       try {
         const existing = await tx.get(uid)
-        const settled = settleSlot(existing, attempt?.retry ? 0 : costMicroYuan, slotId)
+        const settled = settleSlot(existing, attempt?.retry ? 0 : costMicroYuan, slotId, now)
         const decision = finishAttempt(settled, attempt, now, costMicroYuan, displayFen)
         if (decision.record) await tx.save(uid, decision.record)
         await tx.commit()

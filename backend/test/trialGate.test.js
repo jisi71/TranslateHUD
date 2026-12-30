@@ -361,7 +361,7 @@ test('a fourth in-flight translation is refused until a stream finishes', async 
   }
 })
 
-test('a signed-in account with no invite gift does not call the upstream', async () => {
+test('an authenticated account without an invite can only spend its free allowance', async () => {
   const store = new MemoryAccountStore()
   const { server, base, calls } = await listen(store)
   try {
@@ -370,10 +370,18 @@ test('a signed-in account with no invite gift does not call the upstream', async
       source: '你好',
       body: { model: 'm', messages: [{ role: 'user', content: '你好' }] }
     })
-    assert.equal(result.status, 402)
-    assert.equal(result.json.error.code, 'trial_invite_required')
-    assert.equal(result.json.error.message, MESSAGES.inviteRequired)
-    assert.equal(calls.length, 0)
+    assert.equal(result.status, 200)
+    const receipt = result.json.translatehud_trial
+    assert.equal(receipt.chargedMicroYuan, 0)
+    assert.equal(receipt.balanceMicroYuan, 0)
+    assert.equal(receipt.dailyLimit, 3000)
+    assert.ok(receipt.dailyTokens > 0)
+    assert.equal(receipt.dailyCharacters, receipt.dailyTokens)
+    assert.equal(calls.length, 1)
+    const account = store.users.get('uid-1')
+    assert.equal(account.dailyTokens, receipt.dailyTokens)
+    assert.equal(account.giftGranted, false)
+    assert.deepEqual(account.inflight, [])
   } finally {
     server.close()
   }

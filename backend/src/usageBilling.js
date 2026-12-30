@@ -120,6 +120,11 @@ function costMicroYuanFromUsage(parsed, prices) {
 
 function settlementFields(settled, usage) {
   return {
+    dailyDay: settled.dailyDay,
+    dailyTokens: settled.dailyTokens,
+    dailyCharacters: settled.dailyCharacters,
+    dailyLimit: settled.dailyLimit,
+    dailyResetsAt: settled.dailyResetsAt,
     ...(settled.retryRequestId && { retryRequestId: settled.retryRequestId }),
     ...(settled.retryWaived && { retryWaived: true }),
     costMicroYuan: settled.costMicroYuan,

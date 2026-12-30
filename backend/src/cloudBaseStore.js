@@ -124,6 +124,9 @@ function normalizeSnap(snap) {
 function initApp() {
   const tcb = require('@cloudbase/node-sdk')
   const envId = process.env.CLOUDBASE_ENV_ID || 'translatehud-d4gl951eo8bef4702'
+  if (process.env.CLOUDBASE_APIKEY) {
+    return tcb.init({ env: envId, accessKey: process.env.CLOUDBASE_APIKEY })
+  }
   if (process.env.TENCENT_SECRET_ID && process.env.TENCENT_SECRET_KEY) {
     return tcb.init({
       env: envId,
@@ -217,15 +220,18 @@ function createCloudBaseStore(db) {
     }
   })
 
-  async function run(method, args) {
+  async function run(method, args, timing) {
+    const prepare = () => timing
+      ? timing.measureQuota('quota_db_ready_ms', () => ensureRuntimeCollections(database))
+      : ensureRuntimeCollections(database)
     try {
-      await ensureRuntimeCollections(database)
+      await prepare()
       return await inner[method](...args)
     } catch (error) {
       if (!isCollectionMissing(error)) throw asStoreError(error)
       readyByDatabase.delete(database)
       try {
-        await ensureRuntimeCollections(database)
+        await prepare()
         return await inner[method](...args)
       } catch (retryError) {
         throw asStoreError(retryError)
@@ -237,7 +243,7 @@ function createCloudBaseStore(db) {
     ensure: (uid, now) => run('ensure', [uid, now]),
     inviteStatus: (env) => run('inviteStatus', [env]),
     redeem: (uid, code, now, env) => run('redeem', [uid, code, now, env]),
-    acquireInflight: (uid, now, attempt) => run('acquireInflight', [uid, now, attempt]),
+    acquireInflight: (uid, now, sourceTokens, timing, attempt) => run('acquireInflight', [uid, now, sourceTokens, timing, attempt], timing),
     releaseInflight: (uid, slotId) => run('releaseInflight', [uid, slotId]),
     charge: (uid, costMicroYuan) => run('charge', [uid, costMicroYuan]),
     settle: (uid, costMicroYuan, slotId, now, attempt) => run('settle', [uid, costMicroYuan, slotId, now, attempt]),

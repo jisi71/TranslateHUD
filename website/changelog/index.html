@@ -6,18 +6,18 @@
   <title data-title-zh="更新说明 — TranslateHUD" data-title-en="Release notes — TranslateHUD">更新说明 — TranslateHUD</title>
   <meta
     name="description"
-    data-desc-zh="TranslateHUD 最新版本 v0.4.15 的更新说明。"
-    data-desc-en="Release notes for TranslateHUD v0.4.15."
-    content="TranslateHUD 最新版本 v0.4.15 的更新说明。">
+    data-desc-zh="TranslateHUD 最新版本 v0.4.16 的更新说明。"
+    data-desc-en="Release notes for TranslateHUD v0.4.16."
+    content="TranslateHUD 最新版本 v0.4.16 的更新说明。">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="TranslateHUD">
   <meta property="og:title" content="更新说明 — TranslateHUD">
-  <meta property="og:description" content="TranslateHUD 最新版本 v0.4.15 的更新说明。">
+  <meta property="og:description" content="TranslateHUD 最新版本 v0.4.16 的更新说明。">
   <meta property="og:url" content="https://translatehud.com/changelog/">
   <meta property="og:image" content="https://translatehud.com/assets/intro-poster.jpg">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="更新说明 — TranslateHUD">
-  <meta name="twitter:description" content="TranslateHUD 最新版本 v0.4.15 的更新说明。">
+  <meta name="twitter:description" content="TranslateHUD 最新版本 v0.4.16 的更新说明。">
   <meta name="twitter:image" content="https://translatehud.com/assets/intro-poster.jpg">
   <link rel="canonical" href="https://translatehud.com/changelog/">
   <link rel="icon" href="../assets/icon-32.png" type="image/png" sizes="32x32">
@@ -68,7 +68,7 @@
         </button>
         <span class="download-slot" data-download-slot>
           <span class="btn-glow">
-            <a class="button" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.15/TranslateHUD-0.4.15.dmg">
+            <a class="button" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.16/TranslateHUD-0.4.16.dmg">
               <span class="lang-zh">下载</span>
               <span class="lang-en">Download</span>
             </a>
@@ -86,10 +86,27 @@
           <span class="lang-en">Release notes</span>
         </h1>
         <p>
-          <span class="lang-zh">最新版本 v0.4.15 · 构建 25</span>
-          <span class="lang-en">Latest version v0.4.15 · Build 25</span>
+          <span class="lang-zh">最新版本 v0.4.16 · 构建 26</span>
+          <span class="lang-en">Latest version v0.4.16 · Build 26</span>
         </p>
       </div>
+
+      <article class="release" id="v0.4.16">
+        <header class="release-head">
+          <div>
+            <p class="release-version">v0.4.16</p>
+            <h2>TranslateHUD 0.4.16</h2>
+          </div>
+        </header>
+        <ul>
+          <li><span class="lang-zh">网络超时、登录服务暂时不可用或系统钥匙串暂时无法读取时，应用会保留登录状态。确认凭据失效后才会提示重新登录。</span><span class="lang-en">If the network times out, the sign-in service is unavailable, or macOS Keychain is temporarily locked, TranslateHUD keeps your session. It asks you to sign in again when the session is confirmed invalid.</span></li>
+          <li><span class="lang-zh">划词翻译、截图翻译和账户查询共用登录续期。多个请求同时发起时，只需刷新一次登录凭据。</span><span class="lang-en">Selection translation, screenshot translation and account checks share a single sign-in renewal when they run at the same time.</span></li>
+          <li><span class="lang-zh">使用官方翻译服务时，改进长文的逐行核对，以及品牌名、缩写和普通英文单词的区分。原账号、余额、当日免费用量和邀请码兑换记录沿用。</span><span class="lang-en">The built-in service checks long translations line by line and better distinguishes brand names and abbreviations from ordinary words. Your existing account, balance, daily usage and invite code history carry over.</span></li>
+        </ul>
+        <p class="release-actions"><span class="download-slot" id="release-download" data-download-slot data-invite="inline">
+          <a class="button" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.16/TranslateHUD-0.4.16.dmg"><span class="lang-zh">下载 v0.4.16</span><span class="lang-en">Download v0.4.16</span></a>
+        </span></p>
+      </article>
 
       <article class="release" id="v0.4.15">
         <header class="release-head">
@@ -104,9 +121,6 @@
           <li><span class="lang-zh">保留正文与编号列表混排时的换行，改进内联代码保护，并结合上下文区分普通英文单词、品牌名和技术缩写。使用官方额度翻译多行长文时，部分内容会等整批返回后一起显示，以便逐行检查完整性。</span><span class="lang-en">Line breaks are preserved when paragraphs and numbered lists appear together. Inline code, ordinary words, brands and abbreviations are handled more accurately in context. Some long, multiline translations using the included service appear together after a completeness check.</span></li>
           <li><span class="lang-zh">反馈预览与提交内容沿用浮窗显示的原文和译文，保留路径和代码中的反斜杠。所有用户都能打开反馈预览，登录后即可提交。附图可以取消。</span><span class="lang-en">Feedback uses the text shown in the panel and preserves backslashes in paths and code. Anyone can open the preview. Sign in to submit and choose whether to include the screenshot.</span></li>
         </ul>
-        <p class="release-actions"><span class="download-slot" id="release-download" data-download-slot data-invite="inline">
-          <a class="button" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.15/TranslateHUD-0.4.15.dmg"><span class="lang-zh">下载 v0.4.15</span><span class="lang-en">Download v0.4.15</span></a>
-        </span></p>
       </article>
 
       <article class="release" id="v0.4.14">
@@ -329,7 +343,7 @@
       </a>
       <span class="download-slot" data-download-slot>
         <span class="btn-glow">
-          <a class="button" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.15/TranslateHUD-0.4.15.dmg">
+          <a class="button" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.16/TranslateHUD-0.4.16.dmg">
             <span class="lang-zh">下载 macOS 版</span>
             <span class="lang-en">Download for macOS</span>
           </a>
@@ -344,8 +358,8 @@
       <a href="mailto:translatehud@agent.qq.com"><span class="lang-zh">反馈</span><span class="lang-en">Feedback</span></a>
     </div>
   </footer>
-  <script src="../js/lang.js?v=0.4.15"></script>
-  <script src="../js/analytics.js?v=0.4.15"></script>
-  <script src="../js/download.js?v=0.4.15"></script>
+  <script src="../js/lang.js?v=0.4.16"></script>
+  <script src="../js/analytics.js?v=0.4.16"></script>
+  <script src="../js/download.js?v=0.4.16"></script>
 </body>
 </html>

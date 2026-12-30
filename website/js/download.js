@@ -1,8 +1,8 @@
 (function () {
-  // Notarized 0.4.15 / build 25 DMG for macOS 14+, Apple silicon and Intel.
-  var DOWNLOAD_URL = "https://github.com/jisi71/TranslateHUD/releases/download/v0.4.15/TranslateHUD-0.4.15.dmg";
+  // Notarized 0.4.16 / build 26 DMG for macOS 14+, Apple silicon and Intel.
+  var DOWNLOAD_URL = "https://github.com/jisi71/TranslateHUD/releases/download/v0.4.16/TranslateHUD-0.4.16.dmg";
   // Publish the matching CloudBase mirror before updating the website.
-  var CN_DOWNLOAD_URL = "https://7472-translatehud-d4gl951eo8bef4702-1445578102.tcb.qcloud.la/releases/v0.4.15/TranslateHUD-0.4.15.dmg";
+  var CN_DOWNLOAD_URL = "https://7472-translatehud-d4gl951eo8bef4702-1445578102.tcb.qcloud.la/releases/v0.4.16/TranslateHUD-0.4.16.dmg";
 
   var INVITE_STATUS_URL = "https://translatehud-d4gl951eo8bef4702-1445578102.ap-shanghai.app.tcloudbase.com/v1/trial/invite-status";
   var DEFAULT_INVITE_CODE = "translatehud-200";

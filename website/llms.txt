@@ -5,8 +5,8 @@
 Official site: https://translatehud.com/
 English site: https://translatehud.com/en/
 Source: https://github.com/jisi71/TranslateHUD
-Latest version: 0.4.15 (build 25)
-Download: https://github.com/jisi71/TranslateHUD/releases/download/v0.4.15/TranslateHUD-0.4.15.dmg
+Latest version: 0.4.16 (build 26)
+Download: https://github.com/jisi71/TranslateHUD/releases/download/v0.4.16/TranslateHUD-0.4.16.dmg
 
 ## What it does
 

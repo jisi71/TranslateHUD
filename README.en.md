@@ -6,7 +6,7 @@ English | [简体中文](README.md)
 
 A macOS menu bar translation app. Select text, or capture a region of the screen, then press a shortcut to see the translation in a floating panel. TranslateHUD can stream the translation as it arrives, read the source or the translation aloud, and look up names and abbreviations on request.
 
-[What's new in v0.4.15](docs/releases/v0.4.15.md) · [Website](https://translatehud.com/en/) · [中文官网](https://translatehud.com/) · [English walkthrough](https://translatehud.com/assets/intro-walkthrough-en.mp4) · [Website files](website/README.md)
+[What's new in v0.4.16](docs/releases/v0.4.16.md) · [Website](https://translatehud.com/en/) · [中文官网](https://translatehud.com/) · [English walkthrough](https://translatehud.com/assets/intro-walkthrough-en.mp4) · [Website files](website/README.md)
 
 For everyday use, install the Developer ID notarized build from the website or GitHub Releases, and follow [Install](#install) below.
 
@@ -29,14 +29,13 @@ These screenshots use simulated error responses to show how the prompts are laid
 
 </details>
 
-## What's new in v0.4.15
+## What's new in v0.4.16
 
-The current notarized release is **v0.4.15** (build 25). Highlights from the [release notes](docs/releases/v0.4.15.md):
+The current notarized release is **v0.4.16** (build 26). Highlights from the [release notes](docs/releases/v0.4.16.md):
 
-- Two-column captures follow reading order more closely. Table recognition handles faint rules, vertically merged cells and full-width footers more reliably.
-- With your own DeepSeek API key, supported tables and multi-paragraph selections can show results as they arrive.
-- Line breaks are preserved when paragraphs and numbered lists appear together. Inline code, ordinary words, brands and abbreviations are handled more accurately in context. Some long, multiline translations using the included service appear together after a completeness check.
-- Feedback uses the text shown in the panel and preserves backslashes in paths and code. Anyone can open the preview. Sign in to submit and choose whether to include the screenshot.
+- If the network times out, the sign-in service is unavailable, or macOS Keychain is temporarily locked, TranslateHUD keeps your session. It asks you to sign in again when the session is confirmed invalid.
+- Selection translation, screenshot translation and account checks share a single sign-in renewal when they run at the same time.
+- The built-in service checks long translations line by line and better distinguishes brand names and abbreviations from ordinary words. Your existing account, balance, daily usage and invite code history carry over.
 
 ## Features
 
@@ -58,9 +57,9 @@ The current notarized release is **v0.4.15** (build 25). Highlights from the [re
 
 ## Install
 
-Install the **Developer ID notarized** package. The current source and notarized version is **0.4.15** (build 25). The website download button points to the published notarized disk image.
+Install the **Developer ID notarized** package. The current source and notarized version is **0.4.16** (build 26). The website download button points to the published notarized disk image.
 
-1. Download the notarized [`TranslateHUD-0.4.15.dmg`](https://github.com/jisi71/TranslateHUD/releases/download/v0.4.15/TranslateHUD-0.4.15.dmg) from the website or GitHub Releases, open it, and drag `TranslateHUD.app` into Applications. Then open it from Applications. Gatekeeper should accept this package.
+1. Download the notarized [`TranslateHUD-0.4.16.dmg`](https://github.com/jisi71/TranslateHUD/releases/download/v0.4.16/TranslateHUD-0.4.16.dmg) from the website or GitHub Releases, open it, and drag `TranslateHUD.app` into Applications. Then open it from Applications. Gatekeeper should accept this package.
 2. Open **System Settings → Privacy & Security → Accessibility** and allow TranslateHUD. This is required to read selected text in other apps. Without it, selection translation cannot run, and the shortcut asks you to turn it on.
 3. Open **System Settings → Privacy & Security → Screen & System Audio Recording** and allow TranslateHUD to capture the region you select. If you still cannot take a screenshot after granting access, quit and reopen TranslateHUD.
 4. Choose a translation service, as described in [Sign-in and allowance](#sign-in-and-allowance).

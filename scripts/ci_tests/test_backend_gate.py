@@ -1,15 +1,19 @@
-import json
+import importlib
 import os
 from pathlib import Path
 import stat
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"ci"))
 import backend
-from common import fingerprint, sha, write
+from common import fingerprint, load, sha, write
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+comparison = importlib.import_module("backend-ab")
 
 
 class ServiceGate(unittest.TestCase):
@@ -52,34 +56,61 @@ class ServiceGate(unittest.TestCase):
             with self.assertRaises(ValueError):
                 backend.install_locked(self.root, self.root)
 
-    def test_cannot_reuse_simulation_stale_score_or_tampered_response(self):
+    def scored_run(self, supplement):
         run = {"revision": "rev", "services": "manifest"}
         manifest = {"targets": {backend.WORKER: {"baselineSHA256": "base"}},
                     "artifacts": {backend.WORKER: {"sha256": "candidate"}}}
-        model = {"goldenSHA256": "golden", "model": "same", "items": [{"id": "one"}]}
-        file = self.root/"ab.json"
+        golden = self.root/"inputs.json"
+        write(golden, [{"id": "one", "protocol": "stream", "text": "Good evening.",
+                        "language": "Simplified Chinese (简体中文)", "lineCount": 1, "modes": ["first"]}])
+        extra = self.root/"other.json" if supplement else None
+        if extra:
+            write(extra, [{"id": "another", "text": "Good night.", "concepts": [["晚安"]]}])
+        with patch.object(comparison.model, "build_cases", return_value=load(golden)):
+            cases, supplements, jobs = comparison.prepare(golden, extra, 2)
+        model = {"goldenSHA256": sha(golden), "model": "same", "items": [{"id": "one-first"}]}
         plan = {"simulation": False, "revision": "rev", "manifest": "manifest", "baseline": "base",
-                "candidate": "candidate", "model": "same", "golden": "golden", "rounds": 1, "perSide": 1}
+                "candidate": "candidate", "model": "same", "rounds": 2, "perSide": len(jobs),
+                **comparison.input_manifest(jobs, golden, extra)}
         write(self.root/"plan.json", plan)
-        row = dict(sample="one", round=1, attempt=1, inputID="a", protocol="stream",
-                   totalMS=12, firstMS=8, tokens=12, ok=True, group="full")
-        import metrics
-        source = self.root/"pair-0.json"
-        write(source, {"example": True})
-        output = dict(plan, pairDigest=fingerprint([sha(source)]), results={}, all=metrics.compare([row], [row]))
-        for side in ("before", "after"):
-            d = self.root/side
-            write(d/"attempts.json", [row])
-            write(d/"graded.json", [{"id":"one"}])
-            output["results"][side] = dict(settled=1, attemptsSHA256=sha(d/"attempts.json"),
-                                           gradesSHA256=sha(d/"graded.json"))
-        write(file, output)
+        for i, job in enumerate(jobs):
+            row = dict(id=job["id"], round=job["round"], status=200, content="晚安", error=None,
+                       totalMS=12, firstMS=8, forwarded=1, settled=True, finish="stop",
+                       meter=dict(receipts=1, events=1, paid=job["paid"], sourceTokens=0 if job["paid"] else 3),
+                       usage=dict(total_tokens=12, prompt_tokens=9, completion_tokens=3,
+                                  prompt_cache_hit_tokens=0, prompt_cache_miss_tokens=9))
+            write(self.root/f"pair-{i}.json", dict(index=i, before=row, after=row))
+        comparison.summarize(self.root, cases, supplements, jobs, plan)
+        file = self.root/"ab.json"
         backend.verify_comparison(file, manifest, run, model)
+        return file, manifest, run, model
+
+    def test_cannot_reuse_simulation_stale_score_or_tampered_response(self):
+        file, manifest, run, model = self.scored_run(False)
+        output = load(file)
         for bad in (dict(output, simulation=True), dict(output, revision="old"), dict(output, all={})):
             write(file, bad)
             with self.assertRaises(ValueError):
                 backend.verify_comparison(file, manifest, run, model)
         write(file, output)
+        source = self.root/"pair-0.json"
         write(source, {"changed": True})
+        with self.assertRaises(ValueError):
+            backend.verify_comparison(file, manifest, run, model)
+
+    def test_supplement_preserves_input_hash_and_per_request_evidence(self):
+        file, manifest, run, model = self.scored_run(True)
+        report = load(file)
+        self.assertEqual(report["extraSHA256"], sha(self.root/"other.json"))
+        self.assertEqual(report["extra"]["after"]["success"], 2)
+        write(file, dict(report, extra=report["extraSHA256"]))
+        with self.assertRaises(ValueError):
+            backend.verify_comparison(file, manifest, run, model)
+        source = self.root/"pair-1.json"
+        pair = load(source)
+        pair["after"]["meter"]["receipts"] = 2
+        write(source, pair)
+        report["pairDigest"] = fingerprint([sha(self.root/f"pair-{i}.json") for i in range(report["perSide"])])
+        write(file, report)
         with self.assertRaises(ValueError):
             backend.verify_comparison(file, manifest, run, model)

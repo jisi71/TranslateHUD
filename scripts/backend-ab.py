@@ -35,6 +35,8 @@ def prepare(golden, extra, rounds):
             cases.append(dict(id=key, language="Simplified Chinese (简体中文)", protocol="stream",
                               text=item["text"], lineCount=len(item["text"].splitlines()), modes=["first"],
                               protectedTokens=item.get("protected", [])))
+        if not supplements:
+            raise ValueError("已指定补充样本文件，但其中没有可配对的样本")
     jobs = []
     rng = random.Random(2698)
     for round_no in range(1, rounds+1):
@@ -63,6 +65,10 @@ def prepare(golden, extra, rounds):
     return cases, supplements, jobs
 
 
+def input_manifest(jobs, golden, extra):
+    return dict(inputs=fingerprint(jobs), golden=sha(golden), extraSHA256=sha(extra) if extra else None)
+
+
 def summarize(output, cases, supplementary, jobs, meta):
     files = [output/f"pair-{i}.json" for i in range(len(jobs))]
     pairs = [load(path) for path in files]
@@ -75,7 +81,9 @@ def summarize(output, cases, supplementary, jobs, meta):
         for n, (job, pair) in enumerate(zip(jobs, pairs)):
             rec = dict(pair[name])
             if (pair["index"] != n or rec["id"] != job["id"] or rec["round"] != job["round"]
-                    or rec["forwarded"] != 1 or not rec["settled"] or not rec["usage"]):
+                    or rec["forwarded"] != 1 or not rec["settled"] or not rec["usage"]
+                    or rec["meter"]["paid"] != job["paid"]
+                    or pair["before"]["meter"]["sourceTokens"] != pair["after"]["meter"]["sourceTokens"]):
                 raise ValueError("两方请求、响应或结算凭证不完整，不计为达标")
             rec.update({k: job[k] for k in ("caseId", "mode", "protocol", "language", "group", "inputID")})
             rec["id"] += "-r"+str(job["round"])
@@ -109,6 +117,8 @@ def summarize(output, cases, supplementary, jobs, meta):
     for group in ["all", "full"] + (["extra"] if supplementary else []):
         compare = metrics.compare(*[[row for row in attempts[side] if group == "all" or row["group"] == group]
                                     for side in ["before", "after"]])
+        if group in result:
+            raise ValueError("测试分组与配对计划的字段重名，停止写入报告")
         result[group] = compare
         print(group, compare["status"], "通过", compare["before"]["success"], "→", compare["after"]["success"],
               "配对数", compare["paired"]["before"]["cases"] if compare["paired"]["before"] else 0,
@@ -150,8 +160,7 @@ def main():
     manifest = backend.checked_manifest(full, run)
     meta = dict(revision=run["revision"], baseline=reference, manifest=run["services"],
                 candidate=manifest["artifacts"][backend.WORKER]["sha256"], rounds=args.rounds,
-                cases=len(cases), perSide=len(jobs), inputs=fingerprint(jobs),
-                golden=sha(golden), extra=sha(args.extra) if args.extra else None)
+                cases=len(cases), perSide=len(jobs), **input_manifest(jobs, golden, args.extra))
     if args.score:
         prior = load(out/"plan.json")
         if not all(prior.get(k) == v for k, v in meta.items()) or prior["simulation"]:

@@ -219,17 +219,36 @@ def verify_comparison(file, manifest, run, model):
     pair_files = [file.parent/f"pair-{i}.json" for i in range(report["perSide"])]
     if fingerprint([sha(p) for p in pair_files]) != report["pairDigest"]:
         raise ValueError("配对回包摘要不一致")
+    pairs = [load(p) for p in pair_files]
     groups = []
     for side in ("before", "after"):
         info = report["results"][side]
         attempts = file.parent/side/"attempts.json"
         graded = file.parent/side/"graded.json"
         rows = load(attempts)
-        if (info["settled"] != report["perSide"] or len(rows) != report["perSide"] or
+        grades = load(graded)
+        if (info["settled"] != report["perSide"] or len(rows) != report["perSide"] or len(grades) != len(rows) or
                 sha(attempts) != info["attemptsSHA256"] or sha(graded) != info["gradesSHA256"] or
                 {(x["sample"], x["round"]) for x in rows if x["group"] == "full"} != required):
             raise ValueError("配对输入、用量或评分不完整")
+        for i, (row, item, pair) in enumerate(zip(rows, grades, pairs)):
+            rec = pair[side]
+            if (pair["index"] != i or rec["id"] != row["sample"] or rec["round"] != row["round"] or
+                    rec["forwarded"] != 1 or rec["settled"] is not True or rec["status"] != 200 or
+                    rec["meter"]["receipts"] != 1 or rec["meter"]["events"] != 1 or
+                    pair["before"]["meter"]["sourceTokens"] != pair["after"]["meter"]["sourceTokens"] or
+                    rec["usage"]["total_tokens"] != row["tokens"] or rec["totalMS"] != row["totalMS"] or
+                    rec["firstMS"] != row["firstMS"] or item["id"] != f'{rec["id"]}-r{rec["round"]}' or
+                    row["ok"] != (not item["issues"]) or row["group"] not in ("full", "extra")):
+                raise ValueError("配对结果与逐条回执、耗时或评分不符")
         groups.append(rows)
+    has_extra = report["perSide"] > len(required)
+    if has_extra != bool(plan["extraSHA256"]) or has_extra != ("extra" in report):
+        raise ValueError("补充样本与分组信息不完整")
+    for name in (["full", "extra"] if has_extra else ["full"]):
+        selected = [[row for row in rows if row["group"] == name] for rows in groups]
+        if metrics.compare(*selected) != report[name]:
+            raise ValueError("分组对照与逐条结果不符")
     paired = metrics.compare(*groups)
     if paired != report["all"] or paired["status"] != "MEASURED":
         raise ValueError("同一输入存在退步或记录缺失，须复核后再决定发布")

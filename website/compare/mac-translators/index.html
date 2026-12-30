@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-lang="zh">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mac 菜单栏翻译软件对比：TranslateHUD、Bob、Easydict、DeepL 与系统翻译 — TranslateHUD</title>
+  <meta name="description" content="客观对比 macOS 常用翻译工具：TranslateHUD、Bob、Easydict、DeepL 与 macOS 系统翻译。从开源协议、截图 OCR、表格保留、本地 Ollama 与适用场景帮你选择。">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="TranslateHUD">
+  <meta property="og:title" content="Mac 菜单栏翻译软件对比：TranslateHUD、Bob、Easydict、DeepL 与系统翻译 — TranslateHUD">
+  <meta property="og:description" content="客观对比 macOS 常用翻译工具：TranslateHUD、Bob、Easydict、DeepL 与 macOS 系统翻译。从开源协议、截图 OCR、表格保留、本地 Ollama 与适用场景帮你选择。">
+  <meta property="og:url" content="https://translatehud.com/compare/mac-translators/">
+  <meta property="og:image" content="https://translatehud.com/assets/intro-poster.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Mac 菜单栏翻译软件对比：TranslateHUD、Bob、Easydict、DeepL 与系统翻译 — TranslateHUD">
+  <meta name="twitter:description" content="客观对比 macOS 常用翻译工具：TranslateHUD、Bob、Easydict、DeepL 与 macOS 系统翻译。从开源协议、截图 OCR、表格保留、本地 Ollama 与适用场景帮你选择。">
+  <meta name="twitter:image" content="https://translatehud.com/assets/intro-poster.jpg">
+  <link rel="canonical" href="https://translatehud.com/compare/mac-translators/">
+  <link rel="alternate" hreflang="zh-Hans" href="https://translatehud.com/compare/mac-translators/">
+  <link rel="alternate" hreflang="en" href="https://translatehud.com/en/compare/mac-translators/">
+  <link rel="alternate" hreflang="x-default" href="https://translatehud.com/compare/mac-translators/">
+  <link rel="icon" href="../../assets/icon-32.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="../../assets/icon-180.png">
+  <link rel="stylesheet" href="../../css/site.css?v=0.4.9">
+  <link rel="stylesheet" href="../../css/guides.css?v=seo2">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      { "@type": "ListItem", "position": 1, "name": "TranslateHUD", "item": "https://translatehud.com/" },
+      { "@type": "ListItem", "position": 2, "name": "使用指南", "item": "https://translatehud.com/guides/" },
+      { "@type": "ListItem", "position": 3, "name": "Mac 翻译软件对比", "item": "https://translatehud.com/compare/mac-translators/" }
+    ]
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Mac 菜单栏翻译软件对比：TranslateHUD、Bob、Easydict、DeepL 与系统翻译",
+    "description": "客观对比 macOS 常用翻译工具：TranslateHUD、Bob、Easydict、DeepL 与 macOS 系统翻译。从开源协议、截图 OCR、表格保留、本地 Ollama 与适用场景帮你选择。",
+    "inLanguage": "zh-Hans",
+    "datePublished": "2026-12-30",
+    "dateModified": "2026-12-30",
+    "mainEntityOfPage": "https://translatehud.com/compare/mac-translators/",
+    "author": { "@type": "Organization", "name": "TranslateHUD" },
+    "publisher": { "@type": "Organization", "name": "TranslateHUD", "url": "https://translatehud.com/" }
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "TranslateHUD 和 Bob、Easydict 的主要区别是什么？",
+        "acceptedAnswer": { "@type": "Answer", "text": "Bob 主打多引擎并行翻译和成熟插件生态，提供 14 天试用与 Pro 一次买断；Easydict 是 GPLv3 开源工具，强在词典查词与多服务聚合；TranslateHUD 是 MIT 开源工具，侧重阅读场景的轻量浮窗、表格截图保留行列、本机倾斜校正与二维码识别，并提供每日免费额度、OpenAI 兼容接口和本地 Ollama。" }
+      },
+      {
+        "@type": "Question",
+        "name": "已经用 macOS 系统自带翻译，为什么还需要菜单栏翻译工具？",
+        "acceptedAnswer": { "@type": "Answer", "text": "macOS 系统翻译和实况文本免安装、可离线，适合偶尔查词；但遇到图片、PDF 扫描件或软件界面里无法直接选中的文字时，往往需要先截图再在预览中选字。菜单栏工具可以把框选截图、OCR 和翻译合并为一次快捷键操作。" }
+      },
+      {
+        "@type": "Question",
+        "name": "如果想用自己的 DeepSeek API 或本地 Ollama，应该选哪一款？",
+        "acceptedAnswer": { "@type": "Answer", "text": "TranslateHUD 和 Easydict 均原生支持 OpenAI 兼容接口与本地 Ollama；Bob 也可通过插件或自定义服务接入。如果你更看重截图表格保留、浮窗内直接编辑重译以及 MIT 开源，可以优先试试 TranslateHUD。" }
+      }
+    ]
+  }
+  </script>
+</head>
+<body class="document-page guide-page">
+  <a class="skip" href="#content">跳到内容</a>
+  <header class="site-header">
+    <div class="wrap bar">
+      <a class="brand" href="/">
+        <img src="../../assets/icon-64.png" srcset="../../assets/icon-64.png 64w, ../../assets/icon-128.png 128w" sizes="32px" width="32" height="32" alt="" aria-hidden="true">
+        TranslateHUD
+      </a>
+      <nav class="top-nav" aria-label="页面">
+        <a href="/#features">功能</a>
+        <a href="../../guides/">使用指南</a>
+        <a href="../../changelog/">更新说明</a>
+      </nav>
+      <div class="nav-actions">
+        <a class="lang-switch" href="../../en/compare/mac-translators/" data-lang-toggle aria-label="当前是中文，点按切换到英文">English</a>
+        <span class="download-slot" data-download-slot>
+          <span class="btn-glow">
+            <a class="button" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.15/TranslateHUD-0.4.15.dmg">下载</a>
+          </span>
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <main id="content">
+    <div class="wrap">
+      <nav aria-label="面包屑">
+        <ol class="guide-breadcrumb">
+          <li><a href="/">首页</a></li>
+          <li><a href="../../guides/">使用指南</a></li>
+          <li aria-current="page">Mac 翻译软件对比</li>
+        </ol>
+      </nav>
+      <p class="guide-kicker">横向对比 · 更新于 2026 年 12 月</p>
+      <h1>Mac 菜单栏翻译软件对比：TranslateHUD、Bob、Easydict、DeepL 与系统翻译</h1>
+      <p class="guide-lead">macOS 上优秀的翻译工具各有侧重。下面按开源与收费方式、截图 OCR 能力、表格与倾斜处理、以及模型接入方式做一份事实对照，方便按自己的日常阅读习惯选择。</p>
+
+      <article class="guide-card">
+        <h2>核心维度一览</h2>
+        <div class="guide-example">
+          <table class="compare-table">
+            <thead>
+              <tr>
+                <th scope="col">对比项</th>
+                <th scope="col">TranslateHUD</th>
+                <th scope="col">Bob</th>
+                <th scope="col">Easydict</th>
+                <th scope="col">DeepL for Mac</th>
+                <th scope="col">macOS 系统翻译</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">开源与授权</th>
+                <td>MIT 开源</td>
+                <td>闭源商业软件（社区插件生态丰富）</td>
+                <td>GPLv3 开源</td>
+                <td>闭源商业软件</td>
+                <td>macOS 系统内置</td>
+              </tr>
+              <tr>
+                <th scope="row">费用方式</th>
+                <td>客户端免费；登录有每日免费额度，也可自备 API Key 或本地 Ollama</td>
+                <td>14 天免费试用，之后 Bob Pro 一次买断；内置部分免费模型，自接 API 费用另计</td>
+                <td>客户端免费；部分内置免费通道 + 自备 API Key / 本地模型</td>
+                <td>免费版有每月字数上限；更高额度与术语表需订阅 Pro</td>
+                <td>完全免费</td>
+              </tr>
+              <tr>
+                <th scope="row">划词与截图 OCR</th>
+                <td>同一快捷键自动区分划词/框选截图，本机 OCR 不上传原图</td>
+                <td>支持划词、截图、静默 OCR 及 Finder 文件识别，可接多 OCR 插件</td>
+                <td>支持划词、截图与静默 OCR，内置 macOS 本机识别</td>
+                <td>支持快捷键划词与截图翻译</td>
+                <td>支持选中右键翻译；图片文字需结合「实况文本」在预览/照片中操作</td>
+              </tr>
+              <tr>
+                <th scope="row">表格截图保留行列</th>
+                <td>原生支持保留行列、空格与部分合并单元格，宽表可横滑</td>
+                <td>以纯文本识别与翻译为主</td>
+                <td>以纯文本识别与翻译为主</td>
+                <td>以整段文本翻译为主（文档翻译另计）</td>
+                <td>不保留表格结构</td>
+              </tr>
+              <tr>
+                <th scope="row">倾斜校正与二维码</th>
+                <td>本机自动校正可判定的倾斜截图；支持本机识别屏幕二维码</td>
+                <td>支持截图二维码识别与连续 OCR</td>
+                <td>侧重常规文字与词典查询</td>
+                <td>侧重文字翻译</td>
+                <td>照片/预览支持实况文本与二维码，但无独立框选浮窗</td>
+              </tr>
+              <tr>
+                <th scope="row">大模型与本地 Ollama</th>
+                <td>原生支持 OpenAI 兼容接口（DeepSeek 等）与本地 Ollama</td>
+                <td>内置多款传统引擎与大模型，可通过配置或社区 JS 插件接入 Ollama 等服务</td>
+                <td>原生支持 Ollama、OpenAI 兼容接口及多款传统/词典引擎</td>
+                <td>仅使用 DeepL 自家神经机器翻译引擎</td>
+                <td>仅使用 Apple 自带引擎（可下载离线语言包）</td>
+              </tr>
+              <tr>
+                <th scope="row">典型优势</th>
+                <td>轻量阅读浮窗、表格保留、浮窗内直接编辑重译与名词解释</td>
+                <td>老牌成熟、多引擎同屏对照、插件生态最全</td>
+                <td>开源免费、词典查词与多服务聚合体验完整</td>
+                <td>欧系语言润色自然、术语表与文档翻译成熟</td>
+                <td>零安装、系统原生集成、支持离线语言包</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="guide-note">以上对比基于 2026 年 12 月各软件公开文档与常见版本特性整理。第三方软件的定价与插件能力可能随版本变化，请以各官网说明为准。</p>
+      </article>
+
+      <article class="guide-card">
+        <h2>不同需求怎么选</h2>
+        <ul>
+          <li><strong>经常看外文论文、财报、日程表或飞书/PDF 里的图片表格</strong>：适合试试 <strong>TranslateHUD</strong>。框选表格后会保留行列与空格，识别错字可以直接在浮窗里改完再译，截图也不上传服务器。</li>
+          <li><strong>习惯同时对照多家传统翻译引擎，或依赖丰富插件生态</strong>：<strong>Bob</strong> 是非常成熟的选择，支持多服务同屏对比与大量社区插件。</li>
+          <li><strong>既要查英文词典音标，又要聚合多种在线与本地翻译服务</strong>：<strong>Easydict</strong> 开源免费，词典与多引擎聚合非常顺手。</li>
+          <li><strong>日常高频处理欧系语言长文润色与专业文档</strong>：<strong>DeepL for Mac</strong> 在语感与术语表方面口碑稳定。</li>
+          <li><strong>偶尔翻译一小段文字，不想装第三方软件</strong>：直接使用 <strong>macOS 系统自带翻译</strong>即可满足基本需求。</li>
+        </ul>
+      </article>
+
+      <article class="guide-card">
+        <h2>TranslateHUD 适合哪些 Mac 用户</h2>
+        <p>如果你希望用一个快捷键（默认 <code>Option + W</code>）同时覆盖「划词」和「截图」，既不想折腾复杂插件配置，又希望保留截图里的表格行列、校正歪斜文字、识别屏幕二维码，或者想直接接自己的 DeepSeek API / 本机 Ollama，TranslateHUD 就是围绕这些高频阅读场景设计的。</p>
+        <div class="guide-cta">
+          <span class="download-slot" data-download-slot data-invite="inline">
+            <span class="btn-glow">
+              <a class="button large" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.15/TranslateHUD-0.4.15.dmg">下载 macOS 版（v0.4.15）</a>
+            </span>
+          </span>
+          <a href="../../guides/screenshot-ocr-translation/">查看截图 OCR 翻译指南</a>
+          <a href="../../guides/byok-ollama/">查看 API Key / Ollama 指南</a>
+        </div>
+      </article>
+
+      <article class="guide-card" id="faq">
+        <h2>常见问题</h2>
+        <h3>TranslateHUD 和 Bob、Easydict 的主要区别是什么？</h3>
+        <p>Bob 主打多引擎并行翻译和成熟插件生态，提供 14 天试用与 Pro 一次买断；Easydict 是 GPLv3 开源工具，强在词典查词与多服务聚合；TranslateHUD 是 MIT 开源工具，侧重阅读场景的轻量浮窗、表格截图保留行列、本机倾斜校正与二维码识别，并提供每日免费额度、OpenAI 兼容接口和本地 Ollama。</p>
+        <h3>已经用 macOS 系统自带翻译，为什么还需要菜单栏翻译工具？</h3>
+        <p>macOS 系统翻译和实况文本免安装、可离线，适合偶尔查词；但遇到图片、PDF 扫描件或软件界面里无法直接选中的文字时，往往需要先截图再在预览中选字。菜单栏工具可以把框选截图、OCR 和翻译合并为一次快捷键操作。</p>
+        <h3>如果想用自己的 DeepSeek API 或本地 Ollama，应该选哪一款？</h3>
+        <p>TranslateHUD 和 Easydict 均原生支持 OpenAI 兼容接口与本地 Ollama；Bob 也可通过插件或自定义服务接入。如果你更看重截图表格保留、浮窗内直接编辑重译以及 MIT 开源，可以优先试试 TranslateHUD。</p>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-bar">
+      <a class="brand" href="/">
+        <img src="../../assets/icon-64.png" srcset="../../assets/icon-64.png 64w, ../../assets/icon-128.png 128w" sizes="32px" width="32" height="32" alt="" aria-hidden="true" loading="lazy">
+        TranslateHUD
+      </a>
+      <a href="/">回到首页</a>
+      <a href="../../guides/">全部指南</a>
+      <a href="../../guides/table-translation/">表格翻译</a>
+      <a href="../../guides/byok-ollama/">自备 Key / Ollama</a>
+      <a href="../../privacy/">隐私声明</a>
+      <a href="https://github.com/jisi71/TranslateHUD">GitHub</a>
+    </div>
+  </footer>
+  <script src="../../js/analytics.js?v=0.4.15"></script>
+  <script src="../../js/download.js?v=0.4.15"></script>
+</body>
+</html>

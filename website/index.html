@@ -3,19 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>TranslateHUD — macOS 菜单栏翻译</title>
+  <title>TranslateHUD — macOS 划词与截图翻译（表格 OCR / DeepSeek / 本地 Ollama）</title>
   <meta
     name="description"
-    content="TranslateHUD 是 macOS 菜单栏翻译工具。选中文字或框选屏幕，在浮窗里看译文。浮窗内可直接编辑原文和译文，支持倾斜截图校正与二维码识别。手机号或邮箱账号可用邀请码领取一次体验额度。支持 OpenAI 兼容接口（如 DeepSeek、OpenAI；也可接本地 Ollama）。">
+    content="TranslateHUD 是 macOS 菜单栏划词与截图翻译工具：本机 OCR 识别图片与表格并保留行列，支持倾斜校正、二维码识别、每日免费额度、DeepSeek/OpenAI API 与本地 Ollama。">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="TranslateHUD">
-  <meta property="og:title" content="TranslateHUD — macOS 菜单栏翻译">
-  <meta property="og:description" content="TranslateHUD 是 macOS 菜单栏翻译工具。选中文字或框选屏幕，在浮窗里看译文。浮窗内可直接编辑原文和译文，支持倾斜截图校正与二维码识别。手机号或邮箱账号可用邀请码领取一次体验额度。支持 OpenAI 兼容接口（如 DeepSeek、OpenAI；也可接本地 Ollama）。">
+  <meta property="og:title" content="TranslateHUD — macOS 划词与截图翻译（表格 OCR / DeepSeek / 本地 Ollama）">
+  <meta property="og:description" content="TranslateHUD 是 macOS 菜单栏划词与截图翻译工具：本机 OCR 识别图片与表格并保留行列，支持倾斜校正、二维码识别、每日免费额度、DeepSeek/OpenAI API 与本地 Ollama。">
   <meta property="og:url" content="https://translatehud.com/">
   <meta property="og:image" content="https://translatehud.com/assets/intro-poster.jpg">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="TranslateHUD — macOS 菜单栏翻译">
-  <meta name="twitter:description" content="TranslateHUD 是 macOS 菜单栏翻译工具。选中文字或框选屏幕，在浮窗里看译文。浮窗内可直接编辑原文和译文，支持倾斜截图校正与二维码识别。手机号或邮箱账号可用邀请码领取一次体验额度。支持 OpenAI 兼容接口（如 DeepSeek、OpenAI；也可接本地 Ollama）。">
+  <meta name="twitter:title" content="TranslateHUD — macOS 划词与截图翻译（表格 OCR / DeepSeek / 本地 Ollama）">
+  <meta name="twitter:description" content="TranslateHUD 是 macOS 菜单栏划词与截图翻译工具：本机 OCR 识别图片与表格并保留行列，支持倾斜校正、二维码识别、每日免费额度、DeepSeek/OpenAI API 与本地 Ollama。">
   <meta name="twitter:image" content="https://translatehud.com/assets/intro-poster.jpg">
   <link rel="canonical" href="https://translatehud.com/">
   <link rel="alternate" hreflang="zh-Hans" href="https://translatehud.com/">
@@ -45,6 +45,7 @@
     "sameAs": [
       "https://github.com/jisi71/TranslateHUD",
       "https://macnative.io/apps/translatehud",
+      "https://macapp.directory/apps/translatehud",
       "https://alternativeto.net/software/translatehud/"
     ]
   }
@@ -56,11 +57,22 @@
     "name": "TranslateHUD",
     "applicationCategory": "UtilitiesApplication",
     "operatingSystem": "macOS 14.0+",
+    "softwareRequirements": "macOS 14.0 or later (Apple silicon and Intel)",
     "softwareVersion": "0.4.15",
+    "inLanguage": ["zh-Hans", "en"],
+    "license": "https://opensource.org/licenses/MIT",
     "url": "https://translatehud.com/",
     "downloadUrl": "https://github.com/jisi71/TranslateHUD/releases/download/v0.4.15/TranslateHUD-0.4.15.dmg",
     "screenshot": "https://translatehud.com/assets/intro-poster.jpg",
-    "description": "macOS menu-bar translator for selected text, screen captures, table layout preservation, tilted text deskew, and QR codes. Supports free daily allowance, OpenAI-compatible APIs, and local Ollama.",
+    "description": "macOS 菜单栏划词与截图翻译工具，本机 OCR 识别图片与表格并保留行列，支持倾斜校正、二维码识别、浮窗编辑、每日免费额度、OpenAI 兼容接口（DeepSeek 等）与本地 Ollama。",
+    "featureList": [
+      "全局快捷键划词翻译与流式浮窗",
+      "本机 OCR 截图翻译（不上传整张原图）",
+      "表格截图翻译保留行列、空格与部分合并单元格",
+      "本机倾斜截图自动校正与二维码识别",
+      "浮窗内直接编辑原文/译文、朗读与名词解释",
+      "支持每日免费额度、OpenAI 兼容 API Key 与本地 Ollama"
+    ],
     "offers": {
       "@type": "Offer",
       "price": "0",
@@ -75,8 +87,24 @@
     "sameAs": [
       "https://github.com/jisi71/TranslateHUD",
       "https://macnative.io/apps/translatehud",
+      "https://macapp.directory/apps/translatehud",
       "https://alternativeto.net/software/translatehud/"
     ]
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "VideoObject",
+    "name": "TranslateHUD macOS 划词、截图表格与二维码翻译演示",
+    "description": "36 秒演示 TranslateHUD 在 macOS 上的划词翻译、本机 OCR 截图与倾斜校正、表格行列保留翻译、浮窗编辑重译和屏幕二维码识别。",
+    "thumbnailUrl": "https://translatehud.com/assets/intro-poster.jpg",
+    "contentUrl": "https://translatehud.com/assets/intro-walkthrough.mp4",
+    "embedUrl": "https://translatehud.com/#video",
+    "uploadDate": "2026-11-18T00:00:00+08:00",
+    "duration": "PT36S",
+    "inLanguage": "zh-Hans",
+    "publisher": { "@id": "https://translatehud.com/#organization" }
   }
   </script>
   <script type="application/ld+json">
@@ -978,8 +1006,12 @@
         </details>
       </div>
       <p class="faq-guides">
-        <a href="guides/table-translation/">表格截图翻译指南</a>
-        <a href="guides/byok-ollama/">自备 API Key 与本地 Ollama 指南</a>
+        <a href="guides/">全部使用指南</a>
+        <a href="compare/mac-translators/">Mac 翻译软件对比</a>
+        <a href="guides/screenshot-ocr-translation/">截图 OCR 翻译</a>
+        <a href="guides/table-translation/">表格截图翻译</a>
+        <a href="guides/byok-ollama/">自备 API Key / Ollama</a>
+        <a href="guides/deskew-and-qr-code/">倾斜校正与二维码</a>
       </p>
     </section>
   </main>
@@ -1004,8 +1036,8 @@
       </a>
       <a href="https://github.com/jisi71/TranslateHUD">GitHub</a>
       <a href="#faq">常见问题</a>
-      <a href="guides/table-translation/">表格翻译</a>
-      <a href="guides/byok-ollama/">自备 Key / Ollama</a>
+      <a href="guides/">使用指南</a>
+      <a href="compare/mac-translators/">软件对比</a>
       <a href="#help-answers">使用帮助</a>
       <a href="privacy/">隐私声明</a>
       <a href="mailto:translatehud@agent.qq.com">反馈</a>

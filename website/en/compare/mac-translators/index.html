@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en" data-lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>macOS Menu-Bar Translators Compared: TranslateHUD vs Bob, Easydict, DeepL &amp; Apple Translate</title>
+  <meta name="description" content="An objective comparison of TranslateHUD, Bob, Easydict, DeepL for Mac, and built-in macOS Translate across licensing, screenshot OCR, table layout preservation, and local Ollama support.">
+  <meta property="og:type" content="article">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:site_name" content="TranslateHUD">
+  <meta property="og:title" content="macOS Menu-Bar Translators Compared: TranslateHUD vs Bob, Easydict, DeepL &amp; Apple Translate">
+  <meta property="og:description" content="An objective comparison of TranslateHUD, Bob, Easydict, DeepL for Mac, and built-in macOS Translate across licensing, screenshot OCR, table layout preservation, and local Ollama support.">
+  <meta property="og:url" content="https://translatehud.com/en/compare/mac-translators/">
+  <meta property="og:image" content="https://translatehud.com/assets/intro-poster-en.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="macOS Menu-Bar Translators Compared: TranslateHUD vs Bob, Easydict, DeepL &amp; Apple Translate">
+  <meta name="twitter:description" content="An objective comparison of TranslateHUD, Bob, Easydict, DeepL for Mac, and built-in macOS Translate across licensing, screenshot OCR, table layout preservation, and local Ollama support.">
+  <meta name="twitter:image" content="https://translatehud.com/assets/intro-poster-en.jpg">
+  <link rel="canonical" href="https://translatehud.com/en/compare/mac-translators/">
+  <link rel="alternate" hreflang="en" href="https://translatehud.com/en/compare/mac-translators/">
+  <link rel="alternate" hreflang="zh-Hans" href="https://translatehud.com/compare/mac-translators/">
+  <link rel="alternate" hreflang="x-default" href="https://translatehud.com/compare/mac-translators/">
+  <link rel="icon" href="../../../assets/icon-32.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="../../../assets/icon-180.png">
+  <link rel="stylesheet" href="../../../css/site.css?v=0.4.9">
+  <link rel="stylesheet" href="../../../css/guides.css?v=seo2">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      { "@type": "ListItem", "position": 1, "name": "TranslateHUD", "item": "https://translatehud.com/en/" },
+      { "@type": "ListItem", "position": 2, "name": "Guides", "item": "https://translatehud.com/en/guides/" },
+      { "@type": "ListItem", "position": 3, "name": "Compare Mac translators", "item": "https://translatehud.com/en/compare/mac-translators/" }
+    ]
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "macOS Menu-Bar Translators Compared: TranslateHUD vs Bob, Easydict, DeepL & Apple Translate",
+    "description": "An objective comparison of TranslateHUD, Bob, Easydict, DeepL for Mac, and built-in macOS Translate across licensing, screenshot OCR, table layout preservation, and local Ollama support.",
+    "inLanguage": "en",
+    "datePublished": "2026-12-30",
+    "dateModified": "2026-12-30",
+    "mainEntityOfPage": "https://translatehud.com/en/compare/mac-translators/",
+    "author": { "@type": "Organization", "name": "TranslateHUD" },
+    "publisher": { "@type": "Organization", "name": "TranslateHUD", "url": "https://translatehud.com/" }
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "How does TranslateHUD differ from Bob and Easydict?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Bob focuses on multi-service parallel translation and a large JS plugin ecosystem, with a 14-day trial and one-time Pro purchase. Easydict is a GPLv3 open-source app with strong dictionary lookup and multi-engine aggregation. TranslateHUD is MIT-licensed and focuses on a lightweight reading HUD, table layout preservation for screenshot captures, on-device deskew and QR reading, plus a free daily allowance, OpenAI-compatible API keys, and local Ollama." }
+      },
+      {
+        "@type": "Question",
+        "name": "Why use a menu-bar translator if macOS already has built-in Translate?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Built-in macOS Translate and Live Text require no installation and support offline language packs, which is convenient for occasional lookups. However, translating non-selectable text inside images, PDFs, or app UI usually requires capturing a screenshot and opening it in Preview first. A menu-bar translator combines region capture, on-device OCR, and translation into one shortcut." }
+      },
+      {
+        "@type": "Question",
+        "name": "Which Mac translator works best with DeepSeek API or local Ollama?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Both TranslateHUD and Easydict support OpenAI-compatible endpoints and local Ollama out of the box, while Bob can integrate them via plugins or custom services. If you want screenshot table preservation, inline source editing before retranslating, and an MIT license, TranslateHUD is built for that workflow." }
+      }
+    ]
+  }
+  </script>
+</head>
+<body class="document-page guide-page">
+  <a class="skip" href="#content">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap bar">
+      <a class="brand" href="/en/">
+        <img src="../../../assets/icon-64.png" srcset="../../../assets/icon-64.png 64w, ../../../assets/icon-128.png 128w" sizes="32px" width="32" height="32" alt="" aria-hidden="true">
+        TranslateHUD
+      </a>
+      <nav class="top-nav" aria-label="Pages">
+        <a href="/en/#features">Features</a>
+        <a href="../../guides/">Guides</a>
+        <a href="../../../changelog/">Release notes</a>
+      </nav>
+      <div class="nav-actions">
+        <a class="lang-switch" href="../../../compare/mac-translators/" data-lang-toggle aria-label="English is on. Click to switch to Chinese">中文</a>
+        <span class="download-slot" data-download-slot>
+          <span class="btn-glow">
+            <a class="button" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.15/TranslateHUD-0.4.15.dmg">Download</a>
+          </span>
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <main id="content">
+    <div class="wrap">
+      <nav aria-label="Breadcrumb">
+        <ol class="guide-breadcrumb">
+          <li><a href="/en/">Home</a></li>
+          <li><a href="../../guides/">Guides</a></li>
+          <li aria-current="page">Compare Mac translators</li>
+        </ol>
+      </nav>
+      <p class="guide-kicker">Comparison · Updated December 2026</p>
+      <h1>macOS Menu-Bar Translators Compared: TranslateHUD vs Bob, Easydict, DeepL &amp; Apple Translate</h1>
+      <p class="guide-lead">Each translation tool on macOS makes different trade-offs. Here is a factual side-by-side look at licensing, screenshot OCR, table structure, and model options so you can pick what fits your reading workflow.</p>
+
+      <article class="guide-card">
+        <h2>Side-by-side overview</h2>
+        <div class="guide-example">
+          <table class="compare-table">
+            <thead>
+              <tr>
+                <th scope="col">Criteria</th>
+                <th scope="col">TranslateHUD</th>
+                <th scope="col">Bob</th>
+                <th scope="col">Easydict</th>
+                <th scope="col">DeepL for Mac</th>
+                <th scope="col">macOS Built-in Translate</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">License</th>
+                <td>Open source (MIT)</td>
+                <td>Proprietary app with community plugins</td>
+                <td>Open source (GPLv3)</td>
+                <td>Proprietary commercial</td>
+                <td>Built into macOS</td>
+              </tr>
+              <tr>
+                <th scope="row">Pricing model</th>
+                <td>Free app; optional daily free allowance, BYOK API key, or local Ollama</td>
+                <td>14-day free trial, then one-time Bob Pro purchase; includes some built-in free services, external API costs separate</td>
+                <td>Free app; mix of free services, BYOK API keys, and local models</td>
+                <td>Free tier with monthly character cap; Pro subscription for higher limits &amp; glossaries</td>
+                <td>Free</td>
+              </tr>
+              <tr>
+                <th scope="row">Selection &amp; screenshot OCR</th>
+                <td>One shortcut adapts to selected text or screen capture; on-device OCR keeps screenshots local</td>
+                <td>Selection, screenshot, silent OCR, and Finder file OCR; extensible via OCR plugins</td>
+                <td>Selection, screenshot, and silent OCR using native macOS OCR</td>
+                <td>Shortcut-based selection and screenshot translation</td>
+                <td>Right-click Translate for selectable text; images require Live Text in Preview or Photos</td>
+              </tr>
+              <tr>
+                <th scope="row">Table layout preservation</th>
+                <td>Preserves rows, columns, empty cells, and some merged cells; wide tables scroll sideways</td>
+                <td>Primarily plain-text OCR and translation</td>
+                <td>Primarily plain-text OCR and translation</td>
+                <td>Primarily plain-text translation for screen captures</td>
+                <td>Plain text only</td>
+              </tr>
+              <tr>
+                <th scope="row">Tilted deskew &amp; QR codes</th>
+                <td>On-device deskew for eligible tilted captures; on-device screen QR code reading</td>
+                <td>Includes screenshot QR code recognition and continuous OCR</td>
+                <td>Focused on standard text and dictionary lookup</td>
+                <td>Focused on text translation</td>
+                <td>Live Text supports QR in Photos/Preview, without a dedicated capture HUD</td>
+              </tr>
+              <tr>
+                <th scope="row">LLMs &amp; local Ollama</th>
+                <td>Native OpenAI-compatible APIs (DeepSeek, OpenAI, etc.) and local Ollama preset</td>
+                <td>Built-in traditional engines and LLMs; supports Ollama and additional providers via configuration or JS plugins</td>
+                <td>Native Ollama, OpenAI-compatible APIs, and many traditional/dictionary services</td>
+                <td>DeepL neural translation engine only</td>
+                <td>Apple translation engine only (offline language packs available)</td>
+              </tr>
+              <tr>
+                <th scope="row">Where it shines</th>
+                <td>Clean reading HUD, screenshot table preservation, inline source editing, and low setup friction</td>
+                <td>Mature app, side-by-side multi-engine queries, and a large plugin ecosystem</td>
+                <td>Free open-source app combining dictionary lookups with many translation engines</td>
+                <td>Strong prose nuance for European languages, tone controls, and glossaries</td>
+                <td>Zero installation, deep OS integration, and offline packs</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="guide-note">Summary reflects public documentation and typical releases as of December 2026. Third-party pricing and plugin features may change—check each vendor’s official site for the latest details.</p>
+      </article>
+
+      <article class="guide-card">
+        <h2>Which one fits your workflow?</h2>
+        <ul>
+          <li><strong>Reading papers, PDFs, dashboards, or schedules with tables and non-selectable text</strong>: Try <strong>TranslateHUD</strong>. Table captures keep their rows and empty cells, you can fix a misread OCR word directly in the panel and retranslate, and screenshots stay on your Mac.</li>
+          <li><strong>Comparing multiple traditional engines at once or relying on a mature plugin catalog</strong>: <strong>Bob</strong> is a well-established option with broad engine and plugin support.</li>
+          <li><strong>Looking up dictionary definitions alongside multiple translation services in an open-source app</strong>: <strong>Easydict</strong> combines dictionary lookup, OCR, and Ollama in one free GPLv3 tool.</li>
+          <li><strong>Drafting or polishing European-language prose with glossaries</strong>: <strong>DeepL for Mac</strong> remains a strong choice for neural translation nuance.</li>
+          <li><strong>Occasional quick lookups without installing another app</strong>: Built-in <strong>macOS Translate</strong> is already there and works offline once language packs are downloaded.</li>
+        </ul>
+      </article>
+
+      <article class="guide-card">
+        <h2>When TranslateHUD is the right pick</h2>
+        <p>TranslateHUD is designed for people who want a single shortcut (<code>Option + W</code> by default) to handle both selected text and screen captures without leaving the current window—especially when screenshots contain tables, slightly tilted lines, or QR codes, or when you want to bring your own DeepSeek/OpenAI API key or run local Ollama models.</p>
+        <div class="guide-cta">
+          <span class="download-slot" data-download-slot data-invite="inline">
+            <span class="btn-glow">
+              <a class="button large" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.15/TranslateHUD-0.4.15.dmg">Download for macOS (v0.4.15)</a>
+            </span>
+          </span>
+          <a href="../../guides/screenshot-ocr-translation/">Screenshot OCR guide</a>
+          <a href="../../guides/byok-ollama/">API key &amp; Ollama guide</a>
+        </div>
+      </article>
+
+      <article class="guide-card" id="faq">
+        <h2>FAQ</h2>
+        <h3>How does TranslateHUD differ from Bob and Easydict?</h3>
+        <p>Bob focuses on multi-service parallel translation and a large JS plugin ecosystem, with a 14-day trial and one-time Pro purchase. Easydict is a GPLv3 open-source app with strong dictionary lookup and multi-engine aggregation. TranslateHUD is MIT-licensed and focuses on a lightweight reading HUD, table layout preservation for screenshot captures, on-device deskew and QR reading, plus a free daily allowance, OpenAI-compatible API keys, and local Ollama.</p>
+        <h3>Why use a menu-bar translator if macOS already has built-in Translate?</h3>
+        <p>Built-in macOS Translate and Live Text require no installation and support offline language packs, which is convenient for occasional lookups. However, translating non-selectable text inside images, PDFs, or app UI usually requires capturing a screenshot and opening it in Preview first. A menu-bar translator combines region capture, on-device OCR, and translation into one shortcut.</p>
+        <h3>Which Mac translator works best with DeepSeek API or local Ollama?</h3>
+        <p>Both TranslateHUD and Easydict support OpenAI-compatible endpoints and local Ollama out of the box, while Bob can integrate them via plugins or custom services. If you want screenshot table preservation, inline source editing before retranslating, and an MIT license, TranslateHUD is built for that workflow.</p>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-bar">
+      <a class="brand" href="/en/">
+        <img src="../../../assets/icon-64.png" srcset="../../../assets/icon-64.png 64w, ../../../assets/icon-128.png 128w" sizes="32px" width="32" height="32" alt="" aria-hidden="true" loading="lazy">
+        TranslateHUD
+      </a>
+      <a href="/en/">Home</a>
+      <a href="../../guides/">All guides</a>
+      <a href="../../guides/table-translation/">Table translation</a>
+      <a href="../../guides/byok-ollama/">API key / Ollama</a>
+      <a href="../../../privacy/">Privacy</a>
+      <a href="https://github.com/jisi71/TranslateHUD">GitHub</a>
+    </div>
+  </footer>
+  <script src="../../../js/analytics.js?v=0.4.15"></script>
+  <script src="../../../js/download.js?v=0.4.15"></script>
+</body>
+</html>

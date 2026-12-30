@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en" data-lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Read QR Codes on Mac Screen &amp; Straighten Tilted Captures On-Device — TranslateHUD</title>
+  <meta name="description" content="Decode on-screen QR codes locally on macOS without a phone, and automatically straighten eligible tilted text captures on your Mac before OCR translation.">
+  <meta property="og:type" content="article">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:site_name" content="TranslateHUD">
+  <meta property="og:title" content="Read QR Codes on Mac Screen &amp; Straighten Tilted Captures On-Device — TranslateHUD">
+  <meta property="og:description" content="Decode on-screen QR codes locally on macOS without a phone, and automatically straighten eligible tilted text captures on your Mac before OCR translation.">
+  <meta property="og:url" content="https://translatehud.com/en/guides/deskew-and-qr-code/">
+  <meta property="og:image" content="https://translatehud.com/assets/intro-poster-en.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Read QR Codes on Mac Screen &amp; Straighten Tilted Captures On-Device — TranslateHUD">
+  <meta name="twitter:description" content="Decode on-screen QR codes locally on macOS without a phone, and automatically straighten eligible tilted text captures on your Mac before OCR translation.">
+  <meta name="twitter:image" content="https://translatehud.com/assets/intro-poster-en.jpg">
+  <link rel="canonical" href="https://translatehud.com/en/guides/deskew-and-qr-code/">
+  <link rel="alternate" hreflang="en" href="https://translatehud.com/en/guides/deskew-and-qr-code/">
+  <link rel="alternate" hreflang="zh-Hans" href="https://translatehud.com/guides/deskew-and-qr-code/">
+  <link rel="alternate" hreflang="x-default" href="https://translatehud.com/guides/deskew-and-qr-code/">
+  <link rel="icon" href="../../../assets/icon-32.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="../../../assets/icon-180.png">
+  <link rel="stylesheet" href="../../../css/site.css?v=0.4.9">
+  <link rel="stylesheet" href="../../../css/guides.css?v=seo2">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      { "@type": "ListItem", "position": 1, "name": "TranslateHUD", "item": "https://translatehud.com/en/" },
+      { "@type": "ListItem", "position": 2, "name": "Guides", "item": "https://translatehud.com/en/guides/" },
+      { "@type": "ListItem", "position": 3, "name": "Deskew & QR codes", "item": "https://translatehud.com/en/guides/deskew-and-qr-code/" }
+    ]
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Read QR Codes on Mac Screen & Straighten Tilted Captures On-Device",
+    "description": "Decode on-screen QR codes locally on macOS without a phone, and automatically straighten eligible tilted text captures on your Mac before OCR translation.",
+    "inLanguage": "en",
+    "datePublished": "2026-12-30",
+    "dateModified": "2026-12-30",
+    "mainEntityOfPage": "https://translatehud.com/en/guides/deskew-and-qr-code/",
+    "author": { "@type": "Organization", "name": "TranslateHUD" },
+    "publisher": { "@type": "Organization", "name": "TranslateHUD", "url": "https://translatehud.com/" }
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "Does reading a QR code on my Mac screen require an internet connection or use translation quota?",
+        "acceptedAnswer": { "@type": "Answer", "text": "No. When you capture just a QR code, decoding happens completely on your Mac without calling any translation API or opening the link automatically. You can inspect the URL first, then copy it or click Open link." }
+      },
+      {
+        "@type": "Question",
+        "name": "Does TranslateHUD rotate every tilted capture automatically?",
+        "acceptedAnswer": { "@type": "Answer", "text": "TranslateHUD straightens a captured region on your Mac only when it can determine a reliable tilt angle. If the angle is uncertain, it keeps the original capture to avoid degrading OCR quality." }
+      },
+      {
+        "@type": "Question",
+        "name": "What if my capture includes both a QR code and surrounding text?",
+        "acceptedAnswer": { "@type": "Answer", "text": "To decode a QR code directly, drag the box tightly around the QR code itself so the source stays empty and the decoded value appears in the translation area. Capturing larger surrounding text runs standard OCR translation." }
+      }
+    ]
+  }
+  </script>
+</head>
+<body class="document-page guide-page">
+  <a class="skip" href="#content">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap bar">
+      <a class="brand" href="/en/">
+        <img src="../../../assets/icon-64.png" srcset="../../../assets/icon-64.png 64w, ../../../assets/icon-128.png 128w" sizes="32px" width="32" height="32" alt="" aria-hidden="true">
+        TranslateHUD
+      </a>
+      <nav class="top-nav" aria-label="Pages">
+        <a href="/en/#features">Features</a>
+        <a href="../">Guides</a>
+        <a href="../../../changelog/">Release notes</a>
+      </nav>
+      <div class="nav-actions">
+        <a class="lang-switch" href="../../../guides/deskew-and-qr-code/" data-lang-toggle aria-label="English is on. Click to switch to Chinese">中文</a>
+        <span class="download-slot" data-download-slot>
+          <span class="btn-glow">
+            <a class="button" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.15/TranslateHUD-0.4.15.dmg">Download</a>
+          </span>
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <main id="content">
+    <div class="wrap">
+      <nav aria-label="Breadcrumb">
+        <ol class="guide-breadcrumb">
+          <li><a href="/en/">Home</a></li>
+          <li><a href="../">Guides</a></li>
+          <li aria-current="page">Deskew &amp; QR codes</li>
+        </ol>
+      </nav>
+      <p class="guide-kicker">Guide · macOS 14+</p>
+      <h1>Read QR codes on your Mac screen &amp; straighten tilted captures</h1>
+      <p class="guide-lead">Whether you need to open a QR code displayed in a slide deck or read tilted lines on a photographed flyer, TranslateHUD handles both steps directly on your Mac.</p>
+
+      <article class="guide-card">
+        <h2>Decode on-screen QR codes locally</h2>
+        <p>No need to point your phone at your laptop display. Press <code>Option + W</code> (or choose Translate Screen Area from the menu bar) and drag a box around the QR code:</p>
+        <ul>
+          <li>Decoding runs locally on your Mac—nothing is uploaded and no translation quota is consumed.</li>
+          <li>The source area stays empty, and the decoded URL or text appears in the translation area.</li>
+          <li>Inspect the destination before clicking Open link, or copy the result from the panel toolbar.</li>
+        </ul>
+      </article>
+
+      <article class="guide-card">
+        <h2>Straighten tilted text before OCR</h2>
+        <p>Photographed menus, flyers, and crooked PDF scans often confuse standard OCR line order. When you capture tilted lines in TranslateHUD:</p>
+        <ol>
+          <li>Drag a screen-aligned rectangle around the lines you want to read and release.</li>
+          <li>If TranslateHUD detects a reliable tilt angle, it deskews that captured region on your Mac before running OCR.</li>
+          <li>If the angle is uncertain, it falls back to the original capture rather than forcing an inaccurate rotation.</li>
+        </ol>
+        <div class="guide-cta">
+          <span class="download-slot" data-download-slot data-invite="inline">
+            <span class="btn-glow">
+              <a class="button large" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.15/TranslateHUD-0.4.15.dmg">Download for macOS</a>
+            </span>
+          </span>
+          <a href="/en/#feature-deskew">See the deskew example</a>
+          <a href="/en/#feature-qr">See the QR example</a>
+        </div>
+      </article>
+
+      <article class="guide-card" id="faq">
+        <h2>FAQ</h2>
+        <h3>Does reading a QR code on my Mac screen require an internet connection or use translation quota?</h3>
+        <p>No. When you capture just a QR code, decoding happens completely on your Mac without calling any translation API or opening the link automatically. You can inspect the URL first, then copy it or click Open link.</p>
+        <h3>Does TranslateHUD rotate every tilted capture automatically?</h3>
+        <p>TranslateHUD straightens a captured region on your Mac only when it can determine a reliable tilt angle. If the angle is uncertain, it keeps the original capture to avoid degrading OCR quality.</p>
+        <h3>What if my capture includes both a QR code and surrounding text?</h3>
+        <p>To decode a QR code directly, drag the box tightly around the QR code itself so the source stays empty and the decoded value appears in the translation area. Capturing larger surrounding text runs standard OCR translation.</p>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-bar">
+      <a class="brand" href="/en/">
+        <img src="../../../assets/icon-64.png" srcset="../../../assets/icon-64.png 64w, ../../../assets/icon-128.png 128w" sizes="32px" width="32" height="32" alt="" aria-hidden="true" loading="lazy">
+        TranslateHUD
+      </a>
+      <a href="/en/">Home</a>
+      <a href="../">All guides</a>
+      <a href="../screenshot-ocr-translation/">Screenshot OCR</a>
+      <a href="../table-translation/">Table translation</a>
+      <a href="../../compare/mac-translators/">Compare</a>
+      <a href="../../../privacy/">Privacy</a>
+    </div>
+  </footer>
+  <script src="../../../js/analytics.js?v=0.4.15"></script>
+  <script src="../../../js/download.js?v=0.4.15"></script>
+</body>
+</html>

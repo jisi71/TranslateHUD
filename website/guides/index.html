@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-lang="zh">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>使用指南与对比 — TranslateHUD macOS 翻译工具</title>
+  <meta name="description" content="TranslateHUD 全部使用指南与对比：Mac 截图 OCR 翻译、表格截图保留行列、自备 DeepSeek/OpenAI API Key 与本地 Ollama、倾斜校正与二维码识别，以及 Mac 翻译软件对比。">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="TranslateHUD">
+  <meta property="og:title" content="使用指南与对比 — TranslateHUD macOS 翻译工具">
+  <meta property="og:description" content="TranslateHUD 全部使用指南与对比：Mac 截图 OCR 翻译、表格截图保留行列、自备 DeepSeek/OpenAI API Key 与本地 Ollama、倾斜校正与二维码识别，以及 Mac 翻译软件对比。">
+  <meta property="og:url" content="https://translatehud.com/guides/">
+  <meta property="og:image" content="https://translatehud.com/assets/intro-poster.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="使用指南与对比 — TranslateHUD macOS 翻译工具">
+  <meta name="twitter:description" content="TranslateHUD 全部使用指南与对比：Mac 截图 OCR 翻译、表格截图保留行列、自备 DeepSeek/OpenAI API Key 与本地 Ollama、倾斜校正与二维码识别，以及 Mac 翻译软件对比。">
+  <meta name="twitter:image" content="https://translatehud.com/assets/intro-poster.jpg">
+  <link rel="canonical" href="https://translatehud.com/guides/">
+  <link rel="alternate" hreflang="zh-Hans" href="https://translatehud.com/guides/">
+  <link rel="alternate" hreflang="en" href="https://translatehud.com/en/guides/">
+  <link rel="alternate" hreflang="x-default" href="https://translatehud.com/guides/">
+  <link rel="icon" href="../assets/icon-32.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="../assets/icon-180.png">
+  <link rel="stylesheet" href="../css/site.css?v=0.4.9">
+  <link rel="stylesheet" href="../css/guides.css?v=seo2">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      { "@type": "ListItem", "position": 1, "name": "TranslateHUD", "item": "https://translatehud.com/" },
+      { "@type": "ListItem", "position": 2, "name": "使用指南", "item": "https://translatehud.com/guides/" }
+    ]
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    "name": "TranslateHUD 使用指南与对比",
+    "description": "macOS 划词翻译、截图 OCR、表格保留、自备 API Key / 本地 Ollama、倾斜校正与二维码识别指南，以及主流 Mac 翻译软件对比。",
+    "url": "https://translatehud.com/guides/",
+    "inLanguage": "zh-Hans",
+    "isPartOf": { "@id": "https://translatehud.com/#website" }
+  }
+  </script>
+</head>
+<body class="document-page guide-page">
+  <a class="skip" href="#content">跳到内容</a>
+  <header class="site-header">
+    <div class="wrap bar">
+      <a class="brand" href="/">
+        <img src="../assets/icon-64.png" srcset="../assets/icon-64.png 64w, ../assets/icon-128.png 128w" sizes="32px" width="32" height="32" alt="" aria-hidden="true">
+        TranslateHUD
+      </a>
+      <nav class="top-nav" aria-label="页面">
+        <a href="/#features">功能</a>
+        <a href="/guides/" aria-current="page">使用指南</a>
+        <a href="../changelog/">更新说明</a>
+      </nav>
+      <div class="nav-actions">
+        <a class="lang-switch" href="../en/guides/" data-lang-toggle aria-label="当前是中文，点按切换到英文">English</a>
+        <span class="download-slot" data-download-slot>
+          <span class="btn-glow">
+            <a class="button" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.15/TranslateHUD-0.4.15.dmg">下载</a>
+          </span>
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <main id="content">
+    <div class="wrap">
+      <nav aria-label="面包屑">
+        <ol class="guide-breadcrumb">
+          <li><a href="/">首页</a></li>
+          <li aria-current="page">使用指南</li>
+        </ol>
+      </nav>
+      <p class="guide-kicker">TranslateHUD 文档 · macOS 14+</p>
+      <h1>使用指南与软件对比</h1>
+      <p class="guide-lead">按场景查看 TranslateHUD 在 macOS 上的截图 OCR、表格保留、模型配置与离线二维码识别，也可以直接对照几款常见的 Mac 翻译工具。</p>
+
+      <div class="guide-grid">
+        <a class="guide-link-card" href="../compare/mac-translators/">
+          <span class="guide-link-tag">横向对比</span>
+          <h2>Mac 菜单栏翻译软件对比</h2>
+          <p>客观对照 TranslateHUD、Bob、Easydict、DeepL 与 macOS 系统翻译的开源方式、截图 OCR、表格保留与本地模型能力。</p>
+          <span class="guide-link-more">阅读对比 →</span>
+        </a>
+        <a class="guide-link-card" href="screenshot-ocr-translation/">
+          <span class="guide-link-tag">截图识别</span>
+          <h2>Mac 截图 OCR 与图片/PDF 翻译</h2>
+          <p>处理图片、扫描 PDF、飞书大图与无法选中的界面文字：本机 OCR 识别，不上传整张截图，支持浮窗直接改字重译。</p>
+          <span class="guide-link-more">阅读指南 →</span>
+        </a>
+        <a class="guide-link-card" href="table-translation/">
+          <span class="guide-link-tag">表格场景</span>
+          <h2>在 Mac 上截图翻译表格并保留行列</h2>
+          <p>框选课程表、日程或财报表格后保留行列、空格与部分合并单元格，宽表支持在浮窗里横向滚动。</p>
+          <span class="guide-link-more">阅读指南 →</span>
+        </a>
+        <a class="guide-link-card" href="byok-ollama/">
+          <span class="guide-link-tag">模型与隐私</span>
+          <h2>用自己的 API Key 或本地 Ollama 翻译</h2>
+          <p>接入 DeepSeek、OpenAI 等兼容接口或本机 Ollama（默认 <code>localhost:11434/v1</code>），自备 Key 时正文直连服务商。</p>
+          <span class="guide-link-more">阅读指南 →</span>
+        </a>
+        <a class="guide-link-card" href="deskew-and-qr-code/">
+          <span class="guide-link-tag">本机处理</span>
+          <h2>倾斜截图校正与屏幕二维码识别</h2>
+          <p>框选歪斜文字时先在本机转正再识别；单独框选屏幕上的二维码时直接在本机解码，可复制或主动打开链接。</p>
+          <span class="guide-link-more">阅读指南 →</span>
+        </a>
+      </div>
+
+      <article class="guide-card">
+        <h2>准备在 Mac 上试一试？</h2>
+        <p>TranslateHUD 为 MIT 开源软件，当前公证版本为 v0.4.15（构建 25），支持 macOS 14 及以上系统的 Apple 芯片与 Intel Mac。</p>
+        <div class="guide-cta">
+          <span class="download-slot" data-download-slot data-invite="inline">
+            <span class="btn-glow">
+              <a class="button large" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.15/TranslateHUD-0.4.15.dmg">下载 macOS 版</a>
+            </span>
+          </span>
+          <a href="/#install">查看安装与权限设置</a>
+          <a href="../privacy/">阅读隐私声明</a>
+        </div>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-bar">
+      <a class="brand" href="/">
+        <img src="../assets/icon-64.png" srcset="../assets/icon-64.png 64w, ../assets/icon-128.png 128w" sizes="32px" width="32" height="32" alt="" aria-hidden="true" loading="lazy">
+        TranslateHUD
+      </a>
+      <a href="/">回到首页</a>
+      <a href="../compare/mac-translators/">软件对比</a>
+      <a href="../changelog/">更新说明</a>
+      <a href="../privacy/">隐私声明</a>
+      <a href="https://github.com/jisi71/TranslateHUD">GitHub</a>
+    </div>
+  </footer>
+  <script src="../js/analytics.js?v=0.4.15"></script>
+  <script src="../js/download.js?v=0.4.15"></script>
+</body>
+</html>

@@ -3,20 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>TranslateHUD — menu-bar translation for macOS</title>
+  <title>TranslateHUD — macOS Screenshot &amp; Selection Translator (OCR, Tables, Ollama)</title>
   <meta
     name="description"
-    content="TranslateHUD is a macOS menu-bar translator. Select text or drag a screen region and read the translation in a floating panel. Edit source and translated text in the panel, correct eligible tilted captures, and read QR codes. Phone or email accounts can redeem trial credit once with an invite code. Supports OpenAI-compatible APIs (such as DeepSeek and OpenAI; local Ollama works too).">
+    content="Native macOS menu-bar translator for selected text and screen captures. On-device OCR preserves table rows, deskews tilted text, reads QR codes, and works with DeepSeek, OpenAI APIs, or local Ollama.">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="en_US">
   <meta property="og:site_name" content="TranslateHUD">
-  <meta property="og:title" content="TranslateHUD — menu-bar translation for macOS">
-  <meta property="og:description" content="TranslateHUD is a macOS menu-bar translator. Select text or drag a screen region and read the translation in a floating panel. Edit source and translated text in the panel, correct eligible tilted captures, and read QR codes. Phone or email accounts can redeem trial credit once with an invite code. Supports OpenAI-compatible APIs (such as DeepSeek and OpenAI; local Ollama works too).">
+  <meta property="og:title" content="TranslateHUD — macOS Screenshot &amp; Selection Translator (OCR, Tables, Ollama)">
+  <meta property="og:description" content="Native macOS menu-bar translator for selected text and screen captures. On-device OCR preserves table rows, deskews tilted text, reads QR codes, and works with DeepSeek, OpenAI APIs, or local Ollama.">
   <meta property="og:url" content="https://translatehud.com/en/">
   <meta property="og:image" content="https://translatehud.com/assets/intro-poster-en.jpg">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="TranslateHUD — menu-bar translation for macOS">
-  <meta name="twitter:description" content="TranslateHUD is a macOS menu-bar translator. Select text or drag a screen region and read the translation in a floating panel. Edit source and translated text in the panel, correct eligible tilted captures, and read QR codes. Phone or email accounts can redeem trial credit once with an invite code. Supports OpenAI-compatible APIs (such as DeepSeek and OpenAI; local Ollama works too).">
+  <meta name="twitter:title" content="TranslateHUD — macOS Screenshot &amp; Selection Translator (OCR, Tables, Ollama)">
+  <meta name="twitter:description" content="Native macOS menu-bar translator for selected text and screen captures. On-device OCR preserves table rows, deskews tilted text, reads QR codes, and works with DeepSeek, OpenAI APIs, or local Ollama.">
   <meta name="twitter:image" content="https://translatehud.com/assets/intro-poster-en.jpg">
   <link rel="canonical" href="https://translatehud.com/en/">
   <link rel="alternate" hreflang="en" href="https://translatehud.com/en/">
@@ -46,6 +46,7 @@
     "sameAs": [
       "https://github.com/jisi71/TranslateHUD",
       "https://macnative.io/apps/translatehud",
+      "https://macapp.directory/apps/translatehud",
       "https://alternativeto.net/software/translatehud/"
     ]
   }
@@ -57,11 +58,22 @@
     "name": "TranslateHUD",
     "applicationCategory": "UtilitiesApplication",
     "operatingSystem": "macOS 14.0+",
+    "softwareRequirements": "macOS 14.0 or later (Apple silicon and Intel)",
     "softwareVersion": "0.4.15",
+    "inLanguage": ["en", "zh-Hans"],
+    "license": "https://opensource.org/licenses/MIT",
     "url": "https://translatehud.com/en/",
     "downloadUrl": "https://github.com/jisi71/TranslateHUD/releases/download/v0.4.15/TranslateHUD-0.4.15.dmg",
     "screenshot": "https://translatehud.com/assets/intro-poster-en.jpg",
-    "description": "macOS menu-bar translator for selected text, screen captures, table layout preservation, tilted text deskew, and QR codes. Supports free daily allowance, OpenAI-compatible APIs, and local Ollama.",
+    "description": "Native macOS menu-bar translator for selected text, on-device OCR screen captures, table layout preservation, tilted text deskew, and QR codes. Supports free daily allowance, OpenAI-compatible APIs, and local Ollama.",
+    "featureList": [
+      "Global shortcut selection translation in a floating HUD",
+      "On-device OCR screenshot translation without uploading the full image",
+      "Table layout preservation for rows, columns, empty cells, and some merged cells",
+      "On-device tilted capture deskew and QR code recognition",
+      "Editable source and translation panel with read-aloud and term notes",
+      "Daily free allowance, OpenAI-compatible API keys, and local Ollama support"
+    ],
     "offers": {
       "@type": "Offer",
       "price": "0",
@@ -76,8 +88,24 @@
     "sameAs": [
       "https://github.com/jisi71/TranslateHUD",
       "https://macnative.io/apps/translatehud",
+      "https://macapp.directory/apps/translatehud",
       "https://alternativeto.net/software/translatehud/"
     ]
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "VideoObject",
+    "name": "TranslateHUD for macOS walkthrough: selection, screenshot OCR, tables, and QR codes",
+    "description": "36-second walkthrough showing TranslateHUD on macOS for selected text translation, on-device screenshot OCR and deskew, table layout preservation, inline editing, and QR code recognition.",
+    "thumbnailUrl": "https://translatehud.com/assets/intro-poster-en.jpg",
+    "contentUrl": "https://translatehud.com/assets/intro-walkthrough-en.mp4",
+    "embedUrl": "https://translatehud.com/en/#video",
+    "uploadDate": "2026-11-18T00:00:00+08:00",
+    "duration": "PT36S",
+    "inLanguage": "en",
+    "publisher": { "@id": "https://translatehud.com/#organization" }
   }
   </script>
   <script type="application/ld+json">
@@ -972,8 +1000,12 @@
         </details>
       </div>
       <p class="faq-guides">
-        <a href="guides/table-translation/">Table screenshot translation guide</a>
-        <a href="guides/byok-ollama/">Bring your own API key or local Ollama</a>
+        <a href="guides/">All guides</a>
+        <a href="compare/mac-translators/">Compare Mac translators</a>
+        <a href="guides/screenshot-ocr-translation/">Screenshot OCR translation</a>
+        <a href="guides/table-translation/">Table translation</a>
+        <a href="guides/byok-ollama/">API key / Ollama</a>
+        <a href="guides/deskew-and-qr-code/">Deskew &amp; QR codes</a>
       </p>
     </section>
   </main>
@@ -998,8 +1030,8 @@
       </a>
       <a href="https://github.com/jisi71/TranslateHUD">GitHub</a>
       <a href="#faq">FAQ</a>
-      <a href="guides/table-translation/">Table translation</a>
-      <a href="guides/byok-ollama/">API key / Ollama</a>
+      <a href="guides/">Guides</a>
+      <a href="compare/mac-translators/">Compare</a>
       <a href="#help-answers">Help</a>
       <a href="../privacy/">Privacy</a>
       <a href="mailto:translatehud@agent.qq.com">Feedback</a>

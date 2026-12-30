@@ -43,6 +43,47 @@ function main() {
   console.log(`  3. 点击下载 DMG:          ${f.downloadSessions} 会话 (${f.downloadClicks} 次)  -> 转化率 ${f.sessionDownloadRate}%`)
   console.log(`  4. 复制邀请码:            ${f.inviteCopySessions} 会话 (${f.inviteCopies} 次)\n`)
 
+  if (data.macosFunnel) {
+    const mf = data.macosFunnel
+    console.log('【纯 macOS 访客漏斗（剔除非 Mac 爬虫）】')
+    console.log(`  1. macOS 独立会话:        ${mf.uniqueSessions}  (PV: ${mf.pageViews})`)
+    console.log(`  2. 播放演示视频:          ${mf.videoPlaySessions} 会话 (${mf.videoPlays} 次)`)
+    console.log(`  3. 点击下载 DMG:          ${mf.downloadSessions} 会话 (${mf.downloadClicks} 次)  -> 转化率 ${mf.sessionDownloadRate}%`)
+    console.log(`  4. 复制邀请码:            ${mf.inviteCopySessions} 会话 (${mf.inviteCopies} 次)\n`)
+  }
+
+  if (Array.isArray(data.byPage)) {
+    console.log('【按落地页拆分 (byPage)】')
+    if (!data.byPage.length) {
+      console.log('  (无数据)')
+    } else {
+      console.log('  页面路径                                  | 会话 | PV  | Mac会话 | 下载 | 转化率')
+      console.log('  ------------------------------------------|------|-----|---------|------|-------')
+      for (const row of data.byPage) {
+        console.log(
+          `  ${String(row.page).padEnd(41)} | ${String(row.sessions).padStart(4)} | ${String(row.pageViews).padStart(3)} | ${String(row.macosSessions).padStart(7)} | ${String(row.downloadSessions).padStart(4)} | ${String(row.sessionDownloadRate + '%').padStart(6)}`
+        )
+      }
+    }
+    console.log('')
+  }
+
+  if (Array.isArray(data.bySearchLanding)) {
+    console.log('【搜索引擎 / AI 搜索着陆页 (bySearchLanding)】')
+    if (!data.bySearchLanding.length) {
+      console.log('  (无数据)')
+    } else {
+      console.log('  引擎        | 落地页                                    | PV  | 会话 | Mac会话')
+      console.log('  ------------|-------------------------------------------|-----|------|--------')
+      for (const row of data.bySearchLanding) {
+        console.log(
+          `  ${String(row.engine).padEnd(11)} | ${String(row.page).padEnd(41)} | ${String(row.pageViews).padStart(3)} | ${String(row.sessions).padStart(4)} | ${String(row.macosSessions).padStart(7)}`
+        )
+      }
+    }
+    console.log('')
+  }
+
   console.log('【来源分布 (page_view)】')
   console.log(formatMap(data.breakdowns.source))
   console.log('\n【设备分布 (page_view)】')

@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en" data-lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Screenshot OCR Translator for Mac: Translate Text in Images &amp; PDFs On-Device — TranslateHUD</title>
+  <meta name="description" content="Translate non-selectable text from images, scanned PDFs, and app UIs on macOS with TranslateHUD. On-device OCR keeps screenshots local, with inline editing and table layout preservation.">
+  <meta property="og:type" content="article">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:site_name" content="TranslateHUD">
+  <meta property="og:title" content="Screenshot OCR Translator for Mac: Translate Text in Images &amp; PDFs On-Device — TranslateHUD">
+  <meta property="og:description" content="Translate non-selectable text from images, scanned PDFs, and app UIs on macOS with TranslateHUD. On-device OCR keeps screenshots local, with inline editing and table layout preservation.">
+  <meta property="og:url" content="https://translatehud.com/en/guides/screenshot-ocr-translation/">
+  <meta property="og:image" content="https://translatehud.com/assets/intro-poster-en.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Screenshot OCR Translator for Mac: Translate Text in Images &amp; PDFs On-Device — TranslateHUD">
+  <meta name="twitter:description" content="Translate non-selectable text from images, scanned PDFs, and app UIs on macOS with TranslateHUD. On-device OCR keeps screenshots local, with inline editing and table layout preservation.">
+  <meta name="twitter:image" content="https://translatehud.com/assets/intro-poster-en.jpg">
+  <link rel="canonical" href="https://translatehud.com/en/guides/screenshot-ocr-translation/">
+  <link rel="alternate" hreflang="en" href="https://translatehud.com/en/guides/screenshot-ocr-translation/">
+  <link rel="alternate" hreflang="zh-Hans" href="https://translatehud.com/guides/screenshot-ocr-translation/">
+  <link rel="alternate" hreflang="x-default" href="https://translatehud.com/guides/screenshot-ocr-translation/">
+  <link rel="icon" href="../../../assets/icon-32.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="../../../assets/icon-180.png">
+  <link rel="stylesheet" href="../../../css/site.css?v=0.4.9">
+  <link rel="stylesheet" href="../../../css/guides.css?v=seo2">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      { "@type": "ListItem", "position": 1, "name": "TranslateHUD", "item": "https://translatehud.com/en/" },
+      { "@type": "ListItem", "position": 2, "name": "Guides", "item": "https://translatehud.com/en/guides/" },
+      { "@type": "ListItem", "position": 3, "name": "Screenshot OCR translation", "item": "https://translatehud.com/en/guides/screenshot-ocr-translation/" }
+    ]
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Screenshot OCR Translator for Mac: Translate Text in Images & PDFs On-Device",
+    "description": "Translate non-selectable text from images, scanned PDFs, and app UIs on macOS with TranslateHUD. On-device OCR keeps screenshots local, with inline editing and table layout preservation.",
+    "inLanguage": "en",
+    "datePublished": "2026-12-30",
+    "dateModified": "2026-12-30",
+    "mainEntityOfPage": "https://translatehud.com/en/guides/screenshot-ocr-translation/",
+    "author": { "@type": "Organization", "name": "TranslateHUD" },
+    "publisher": { "@type": "Organization", "name": "TranslateHUD", "url": "https://translatehud.com/" }
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "Does TranslateHUD upload my screenshot when translating text in an image?",
+        "acceptedAnswer": { "@type": "Answer", "text": "The normal translation flow does not upload the full screenshot. Your Mac runs on-device OCR first and sends only the recognized text to your chosen translation provider. With your own API key, text goes directly to that provider; with local Ollama, everything stays on your Mac." }
+      },
+      {
+        "@type": "Question",
+        "name": "How does one shortcut handle both selected text and screenshots?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Option + W checks whether the frontmost app has a readable text selection. If text is selected, it translates that selection directly. If nothing is selected—or you are viewing an image, scanned PDF, or non-selectable UI—the same shortcut starts a screen capture." }
+      },
+      {
+        "@type": "Question",
+        "name": "What if on-device OCR misreads a character?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Both the source and translation in the floating panel are editable. Fix the character in the source field and click Retranslate in the toolbar, or open the captured image preview to compare against the original." }
+      }
+    ]
+  }
+  </script>
+</head>
+<body class="document-page guide-page">
+  <a class="skip" href="#content">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap bar">
+      <a class="brand" href="/en/">
+        <img src="../../../assets/icon-64.png" srcset="../../../assets/icon-64.png 64w, ../../../assets/icon-128.png 128w" sizes="32px" width="32" height="32" alt="" aria-hidden="true">
+        TranslateHUD
+      </a>
+      <nav class="top-nav" aria-label="Pages">
+        <a href="/en/#features">Features</a>
+        <a href="../">Guides</a>
+        <a href="../../../changelog/">Release notes</a>
+      </nav>
+      <div class="nav-actions">
+        <a class="lang-switch" href="../../../guides/screenshot-ocr-translation/" data-lang-toggle aria-label="English is on. Click to switch to Chinese">中文</a>
+        <span class="download-slot" data-download-slot>
+          <span class="btn-glow">
+            <a class="button" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.15/TranslateHUD-0.4.15.dmg">Download</a>
+          </span>
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <main id="content">
+    <div class="wrap">
+      <nav aria-label="Breadcrumb">
+        <ol class="guide-breadcrumb">
+          <li><a href="/en/">Home</a></li>
+          <li><a href="../">Guides</a></li>
+          <li aria-current="page">Screenshot OCR translation</li>
+        </ol>
+      </nav>
+      <p class="guide-kicker">Guide · macOS 14+</p>
+      <h1>Translate text in images &amp; PDFs on Mac with on-device OCR</h1>
+      <p class="guide-lead">When text is locked inside a scanned PDF, slide deck, image viewer, video frame, or app dialog, drag a capture box with TranslateHUD. Your Mac recognizes the text locally and streams the translation into a floating panel.</p>
+
+      <article class="guide-card">
+        <h2>One shortcut for selection and screen capture</h2>
+        <p>By default, TranslateHUD binds both workflows to <code>Option + W</code>:</p>
+        <ul>
+          <li>If the frontmost app has selected text, pressing <code>Option + W</code> translates that selection right away.</li>
+          <li>If nothing is selected—or the focus is on an image, scanned PDF, or non-selectable UI element—the same shortcut starts a screen capture.</li>
+          <li>Prefer separate hotkeys? You can assign dedicated shortcuts for selection and screenshot translation in Settings, or choose Translate Screen Area from the menu bar.</li>
+        </ul>
+      </article>
+
+      <article class="guide-card">
+        <h2>How it works in 4 steps</h2>
+        <ol>
+          <li>Install the notarized TranslateHUD 0.4.15 build for macOS 14+ (Apple silicon &amp; Intel).</li>
+          <li>Grant permission in System Settings → Privacy &amp; Security → Screen &amp; System Audio Recording. If capture does not start right after toggling it on, quit and reopen TranslateHUD.</li>
+          <li>Press <code>Option + W</code>, drag a selection box around the words in an image or PDF, and release.</li>
+          <li>Your Mac runs local OCR (straightening eligible tilted captures first), then sends only the recognized text to your chosen translation backend.</li>
+        </ol>
+      </article>
+
+      <article class="guide-card">
+        <h2>Fixing OCR typos &amp; keeping screenshots private</h2>
+        <ul>
+          <li><strong>Edit in place</strong>: Stylized fonts or low-contrast images can occasionally produce a wrong character (for example, <code>8</code> instead of <code>B</code>). Edit the source right inside the floating panel and click Retranslate—no need to recapture.</li>
+          <li><strong>Inspect the capture</strong>: Use the photo button in the panel toolbar to check the original capture alongside the recognized text.</li>
+          <li><strong>Screenshots stay on your Mac</strong>: Normal screenshot translation sends only extracted text, never the full image. See the <a href="../../../privacy/">privacy statement</a>.</li>
+          <li><strong>Structured captures</strong>: Captured tables preserve rows and columns (see <a href="../table-translation/">table translation guide</a>), and standalone QR codes are decoded locally (see <a href="../deskew-and-qr-code/">deskew &amp; QR guide</a>).</li>
+        </ul>
+        <div class="guide-cta">
+          <span class="download-slot" data-download-slot data-invite="inline">
+            <span class="btn-glow">
+              <a class="button large" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.15/TranslateHUD-0.4.15.dmg">Download for macOS</a>
+            </span>
+          </span>
+          <a href="../../compare/mac-translators/">Compare Mac translators</a>
+        </div>
+      </article>
+
+      <article class="guide-card" id="faq">
+        <h2>FAQ</h2>
+        <h3>Does TranslateHUD upload my screenshot when translating text in an image?</h3>
+        <p>The normal translation flow does not upload the full screenshot. Your Mac runs on-device OCR first and sends only the recognized text to your chosen translation provider. With your own API key, text goes directly to that provider; with local Ollama, everything stays on your Mac.</p>
+        <h3>How does one shortcut handle both selected text and screenshots?</h3>
+        <p>Option + W checks whether the frontmost app has a readable text selection. If text is selected, it translates that selection directly. If nothing is selected—or you are viewing an image, scanned PDF, or non-selectable UI—the same shortcut starts a screen capture.</p>
+        <h3>What if on-device OCR misreads a character?</h3>
+        <p>Both the source and translation in the floating panel are editable. Fix the character in the source field and click Retranslate in the toolbar, or open the captured image preview to compare against the original.</p>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-bar">
+      <a class="brand" href="/en/">
+        <img src="../../../assets/icon-64.png" srcset="../../../assets/icon-64.png 64w, ../../../assets/icon-128.png 128w" sizes="32px" width="32" height="32" alt="" aria-hidden="true" loading="lazy">
+        TranslateHUD
+      </a>
+      <a href="/en/">Home</a>
+      <a href="../">All guides</a>
+      <a href="../table-translation/">Table translation</a>
+      <a href="../deskew-and-qr-code/">Deskew &amp; QR codes</a>
+      <a href="../../compare/mac-translators/">Compare</a>
+      <a href="../../../privacy/">Privacy</a>
+    </div>
+  </footer>
+  <script src="../../../js/analytics.js?v=0.4.15"></script>
+  <script src="../../../js/download.js?v=0.4.15"></script>
+</body>
+</html>

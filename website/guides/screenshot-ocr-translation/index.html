@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-lang="zh">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mac 截图翻译与图片/PDF 本机 OCR 文字识别 — TranslateHUD</title>
+  <meta name="description" content="在 macOS 上用 TranslateHUD 一键框选图片、扫描 PDF 或无法复制的界面文字：本机 OCR 识别不上传整张原图，支持浮窗编辑重译、流式输出与表格保留。">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="TranslateHUD">
+  <meta property="og:title" content="Mac 截图翻译与图片/PDF 本机 OCR 文字识别 — TranslateHUD">
+  <meta property="og:description" content="在 macOS 上用 TranslateHUD 一键框选图片、扫描 PDF 或无法复制的界面文字：本机 OCR 识别不上传整张原图，支持浮窗编辑重译、流式输出与表格保留。">
+  <meta property="og:url" content="https://translatehud.com/guides/screenshot-ocr-translation/">
+  <meta property="og:image" content="https://translatehud.com/assets/intro-poster.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Mac 截图翻译与图片/PDF 本机 OCR 文字识别 — TranslateHUD">
+  <meta name="twitter:description" content="在 macOS 上用 TranslateHUD 一键框选图片、扫描 PDF 或无法复制的界面文字：本机 OCR 识别不上传整张原图，支持浮窗编辑重译、流式输出与表格保留。">
+  <meta name="twitter:image" content="https://translatehud.com/assets/intro-poster.jpg">
+  <link rel="canonical" href="https://translatehud.com/guides/screenshot-ocr-translation/">
+  <link rel="alternate" hreflang="zh-Hans" href="https://translatehud.com/guides/screenshot-ocr-translation/">
+  <link rel="alternate" hreflang="en" href="https://translatehud.com/en/guides/screenshot-ocr-translation/">
+  <link rel="alternate" hreflang="x-default" href="https://translatehud.com/guides/screenshot-ocr-translation/">
+  <link rel="icon" href="../../assets/icon-32.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="../../assets/icon-180.png">
+  <link rel="stylesheet" href="../../css/site.css?v=0.4.9">
+  <link rel="stylesheet" href="../../css/guides.css?v=seo2">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      { "@type": "ListItem", "position": 1, "name": "TranslateHUD", "item": "https://translatehud.com/" },
+      { "@type": "ListItem", "position": 2, "name": "使用指南", "item": "https://translatehud.com/guides/" },
+      { "@type": "ListItem", "position": 3, "name": "截图 OCR 翻译", "item": "https://translatehud.com/guides/screenshot-ocr-translation/" }
+    ]
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Mac 截图翻译与图片/PDF 本机 OCR 文字识别",
+    "description": "在 macOS 上用 TranslateHUD 一键框选图片、扫描 PDF 或无法复制的界面文字：本机 OCR 识别不上传整张原图，支持浮窗编辑重译、流式输出与表格保留。",
+    "inLanguage": "zh-Hans",
+    "datePublished": "2026-12-30",
+    "dateModified": "2026-12-30",
+    "mainEntityOfPage": "https://translatehud.com/guides/screenshot-ocr-translation/",
+    "author": { "@type": "Organization", "name": "TranslateHUD" },
+    "publisher": { "@type": "Organization", "name": "TranslateHUD", "url": "https://translatehud.com/" }
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "Mac 截图翻译会把图片上传到服务器吗？",
+        "acceptedAnswer": { "@type": "Answer", "text": "不会按正常流程上传整张截图。TranslateHUD 先在 Mac 本机用系统文字识别提取文本，再把文字发送给你选择的翻译服务。自备 API Key 时正文直连服务商；使用本地 Ollama 时全程留在 Mac 本机。" }
+      },
+      {
+        "@type": "Question",
+        "name": "在飞书、PDF 或视频画面里按快捷键为什么有时没选中文字？",
+        "acceptedAnswer": { "@type": "Answer", "text": "默认快捷键 Option + W 会自动判断当前应用是否存在可读文本选区。遇到图片查看器、扫描 PDF 或没有文本选区时，按同一个快捷键会直接进入截图框选模式，无需切快捷键。" }
+      },
+      {
+        "@type": "Question",
+        "name": "OCR 识别错了一个字怎么修正？",
+        "acceptedAnswer": { "@type": "Answer", "text": "浮窗里原文和译文都可以直接编辑。点一下原文改掉错字，再点底栏的「重新翻译」即可；也可以展开查看刚才截取的原图做对照。" }
+      }
+    ]
+  }
+  </script>
+</head>
+<body class="document-page guide-page">
+  <a class="skip" href="#content">跳到内容</a>
+  <header class="site-header">
+    <div class="wrap bar">
+      <a class="brand" href="/">
+        <img src="../../assets/icon-64.png" srcset="../../assets/icon-64.png 64w, ../../assets/icon-128.png 128w" sizes="32px" width="32" height="32" alt="" aria-hidden="true">
+        TranslateHUD
+      </a>
+      <nav class="top-nav" aria-label="页面">
+        <a href="/#features">功能</a>
+        <a href="../">使用指南</a>
+        <a href="../../changelog/">更新说明</a>
+      </nav>
+      <div class="nav-actions">
+        <a class="lang-switch" href="../../en/guides/screenshot-ocr-translation/" data-lang-toggle aria-label="当前是中文，点按切换到英文">English</a>
+        <span class="download-slot" data-download-slot>
+          <span class="btn-glow">
+            <a class="button" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.15/TranslateHUD-0.4.15.dmg">下载</a>
+          </span>
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <main id="content">
+    <div class="wrap">
+      <nav aria-label="面包屑">
+        <ol class="guide-breadcrumb">
+          <li><a href="/">首页</a></li>
+          <li><a href="../">使用指南</a></li>
+          <li aria-current="page">截图 OCR 翻译</li>
+        </ol>
+      </nav>
+      <p class="guide-kicker">使用指南 · macOS 14+</p>
+      <h1>Mac 截图翻译与图片 / PDF 本机 OCR</h1>
+      <p class="guide-lead">遇到扫描版 PDF、设计稿、软件弹窗、视频字幕或飞书里的图片文字，无法鼠标划选时，用 TranslateHUD 框选屏幕即可在本机识别并译出，整张截图不离开你的 Mac。</p>
+
+      <article class="guide-card">
+        <h2>同一快捷键，自动区分划词和截图</h2>
+        <p>TranslateHUD 默认把划词翻译和截图翻译放在同一个快捷键 <code>Option + W</code> 上：</p>
+        <ul>
+          <li>当前窗口里有选中的文字时，直接走划词翻译，浮窗流式展示译文。</li>
+          <li>没有选中文字，或在飞书大图、图片预览、视频画面等无文本选区的场景下，按 <code>Option + W</code> 会直接拉出截图选框。</li>
+          <li>如果你习惯分开操作，也可以在「设置」中为划词和截图分别指定不同快捷键，或从菜单栏点击「截取屏幕区域翻译」。</li>
+        </ul>
+      </article>
+
+      <article class="guide-card">
+        <h2>4 步完成一次截图 OCR 翻译</h2>
+        <ol>
+          <li>安装公证版 TranslateHUD 0.4.15（支持 macOS 14 及以上的 Apple 芯片与 Intel Mac）。</li>
+          <li>在「系统设置 → 隐私与安全性 → 录屏与系统录音」中允许 TranslateHUD。授权后若无法截屏，退出并重开应用即可。</li>
+          <li>按下 <code>Option + W</code>，拖动蓝色选框圈住图片、PDF 段落或软件界面上的文字并松手。</li>
+          <li>Mac 在本机完成 OCR 文字识别（若检测到可靠倾斜角度会先转正），随后把纯文本发给选定的模型服务并展示在浮窗中。</li>
+        </ol>
+      </article>
+
+      <article class="guide-card">
+        <h2>识别有误时的纠错与隐私边界</h2>
+        <ul>
+          <li><strong>浮窗内直接编辑</strong>：复杂字体、低对比度截图偶尔会识别错字符（例如把 <code>B</code> 认成 <code>8</code>）。在浮窗里直接改好原文，点底栏「重新翻译」即可，无需重新截屏。</li>
+          <li><strong>对照原图</strong>：点击底栏的查看截图按钮，可展开原截图核对识别内容。</li>
+          <li><strong>不上传整张原图</strong>：正常翻译流程只发送本机识别出的纯文本，整张截图留在本机。详见 <a href="../../privacy/">隐私声明</a>。</li>
+          <li><strong>特殊内容自动适配</strong>：如果框选区域是表格，会尽量保留行列结构（见 <a href="../table-translation/">表格截图翻译指南</a>）；如果只框住了二维码，则直接在本机解码（见 <a href="../deskew-and-qr-code/">倾斜校正与二维码指南</a>）。</li>
+        </ul>
+        <div class="guide-cta">
+          <span class="download-slot" data-download-slot data-invite="inline">
+            <span class="btn-glow">
+              <a class="button large" data-download href="https://github.com/jisi71/TranslateHUD/releases/download/v0.4.15/TranslateHUD-0.4.15.dmg">下载 macOS 版</a>
+            </span>
+          </span>
+          <a href="../../compare/mac-translators/">对比其他 Mac 翻译工具</a>
+        </div>
+      </article>
+
+      <article class="guide-card" id="faq">
+        <h2>常见问题</h2>
+        <h3>Mac 截图翻译会把图片上传到服务器吗？</h3>
+        <p>不会按正常流程上传整张截图。TranslateHUD 先在 Mac 本机用系统文字识别提取文本，再把文字发送给你选择的翻译服务。自备 API Key 时正文直连服务商；使用本地 Ollama 时全程留在 Mac 本机。</p>
+        <h3>在飞书、PDF 或视频画面里按快捷键为什么有时没选中文字？</h3>
+        <p>默认快捷键 Option + W 会自动判断当前应用是否存在可读文本选区。遇到图片查看器、扫描 PDF 或没有文本选区时，按同一个快捷键会直接进入截图框选模式，无需切快捷键。</p>
+        <h3>OCR 识别错了一个字怎么修正？</h3>
+        <p>浮窗里原文和译文都可以直接编辑。点一下原文改掉错字，再点底栏的「重新翻译」即可；也可以展开查看刚才截取的原图做对照。</p>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-bar">
+      <a class="brand" href="/">
+        <img src="../../assets/icon-64.png" srcset="../../assets/icon-64.png 64w, ../../assets/icon-128.png 128w" sizes="32px" width="32" height="32" alt="" aria-hidden="true" loading="lazy">
+        TranslateHUD
+      </a>
+      <a href="/">回到首页</a>
+      <a href="../">全部指南</a>
+      <a href="../table-translation/">表格翻译</a>
+      <a href="../deskew-and-qr-code/">倾斜校正与二维码</a>
+      <a href="../../compare/mac-translators/">软件对比</a>
+      <a href="../../privacy/">隐私声明</a>
+    </div>
+  </footer>
+  <script src="../../js/analytics.js?v=0.4.15"></script>
+  <script src="../../js/download.js?v=0.4.15"></script>
+</body>
+</html>

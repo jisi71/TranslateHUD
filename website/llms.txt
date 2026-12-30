@@ -46,10 +46,18 @@ These commitments match https://translatehud.com/privacy/:
 
 - Chinese home: https://translatehud.com/
 - English home: https://translatehud.com/en/
-- Privacy: https://translatehud.com/privacy/
-- Release notes: https://translatehud.com/changelog/
+- Guides hub (Chinese): https://translatehud.com/guides/
+- Guides hub (English): https://translatehud.com/en/guides/
+- Mac translators comparison (Chinese): https://translatehud.com/compare/mac-translators/
+- Mac translators comparison (English): https://translatehud.com/en/compare/mac-translators/
+- Screenshot OCR translation guide (Chinese): https://translatehud.com/guides/screenshot-ocr-translation/
+- Screenshot OCR translation guide (English): https://translatehud.com/en/guides/screenshot-ocr-translation/
 - Table translation guide (Chinese): https://translatehud.com/guides/table-translation/
 - Table translation guide (English): https://translatehud.com/en/guides/table-translation/
 - BYOK and Ollama guide (Chinese): https://translatehud.com/guides/byok-ollama/
 - BYOK and Ollama guide (English): https://translatehud.com/en/guides/byok-ollama/
+- Deskew and QR code guide (Chinese): https://translatehud.com/guides/deskew-and-qr-code/
+- Deskew and QR code guide (English): https://translatehud.com/en/guides/deskew-and-qr-code/
+- Privacy: https://translatehud.com/privacy/
+- Release notes: https://translatehud.com/changelog/
 - LLM summary: https://translatehud.com/llms.txt

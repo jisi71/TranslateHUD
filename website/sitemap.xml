@@ -6,7 +6,7 @@
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://translatehud.com/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://translatehud.com/en/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://translatehud.com/"/>
-    <lastmod>2026-12-22</lastmod>
+    <lastmod>2026-12-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
@@ -15,16 +15,70 @@
     <xhtml:link rel="alternate" hreflang="en" href="https://translatehud.com/en/"/>
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://translatehud.com/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://translatehud.com/"/>
-    <lastmod>2026-12-22</lastmod>
+    <lastmod>2026-12-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://translatehud.com/guides/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://translatehud.com/guides/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://translatehud.com/en/guides/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://translatehud.com/guides/"/>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://translatehud.com/en/guides/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://translatehud.com/en/guides/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://translatehud.com/guides/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://translatehud.com/guides/"/>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://translatehud.com/compare/mac-translators/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://translatehud.com/compare/mac-translators/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://translatehud.com/en/compare/mac-translators/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://translatehud.com/compare/mac-translators/"/>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://translatehud.com/en/compare/mac-translators/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://translatehud.com/en/compare/mac-translators/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://translatehud.com/compare/mac-translators/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://translatehud.com/compare/mac-translators/"/>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://translatehud.com/guides/screenshot-ocr-translation/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://translatehud.com/guides/screenshot-ocr-translation/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://translatehud.com/en/guides/screenshot-ocr-translation/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://translatehud.com/guides/screenshot-ocr-translation/"/>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://translatehud.com/en/guides/screenshot-ocr-translation/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://translatehud.com/en/guides/screenshot-ocr-translation/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://translatehud.com/guides/screenshot-ocr-translation/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://translatehud.com/guides/screenshot-ocr-translation/"/>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.85</priority>
   </url>
   <url>
     <loc>https://translatehud.com/guides/table-translation/</loc>
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://translatehud.com/guides/table-translation/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://translatehud.com/en/guides/table-translation/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://translatehud.com/guides/table-translation/"/>
-    <lastmod>2026-12-22</lastmod>
+    <lastmod>2026-12-30</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
@@ -33,7 +87,7 @@
     <xhtml:link rel="alternate" hreflang="en" href="https://translatehud.com/en/guides/table-translation/"/>
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://translatehud.com/guides/table-translation/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://translatehud.com/guides/table-translation/"/>
-    <lastmod>2026-12-22</lastmod>
+    <lastmod>2026-12-30</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
@@ -42,7 +96,7 @@
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://translatehud.com/guides/byok-ollama/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://translatehud.com/en/guides/byok-ollama/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://translatehud.com/guides/byok-ollama/"/>
-    <lastmod>2026-12-22</lastmod>
+    <lastmod>2026-12-30</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
@@ -51,25 +105,43 @@
     <xhtml:link rel="alternate" hreflang="en" href="https://translatehud.com/en/guides/byok-ollama/"/>
     <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://translatehud.com/guides/byok-ollama/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://translatehud.com/guides/byok-ollama/"/>
-    <lastmod>2026-12-22</lastmod>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://translatehud.com/guides/deskew-and-qr-code/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://translatehud.com/guides/deskew-and-qr-code/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://translatehud.com/en/guides/deskew-and-qr-code/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://translatehud.com/guides/deskew-and-qr-code/"/>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://translatehud.com/en/guides/deskew-and-qr-code/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://translatehud.com/en/guides/deskew-and-qr-code/"/>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://translatehud.com/guides/deskew-and-qr-code/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://translatehud.com/guides/deskew-and-qr-code/"/>
+    <lastmod>2026-12-30</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://translatehud.com/changelog/</loc>
-    <lastmod>2026-12-07</lastmod>
+    <lastmod>2026-12-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
     <loc>https://translatehud.com/privacy/</loc>
-    <lastmod>2026-12-07</lastmod>
+    <lastmod>2026-12-30</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.4</priority>
   </url>
   <url>
     <loc>https://translatehud.com/llms.txt</loc>
-    <lastmod>2026-12-22</lastmod>
+    <lastmod>2026-12-30</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.3</priority>
   </url>

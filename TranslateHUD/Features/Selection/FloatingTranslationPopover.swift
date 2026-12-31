@@ -143,10 +143,14 @@ struct PopoverContent: View {
     /// Header, footer, and the two hairline separators.
     static let verticalChrome: CGFloat = 96
     static let bodyPadding: CGFloat = 36
-    /// Button column (26) plus the gap before the source text.
-    static let sourceAccessoryWidth: CGFloat = 34
-    static var translationTextWidth: CGFloat { fixedWidth - bodyPadding }
-    static var sourceTextWidth: CGFloat { translationTextWidth - sourceAccessoryWidth }
+    /// Both text areas reserve the same trailing column, even when the source can expand.
+    static let speechColumnWidth: CGFloat = 26
+    static let speechGap: CGFloat = 8
+    static func textWidth(for panelWidth: CGFloat) -> CGFloat {
+        max(panelWidth - bodyPadding - speechGap - speechColumnWidth, 1)
+    }
+    static var translationTextWidth: CGFloat { textWidth(for: fixedWidth) }
+    static var sourceTextWidth: CGFloat { textWidth(for: fixedWidth) }
     static let minBodyHeight: CGFloat = 88
     static let maxScrollableHeight: CGFloat = 544
 

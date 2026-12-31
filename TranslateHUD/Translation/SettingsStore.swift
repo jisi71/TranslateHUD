@@ -10,8 +10,8 @@ final class SettingsStore: ObservableObject {
         static let baseURL = "translation.baseURL"
         static let model = "translation.model"
         static let targetLanguage = "translation.targetLanguage"
-        static let chineseVoiceIdentifier = "speech.chineseVoiceIdentifier"
-        static let englishVoiceIdentifier = "speech.englishVoiceIdentifier"
+        static let chineseVoiceIdentifier = "speech.moss.chineseVoiceIdentifier"
+        static let englishVoiceIdentifier = "speech.moss.englishVoiceIdentifier"
         static let speechRate = "speech.rate"
         static let appearance = AppearancePreference.storageKey
         static let smartPurify = "selection.smartPurify"
@@ -91,12 +91,21 @@ final class SettingsStore: ObservableObject {
 
     private var suppressPersist = false
 
+    private static func storedVoice(for language: MOSSSpeechLanguage, key: String) -> String {
+        let stored = UserDefaults.standard.string(forKey: key)
+        let resolved = MOSSSpeechVoice.resolve(stored, for: language).id
+        if let stored, !resolved.isEmpty, stored != resolved {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+        return resolved
+    }
+
     private init() {
         suppressPersist = true
         baseURL = UserDefaults.standard.string(forKey: K.baseURL) ?? "https://api.openai.com/v1"
         model   = UserDefaults.standard.string(forKey: K.model)   ?? "gpt-4o-mini"
-        chineseVoiceIdentifier = UserDefaults.standard.string(forKey: K.chineseVoiceIdentifier) ?? ""
-        englishVoiceIdentifier = UserDefaults.standard.string(forKey: K.englishVoiceIdentifier) ?? ""
+        chineseVoiceIdentifier = Self.storedVoice(for: .chinese, key: K.chineseVoiceIdentifier)
+        englishVoiceIdentifier = Self.storedVoice(for: .english, key: K.englishVoiceIdentifier)
         let savedSpeechRate = UserDefaults.standard.object(forKey: K.speechRate) as? Double
         speechRate = min(max(savedSpeechRate ?? 0.46, 0.35), 0.55)
         appearancePreference = AppearancePreference.stored(UserDefaults.standard.string(forKey: K.appearance))

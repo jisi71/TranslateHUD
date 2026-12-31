@@ -73,8 +73,16 @@
     "client": ["DirectMarkdownEditingTests"]
   },
   "朗读": {
-    "paths": ["TranslateHUD/Speech/*.swift"],
+    "paths": ["TranslateHUD/Speech/*.swift", "TranslateHUD/Resources/MOSSSpeechVoices.json"],
     "client": ["SpeechControllerTests"]
+  },
+  "朗读音频播放": {
+    "paths": ["TranslateHUD/Speech/SpeechPCMPlayer.swift", "TranslateHUD/Speech/SpeechService.swift"],
+    "client": ["SpeechPCMPlayerTests"]
+  },
+  "独立朗读服务": {
+    "paths": ["backend/speech/*.js", "TranslateHUD/Resources/MOSSSpeechVoices.json", "TranslateHUD/Speech/SpeechService.swift"],
+    "backend": ["mossSpeech.test.js"]
   },
   "名词解释": {
     "paths": ["TranslateHUD/Translation/*TermExplain*.swift", "TranslateHUD/Translation/TermExplanation*.swift"],

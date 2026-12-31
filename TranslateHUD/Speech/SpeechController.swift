@@ -1,288 +1,98 @@
-import AVFoundation
-import AppKit
-import NaturalLanguage
+import Combine
+import Foundation
 
 @MainActor
-final class SpeechController: NSObject, ObservableObject {
-    struct VoiceOption: Identifiable, Hashable {
-        let identifier: String
-        let name: String
-        let language: String
-        let quality: AVSpeechSynthesisVoiceQuality
-        let isNovelty: Bool
+protocol SpeechAudioPlaying: AnyObject {
+    func enqueue(_ pcm: Data, rate: Double) async throws
+    func finish() async throws
+    func stop()
+}
 
-        var id: String { identifier }
-
-        var displayName: String {
-            let trait = isNovelty ? " · 特效" : ""
-            return "\(name)（\(Self.qualityName(quality))\(trait)）"
-        }
-
-        func localizedName(using language: InterfaceLanguageStore) -> String {
-            let quality = language.text(Self.qualityName(quality))
-            return isNovelty
-                ? language.format("%@（%@ · 特效）", name, quality)
-                : language.format("%@（%@）", name, quality)
-        }
-
-        private static func qualityName(_ quality: AVSpeechSynthesisVoiceQuality) -> String {
-            switch quality {
-            case .premium: return "高级"
-            case .enhanced: return "增强"
-            default: return "基础"
-            }
-        }
-    }
-
-    struct TextSegment: Equatable, Sendable {
-        let text: String
-        let language: String
-    }
-
+@MainActor
+final class SpeechController: ObservableObject {
     @Published private(set) var speakingID: String?
+    @Published private(set) var loadingID: String?
 
-    private let synthesizer: AVSpeechSynthesizer
-    private var pendingUtterances = Set<ObjectIdentifier>()
-    private var speakGeneration = 0
-    private var utteranceGeneration: [ObjectIdentifier: Int] = [:]
-    private var reportedCancelGeneration: Int?
+    // Panels and Settings own their own controllers. Only the current owner can stop its audio.
+    private static weak var current: SpeechController?
+    private var playback: Task<Void, Never>?
+    private var player: SpeechAudioPlaying?
+    private var generation = UUID()
+    private let makeService: @MainActor () throws -> SpeechStreaming
+    private let makePlayer: @MainActor () -> SpeechAudioPlaying
+    private let report: (String) -> Void
 
-    override init() {
-        synthesizer = AVSpeechSynthesizer()
-        super.init()
-        synthesizer.delegate = self
+    init(makeService: @escaping @MainActor () throws -> SpeechStreaming = { try SpeechService.configured() },
+         makePlayer: @escaping @MainActor () -> SpeechAudioPlaying = { SpeechPCMPlayer() },
+         report: @escaping (String) -> Void = { ToastCenter.shared.show(title: "朗读", message: $0) }) {
+        self.makeService = makeService
+        self.makePlayer = makePlayer
+        self.report = report
+    }
+
+    func preview(_ language: MOSSSpeechLanguage) {
+        play(language.sample, id: "settings." + language.rawValue, preview: language)
     }
 
     func toggle(text: String, id: String) {
-        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !value.isEmpty else { return }
+        play(text, id: id, preview: nil)
+    }
 
-        if speakingID == id {
-            stop()
-            return
-        }
-
-        stop()
-        let generation = speakGeneration
+    private func play(_ text: String, id: String, preview: MOSSSpeechLanguage?) {
+        if speakingID == id { stop(); return }
+        let snapshot = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !snapshot.isEmpty else { return }
+        Self.current?.stop()
         let settings = SettingsStore.shared
-        let utterances = Self.segments(for: value).map { segment in
-            let utterance = AVSpeechUtterance(string: segment.text)
-            utterance.voice = Self.preferredVoice(
-                for: segment.language,
-                chineseIdentifier: settings.chineseVoiceIdentifier,
-                englishIdentifier: settings.englishVoiceIdentifier
-            )
-            utterance.rate = Float(settings.speechRate)
-            return utterance
-        }
-        guard !utterances.isEmpty else {
-            FailureReporter.report(SpeechFailure.noUtterance, surface: .tts)
+        let rate = settings.speechRate
+        let requests: [MOSSSpeechRequest]
+        let service: SpeechStreaming
+        do {
+            requests = try MOSSSpeechRequest.parts(snapshot, chinese: settings.chineseVoiceIdentifier,
+                                                   english: settings.englishVoiceIdentifier, preview: preview)
+            service = try makeService()
+        } catch {
+            report((error as? SpeechServiceError ?? .unavailable).message)
             return
         }
 
-        var generations: [ObjectIdentifier: Int] = [:]
-        for utterance in utterances {
-            generations[ObjectIdentifier(utterance)] = generation
-        }
-        utteranceGeneration = generations
-        pendingUtterances = Set(generations.keys)
+        Self.current = self
+        let run = UUID()
+        generation = run
         speakingID = id
-        utterances.forEach { synthesizer.speak($0) }
+        loadingID = id
+        let output = makePlayer()
+        player = output
+        playback = Task { [weak self] in
+            defer { if self?.generation == run { self?.stop() } }
+            do {
+                for request in requests {
+                    try Task.checkCancellation()
+                    guard self?.generation == run else { throw CancellationError() }
+                    try await service.stream(request) { [weak self] data in
+                        guard let self, self.generation == run else { throw CancellationError() }
+                        try Task.checkCancellation()
+                        try await output.enqueue(data, rate: rate)
+                        if self.generation == run, self.loadingID != nil { self.loadingID = nil }
+                    }
+                }
+                try await output.finish()
+            } catch {
+                guard !Task.isCancelled, !(error is CancellationError), self?.generation == run else { return }
+                self?.report((error as? SpeechServiceError ?? .network).message)
+            }
+        }
     }
 
     func stop() {
-        speakGeneration += 1
-        pendingUtterances.removeAll()
-        utteranceGeneration.removeAll()
+        guard speakingID != nil else { return }
+        generation = UUID()
+        if Self.current === self { Self.current = nil }
+        playback?.cancel()
+        playback = nil
+        player?.stop()
+        player = nil
         speakingID = nil
-        if synthesizer.isSpeaking || synthesizer.isPaused {
-            synthesizer.stopSpeaking(at: .immediate)
-        }
-    }
-
-    static func detectedLanguage(for text: String) -> String? {
-        let recognizer = NLLanguageRecognizer()
-        recognizer.processString(text)
-        return recognizer.dominantLanguage?.rawValue
-    }
-
-    static func voiceOptions(languagePrefix: String) -> [VoiceOption] {
-        AVSpeechSynthesisVoice.speechVoices()
-            .filter { $0.language.lowercased().hasPrefix(languagePrefix.lowercased()) }
-            .map {
-                VoiceOption(
-                    identifier: $0.identifier,
-                    name: $0.name,
-                    language: $0.language,
-                    quality: $0.quality,
-                    isNovelty: $0.voiceTraits.contains(.isNoveltyVoice)
-                )
-            }
-            .sorted {
-                if $0.quality.rawValue != $1.quality.rawValue {
-                    return $0.quality.rawValue > $1.quality.rawValue
-                }
-                if $0.language != $1.language { return $0.language < $1.language }
-                return $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
-            }
-    }
-
-    static func segments(for text: String) -> [TextSegment] {
-        let detected = detectedLanguage(for: text) ?? "en-US"
-        let hasHan = text.unicodeScalars.contains(where: isHan)
-        let hasLatin = text.unicodeScalars.contains(where: isLatinLetter)
-        let detectedLower = detected.lowercased()
-        let shouldPreserveCJKVoice = detectedLower.hasPrefix("ja") || detectedLower.hasPrefix("ko")
-        guard hasHan, hasLatin, !shouldPreserveCJKVoice else {
-            return [TextSegment(text: text, language: detected)]
-        }
-
-        enum Script { case chinese, english }
-        var output: [TextSegment] = []
-        var currentScript: Script?
-        var buffer = ""
-        var leadingNeutral = ""
-        let chineseLanguage = detected.lowercased().contains("hant") ? "zh-TW" : "zh-CN"
-
-        func flush() {
-            guard let script = currentScript, !buffer.isEmpty else { return }
-            output.append(TextSegment(
-                text: buffer,
-                language: script == .chinese ? chineseLanguage : "en-US"
-            ))
-            buffer = ""
-        }
-
-        for character in text {
-            let script: Script?
-            if character.unicodeScalars.contains(where: isHan) {
-                script = .chinese
-            } else if character.unicodeScalars.contains(where: isLatinLetter) {
-                script = .english
-            } else {
-                script = nil
-            }
-
-            guard let script else {
-                if currentScript == nil { leadingNeutral.append(character) }
-                else { buffer.append(character) }
-                continue
-            }
-            if currentScript == nil {
-                currentScript = script
-                buffer = leadingNeutral + String(character)
-                leadingNeutral = ""
-            } else if currentScript == script {
-                buffer.append(character)
-            } else {
-                flush()
-                currentScript = script
-                buffer = String(character)
-            }
-        }
-        flush()
-        if !leadingNeutral.isEmpty, output.isEmpty {
-            output.append(TextSegment(text: leadingNeutral, language: detected))
-        }
-        return output
-    }
-
-    static func openSystemVoiceSettings() {
-        let urls = [
-            "x-apple.systempreferences:com.apple.Accessibility-Settings.extension?SpokenContent",
-            "x-apple.systempreferences:com.apple.preference.universalaccess?SpokenContent"
-        ]
-        for value in urls {
-            if let url = URL(string: value), NSWorkspace.shared.open(url) { return }
-        }
-    }
-
-    static func automaticVoiceIdentifier(for language: String) -> String? {
-        automaticVoice(for: language)?.identifier
-    }
-
-    private static func preferredVoice(
-        for language: String,
-        chineseIdentifier: String,
-        englishIdentifier: String
-    ) -> AVSpeechSynthesisVoice? {
-        let prefix: String
-        let configuredIdentifier: String
-        if language.lowercased().hasPrefix("zh") {
-            prefix = "zh"
-            configuredIdentifier = chineseIdentifier
-        } else if language.lowercased().hasPrefix("en") {
-            prefix = "en"
-            configuredIdentifier = englishIdentifier
-        } else {
-            prefix = language.split(separator: "-").first.map(String.init) ?? language
-            configuredIdentifier = ""
-        }
-
-        if !configuredIdentifier.isEmpty,
-           let configured = AVSpeechSynthesisVoice(identifier: configuredIdentifier) {
-            return configured
-        }
-        return automaticVoice(for: language, languagePrefix: prefix)
-    }
-
-    private static func automaticVoice(
-        for language: String,
-        languagePrefix: String? = nil
-    ) -> AVSpeechSynthesisVoice? {
-        let prefix = languagePrefix
-            ?? language.split(separator: "-").first.map(String.init)
-            ?? language
-        let regular = voiceOptions(languagePrefix: prefix).filter { !$0.isNovelty }
-        guard let highestQuality = regular.first?.quality.rawValue else {
-            return AVSpeechSynthesisVoice(language: language)
-        }
-        let highest = regular.filter { $0.quality.rawValue == highestQuality }
-
-        if let systemDefault = AVSpeechSynthesisVoice(language: language),
-           highest.contains(where: { $0.identifier == systemDefault.identifier }) {
-            return systemDefault
-        }
-        return highest.first.flatMap { AVSpeechSynthesisVoice(identifier: $0.identifier) }
-            ?? AVSpeechSynthesisVoice(language: language)
-    }
-
-    private static func isHan(_ scalar: Unicode.Scalar) -> Bool {
-        (0x3400...0x4DBF).contains(scalar.value) ||
-        (0x4E00...0x9FFF).contains(scalar.value) ||
-        (0xF900...0xFAFF).contains(scalar.value)
-    }
-
-    private static func isLatinLetter(_ scalar: Unicode.Scalar) -> Bool {
-        (0x0041...0x005A).contains(scalar.value) ||
-        (0x0061...0x007A).contains(scalar.value) ||
-        (0x00C0...0x024F).contains(scalar.value)
-    }
-
-    private func finish(_ utterance: AVSpeechUtterance, cancelled: Bool) {
-        let id = ObjectIdentifier(utterance)
-        let generation = utteranceGeneration.removeValue(forKey: id)
-        guard pendingUtterances.remove(id) != nil else { return }
-        if pendingUtterances.isEmpty { speakingID = nil }
-        guard cancelled, let generation, generation == speakGeneration else { return }
-        guard reportedCancelGeneration != generation else { return }
-        reportedCancelGeneration = generation
-        FailureReporter.report(SpeechFailure.systemCancelled, surface: .tts)
-    }
-}
-
-extension SpeechController: AVSpeechSynthesizerDelegate {
-    nonisolated func speechSynthesizer(
-        _ synthesizer: AVSpeechSynthesizer,
-        didFinish utterance: AVSpeechUtterance
-    ) {
-        Task { @MainActor [weak self] in self?.finish(utterance, cancelled: false) }
-    }
-
-    nonisolated func speechSynthesizer(
-        _ synthesizer: AVSpeechSynthesizer,
-        didCancel utterance: AVSpeechUtterance
-    ) {
-        Task { @MainActor [weak self] in self?.finish(utterance, cancelled: true) }
+        loadingID = nil
     }
 }

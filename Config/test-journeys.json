@@ -45,7 +45,8 @@
     {
       "id": "explain",
       "label": "名词解释与朗读",
-      "client": ["SpeechControllerTests", "TermExplanationTests"]
+      "client": ["SpeechControllerTests", "SpeechPCMPlayerTests", "TermExplanationTests"],
+      "backend": ["mossSpeech.test.js"]
     },
     {
       "id": "billing",

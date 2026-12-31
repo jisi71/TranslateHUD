@@ -46,9 +46,15 @@ struct TranslationPanel: View {
     }
     private var codes: [ScreenshotQRCode.Code] { screenshotSource?.codes ?? [] }
     private var resultText: String { screenshotSource?.resultText ?? translated }
-    private var speechText: String {
-        (codes.map(\.displayText) + [MarkdownDisplay.plainText(from: translated)])
-            .filter { !$0.isEmpty }.joined(separator: "\n\n")
+    // Only the clicked block can leave this panel. QR payloads, source context and
+    // screenshots are not part of the translated text.
+    var originalSpeechText: String { MarkdownDisplay.plainText(from: sourceBody) }
+    private var hasTranslation: Bool {
+        progress.tablePreview != nil || !translated.isEmpty || progress.translationDraft != nil
+    }
+    var translatedSpeechText: String {
+        guard sourceEditor == nil else { return "" }
+        return MarkdownDisplay.plainText(from: progress.tablePreview ?? translated)
     }
 
     var body: some View {
@@ -77,7 +83,7 @@ struct TranslationPanel: View {
                 ) {
                     Group {
                         if screenshotSource?.isRecognizing == true || screenshotSource?.isQRCodeOnly == true {
-                            Color.clear.frame(height: Self.sourceSpeechSide)
+                            Color.clear.frame(height: Self.speechHeight)
                         } else {
                             sourceSection
                         }
@@ -101,7 +107,7 @@ struct TranslationPanel: View {
                     .frame(height: 12)
                     .panelSectionRole(.divider)
                     statusSection
-                    if progress.tablePreview != nil || !codes.isEmpty || !translated.isEmpty || progress.translationDraft != nil {
+                    if !codes.isEmpty || hasTranslation {
                         translationSection.background(PanelAreaMarker(area: .translation))
                     }
                     if termProgress.isExpanded { termsSection }
@@ -162,9 +168,9 @@ struct TranslationPanel: View {
             if progress.feedbackPreview?.report.owner != owner { progress.dismissFeedback() }
         }
         .onChange(of: sourceEditor != nil) { _, editing in
-            if editing { progress.dismissFeedback() }
+            if editing { speech.stop(); progress.dismissFeedback() }
         }
-        .onDisappear { progress.dismissFeedback() }
+        .onDisappear { speech.stop(); progress.dismissFeedback() }
         .task(id: hasCopied) {
             guard hasCopied else { return }
             try? await Task.sleep(for: .seconds(1.5))
@@ -211,60 +217,51 @@ struct TranslationPanel: View {
     /// Collapsed source grows with its text and stops at this many lines.
     /// Anything taller keeps this height and scrolls inside the area.
     private static let collapsedSourceLines = 6
-    private static let sourceSpeechSide: CGFloat = 24
-    private static let sourceExpandSide: CGFloat = 26
-    private static let sourceControlGap: CGFloat = 8
+    private static let speechHeight: CGFloat = 24
+    private static let sourceExpandSide: CGFloat = PopoverContent.speechColumnWidth
 
     private var sourceBody: String {
         progress.sourceDraft ?? original
     }
     private var tableSpans: [[ScreenshotCellSpan]] { screenshotSource?.plan.tableSpans ?? [] }
 
-    /// Expand is offered only when the text is taller than the collapsed line cap.
-    /// Measuring at the wider width first (no chevron) avoids showing the control for text that already fits.
+    private var textWidth: CGFloat { PopoverContent.textWidth(for: panelWidth) }
+
     private var sourceLayout: (textHeight: CGFloat, showsExpand: Bool) {
-        let openWidth = sourceTextWidth(showsExpand: false)
+        let width = textWidth
         let full = MarkdownDisplay.height(
-            sourceBody, role: .source, colors: colors, width: openWidth, maxLines: nil, tableSpans: tableSpans
+            sourceBody, role: .source, colors: colors, width: width, maxLines: nil, tableSpans: tableSpans
         )
         let capped = MarkdownDisplay.height(
-            sourceBody, role: .source, colors: colors, width: openWidth, maxLines: Self.collapsedSourceLines, tableSpans: tableSpans
+            sourceBody, role: .source, colors: colors, width: width, maxLines: Self.collapsedSourceLines, tableSpans: tableSpans
+        )
+        let editor = DirectMarkdownEditor.height(
+            sourceBody, role: .source, colors: colors, width: width, tableSpans: tableSpans
         )
         let showsExpand = full > capped + 1
-        guard showsExpand else {
-            return (DirectMarkdownEditor.height(sourceBody, role: .source, colors: colors, width: openWidth, tableSpans: tableSpans), false)
-        }
-        let narrow = sourceTextWidth(showsExpand: true)
-        let editorHeight = DirectMarkdownEditor.height(
-            sourceBody, role: .source, colors: colors, width: narrow, tableSpans: tableSpans
-        )
-        let collapsedHeight = MarkdownDisplay.height(
-            sourceBody, role: .source, colors: colors, width: narrow,
-            maxLines: Self.collapsedSourceLines, tableSpans: tableSpans
-        ) + DirectMarkdownEditor.textVerticalInset
-        return (isOriginalExpanded || sourceHeight != nil ? editorHeight : min(editorHeight, collapsedHeight), true)
+        let collapsed = showsExpand && !isOriginalExpanded && sourceHeight == nil
+        return (collapsed ? min(editor, capped + DirectMarkdownEditor.textVerticalInset) : editor, showsExpand)
     }
 
-    private func sourceTextWidth(showsExpand: Bool) -> CGFloat {
-        let column = showsExpand ? Self.sourceExpandSide : Self.sourceSpeechSide
-        return max(translationTextWidth - Self.sourceControlGap - column, 1)
+    private func speechButton(_ text: String, id: String) -> some View {
+        SpeechButton(text: text, id: id, speech: speech)
+            .frame(width: PopoverContent.speechColumnWidth, height: Self.speechHeight)
     }
-
-    private var translationTextWidth: CGFloat { max(panelWidth - PopoverContent.bodyPadding, 1) }
 
     private var sourceMinimumHeight: CGFloat {
         let layout = sourceLayout
-        let controls = Self.sourceSpeechSide
-            + (layout.showsExpand ? Self.sourceExpandSide + Self.sourceControlGap : 0)
-            + (screenshotSource != nil ? Self.sourceExpandSide + Self.sourceControlGap : 0)
+        let controls = Self.speechHeight
+            + (layout.showsExpand ? Self.sourceExpandSide + PopoverContent.speechGap : 0)
+            + (screenshotSource != nil ? Self.sourceExpandSide + PopoverContent.speechGap : 0)
         return max(controls, PanelSectionSizer.floor(role: .source, ideal: layout.textHeight))
     }
 
     private var sourceSection: some View {
         let layout = sourceLayout
-        return HStack(alignment: .top, spacing: Self.sourceControlGap) {
+        return HStack(alignment: .top, spacing: PopoverContent.speechGap) {
             sourceText(layout)
-            VStack(spacing: Self.sourceControlGap) {
+            VStack(spacing: PopoverContent.speechGap) {
+                speechButton(originalSpeechText, id: "translation.original")
                 if layout.showsExpand {
                     iconButton(
                         isOriginalExpanded ? "chevron.up" : "chevron.down",
@@ -274,8 +271,6 @@ struct TranslationPanel: View {
                         isOriginalExpanded.toggle()
                     }
                 }
-                SpeechButton(text: MarkdownDisplay.plainText(from: sourceBody), id: "translation.original", speech: speech)
-                    .frame(width: Self.sourceSpeechSide, height: Self.sourceSpeechSide)
             }
         }
     }
@@ -283,7 +278,7 @@ struct TranslationPanel: View {
     /// Keep the scroll view's identity while its viewport changes during a drag.
     private func sourceText(_ layout: (textHeight: CGFloat, showsExpand: Bool)) -> some View {
         let label = DirectMarkdownEditor(markdown: sourceBody, role: .source, colors: colors,
-                                         width: sourceTextWidth(showsExpand: layout.showsExpand), tableSpans: tableSpans, onFocus: progress.focusSource) { value in
+                                         width: textWidth, tableSpans: tableSpans, onFocus: progress.focusSource) { value in
             progress.editSource(value)
             termProgress.cancel()
         }
@@ -307,7 +302,7 @@ struct TranslationPanel: View {
     private var translationViewportLimit: CGFloat {
         if let translationHeight { return translationHeight }
         if isUserSized { return heightBudget.contentMax }
-        let width = translationTextWidth
+        let width = textWidth
         let textHeight = MarkdownDisplay.height(
             translated,
             role: .translation,
@@ -324,21 +319,42 @@ struct TranslationPanel: View {
 
     private var translationSection: some View {
         Group {
-            if codes.isEmpty && progress.tablePreview == nil {
-                MaxHeightLayout(maxHeight: translationViewportLimit) {
-                    ScrollView {
-                        ProposedWidth { translationContents }
+            if codes.isEmpty {
+                translationRow {
+                    if progress.tablePreview != nil {
+                        HeightFitting { ProposedWidth { translationContents } }
+                    } else {
+                        MaxHeightLayout(maxHeight: translationViewportLimit) {
+                            ScrollView {
+                                ProposedWidth { translationContents }
+                            }
+                            .modifier(InitialTopScrollAnchor())
+                            .scrollBounceBehavior(.basedOnSize)
+                        }
                     }
-                    .modifier(InitialTopScrollAnchor())
-                    .scrollBounceBehavior(.basedOnSize)
                 }
             } else {
-                HeightFitting { ProposedWidth { translationContents } }
+                // QR payloads have their own actions. Keep speech beside the actual translation.
+                HeightFitting {
+                    ProposedWidth {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ScreenshotQRCodeContents(codes: codes)
+                            if hasTranslation { translationRow { translationContents } }
+                        }
+                    }
+                }
             }
         }
         .frame(height: translationHeight, alignment: .topLeading)
         .clipped()
         .panelSectionRole(.translation)
+    }
+
+    private func translationRow<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        HStack(alignment: .top, spacing: PopoverContent.speechGap) {
+            content().frame(maxWidth: .infinity, alignment: .topLeading)
+            speechButton(translatedSpeechText, id: "translation.translated")
+        }
     }
 
     private var isStreamingScreenshot: Bool {
@@ -347,16 +363,15 @@ struct TranslationPanel: View {
 
     private var translationContents: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if !codes.isEmpty { ScreenshotQRCodeContents(codes: codes) }
             if let preview = progress.tablePreview {
                 // Render the existing grid without creating a text editor for every cell.
                 MarkdownDisplay.BlocksView(markdown: preview, role: .translation, colors: colors,
-                                           width: translationTextWidth, tableSpans: tableSpans)
+                                           width: textWidth, tableSpans: tableSpans)
                     .disabled(true)
                     .allowsHitTesting(false)
                     .accessibilityIdentifier("translation-batch-preview")
             } else if !translated.isEmpty || progress.translationDraft != nil {
-                DirectMarkdownEditor(markdown: translated, role: .translation, colors: colors, width: translationTextWidth, tableSpans: tableSpans, onFocus: progress.focusTranslation, onChange: progress.editTranslation)
+                DirectMarkdownEditor(markdown: translated, role: .translation, colors: colors, width: textWidth, tableSpans: tableSpans, onFocus: progress.focusTranslation, onChange: progress.editTranslation)
                     .allowsHitTesting(!isStreamingScreenshot)
             }
             if progress.qualityWarning != nil {
@@ -513,8 +528,8 @@ struct TranslationPanel: View {
         .accessibilityElement(children: .contain)
     }
 
-    /// Copy, terms, speak, and retry stay on the leading side. Screenshot translation
-    /// adds the original-image button between terms and speak. The model chip stays
+    /// Copy, terms and retry stay on the leading side. Screenshot translation
+    /// adds the original-image button before retry. The model chip stays
     /// trailing. Narrow widths tighten gaps and truncate the chip title; this row does not wrap.
     private var footer: some View {
         GeometryReader { proxy in
@@ -522,15 +537,13 @@ struct TranslationPanel: View {
                 availableWidth: proxy.size.width,
                 titleWidth: FooterToolbarPlan.measuredTitleWidth(footerTitle),
                 chipChrome: FooterToolbarPlan.chipChrome,
-                toolCount: image == nil ? 4 : 5
+                toolCount: image == nil ? 3 : 4
             )
             HStack(spacing: 0) {
                 HStack(spacing: plan.iconSpacing) {
                     copyButton
                     termButton
                     if image != nil { screenshotButton }
-                    SpeechButton(text: speechText, id: "translation.translated", speech: speech)
-                        .frame(width: FooterToolbarPlan.toolSide, height: FooterToolbarPlan.toolSide)
                     retryButton
                 }
                 .fixedSize(horizontal: true, vertical: false)
@@ -832,9 +845,9 @@ struct FooterToolbarPlan: Equatable {
     /// Maximum width of the model name. `nil` means the full title.
     var titleLimit: CGFloat?
 
-    /// Matches `iconButton`'s 26pt label and the speech control beside it.
+    /// Matches the 26pt label used by each toolbar button.
     static let toolSide: CGFloat = 26
-    static let toolCount = 5
+    static let toolCount = 4
     static let preferredIconSpacing: CGFloat = 6
     static let minimumIconSpacing: CGFloat = 2
     static let preferredClusterGap: CGFloat = 10

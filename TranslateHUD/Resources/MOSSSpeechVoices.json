@@ -1,0 +1,44 @@
+[
+  {
+    "id": "6c3152b1-1d4f-4e49-ade3-09f447712fec",
+    "language": "zh",
+    "name": "暖暖",
+    "detail": "普通话女声",
+    "detailEN": "Mandarin · Female"
+  },
+  {
+    "id": "6cc93520-3207-4f7a-bca9-2d560b9c306b",
+    "language": "zh",
+    "name": "沐沐",
+    "detail": "普通话男声",
+    "detailEN": "Mandarin · Male"
+  },
+  {
+    "id": "eaa21913-0b0b-4bf1-be70-e091c7319525",
+    "language": "en",
+    "name": "Flavia",
+    "detail": "美式女声",
+    "detailEN": "US · Female"
+  },
+  {
+    "id": "74e5f1da-742d-48ab-bbe2-e579e66a5945",
+    "language": "en",
+    "name": "Cyril",
+    "detail": "美式男声",
+    "detailEN": "US · Male"
+  },
+  {
+    "id": "8d5a6bfc-f763-4414-9582-d61c0967cf44",
+    "language": "en",
+    "name": "Celestine",
+    "detail": "英式女声",
+    "detailEN": "UK · Female"
+  },
+  {
+    "id": "e9bdb517-975e-4c41-86f7-12bb341da4eb",
+    "language": "en",
+    "name": "Alford",
+    "detail": "英式男声",
+    "detailEN": "UK · Male"
+  }
+]

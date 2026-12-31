@@ -1,6 +1,16 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "停止": {"extractionState":"manual","localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"停止"}},"en":{"stringUnit":{"state":"translated","value":"Stop"}}}},
+    "朗读原文": {"extractionState":"manual","localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"朗读原文"}},"en":{"stringUnit":{"state":"translated","value":"Read Original"}}}},
+    "朗读译文": {"extractionState":"manual","localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"朗读译文"}},"en":{"stringUnit":{"state":"translated","value":"Read Translation"}}}},
+    "正在准备朗读，点击停止": {"extractionState":"manual","localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"正在准备朗读，点击停止"}},"en":{"stringUnit":{"state":"translated","value":"Preparing audio. Click to stop."}}}},
+    "请先登录，再使用在线朗读。": {"extractionState":"manual","localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"请先登录，再使用在线朗读。"}},"en":{"stringUnit":{"state":"translated","value":"Sign in to use online read aloud."}}}},
+    "朗读服务暂不可用，请稍后再试。": {"extractionState":"manual","localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"朗读服务暂不可用，请稍后再试。"}},"en":{"stringUnit":{"state":"translated","value":"Read aloud is temporarily unavailable. Try again later."}}}},
+    "朗读请求过于频繁，请稍后再试。": {"extractionState":"manual","localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"朗读请求过于频繁，请稍后再试。"}},"en":{"stringUnit":{"state":"translated","value":"Too many read-aloud requests. Try again later."}}}},
+    "朗读失败，请检查网络连接后再试。": {"extractionState":"manual","localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"朗读失败，请检查网络连接后再试。"}},"en":{"stringUnit":{"state":"translated","value":"Could not play audio. Check your internet connection and try again."}}}},
+    "朗读时，仅将本次文字发送给 MOSS 生成语音。": {"extractionState":"manual","localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"朗读时，仅将本次文字发送给 MOSS 生成语音。"}},"en":{"stringUnit":{"state":"translated","value":"Only the text you choose to hear will be sent to MOSS to generate speech."}}}},
+    "在线朗读需要登录和联网。点击朗读后，仅将对应的原文或译文发送至 MOSS。试听使用固定示例。": {"extractionState":"manual","localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"在线朗读需要登录和联网。点击朗读后，仅将对应的原文或译文发送至 MOSS。试听使用固定示例。"}},"en":{"stringUnit":{"state":"translated","value":"Read Aloud requires an account and an internet connection. Only the original or translation you click to play is sent to MOSS. Previews use sample text."}}}},
     "当前版本": {"extractionState":"manual","localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"当前版本"}},"en":{"stringUnit":{"state":"translated","value":"Current version"}}}},
     "最新版本": {"extractionState":"manual","localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"最新版本"}},"en":{"stringUnit":{"state":"translated","value":"Latest version"}}}},
     "已是最新版本": {"extractionState":"manual","localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"已是最新版本"}},"en":{"stringUnit":{"state":"translated","value":"Up to date"}}}},
@@ -1477,23 +1487,6 @@
         }
       }
     },
-    "刷新已安装声音": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "刷新已安装声音"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Refresh installed voices"
-          }
-        }
-      }
-    },
     "剪贴板未提供可读取的文字，请重新选中可复制文本，或使用截图翻译。": {
       "extractionState": "manual",
       "localizations": {
@@ -2391,23 +2384,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "When enabled, updates are checked about once a day. You can review changes and update now or be reminded later. If the update fails, your current version remains installed."
-          }
-        }
-      }
-    },
-    "打开系统声音管理": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "打开系统声音管理"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open System Voice Settings"
           }
         }
       }
@@ -4622,23 +4598,6 @@
         }
       }
     },
-    "自动选择最高质量": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "自动选择最高质量"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Automatically select highest quality"
-          }
-        }
-      }
-    },
     "自定义": {
       "extractionState": "manual",
       "localizations": {
@@ -6063,23 +6022,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Accessibility Access Required"
-          }
-        }
-      }
-    },
-    "预览当前声音": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "预览当前声音"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Preview current voices"
           }
         }
       }

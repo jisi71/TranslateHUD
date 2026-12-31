@@ -190,10 +190,8 @@ final class PopoverContentSizingTests: XCTestCase {
         }
         // Mirror TranslationPanel's current recipes, and report actual field width
         // separately so a recipe/real-layout mismatch is visible rather than assumed.
-        let openWidth = PopoverContent.translationTextWidth - 8 - 24
-        let narrowWidth = PopoverContent.translationTextWidth - 8 - 26
         let six = (1...6).map { "Line \($0)" }.joined(separator: "\n")
-        for width in [openWidth, narrowWidth] {
+        for width in Set([PopoverContent.sourceTextWidth, field.bounds.width]) {
             let full = MarkdownDisplay.height(original, role: .source, colors: .dark, width: width, maxLines: nil)
             let cap = MarkdownDisplay.height(original, role: .source, colors: .dark, width: width, maxLines: 6)
             let editor = DirectMarkdownEditor.height(original, role: .source, colors: .dark, width: width)

@@ -53,8 +53,12 @@ struct SettingsView: View {
     @State private var showManualLogin = false
     @State private var testStatus: TestStatus = .idle
     @State private var testFailure: Error?
-    @StateObject private var speechPreview = SpeechController()
-    @State private var voiceRefreshToken = 0
+    @StateObject private var speechPreview: SpeechController
+
+    init(navigation: SettingsNavigation, speechPreview: SpeechController? = nil) {
+        self.navigation = navigation
+        _speechPreview = StateObject(wrappedValue: speechPreview ?? SpeechController())
+    }
 
     enum TestStatus {
         case idle
@@ -258,64 +262,70 @@ struct SettingsView: View {
         }
     }
 
-    @ViewBuilder
     private var speechSection: some View {
         SettingsCard("声音") {
-            LabeledContent("中文声音") {
-            Picker("中文声音", selection: $store.chineseVoiceIdentifier) {
-                Text("自动选择最高质量").tag("")
-                ForEach(SpeechController.voiceOptions(languagePrefix: "zh")) { voice in
-                    Text("\(voice.localizedName(using: interfaceLanguage)) · \(voice.language)").tag(voice.identifier)
-                }
-            }
-                .labelsHidden()
-                .frame(width: 200)
-            }
-            .id("zh-\(voiceRefreshToken)")
+            voiceRow(.chinese, selection: $store.chineseVoiceIdentifier)
+            voiceRow(.english, selection: $store.englishVoiceIdentifier)
 
-            LabeledContent("英文声音") {
-            Picker("英文声音", selection: $store.englishVoiceIdentifier) {
-                Text("自动选择最高质量").tag("")
-                ForEach(SpeechController.voiceOptions(languagePrefix: "en")) { voice in
-                    Text("\(voice.localizedName(using: interfaceLanguage)) · \(voice.language)").tag(voice.identifier)
-                }
-                }
-                .labelsHidden()
-                .frame(width: 200)
-            }
-            .id("en-\(voiceRefreshToken)")
-
-            LabeledContent("语速") {
+            SettingsLabeledRow(title: "语速", labelWidth: 100) {
                 HStack(spacing: 8) {
                     Text("慢").font(.caption).foregroundStyle(colors.muted)
                     Slider(value: $store.speechRate, in: 0.35...0.55, step: 0.01)
-                        .frame(width: 180)
+                        .accessibilityLabel(interfaceLanguage.text("语速"))
                     Text("快").font(.caption).foregroundStyle(colors.muted)
                 }
             }
 
+            Text("在线朗读需要登录和联网。点击朗读后，仅将对应的原文或译文发送至 MOSS。试听使用固定示例。")
+                .font(.caption)
+                .foregroundStyle(colors.muted)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        SettingsCard("试听") {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("预览当前声音")
-                HStack(spacing: 8) {
-                Button("试听中文") {
-                    speechPreview.toggle(text: "这是一段中文朗读示例，包含 Kubernetes API。", id: "settings.zh")
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
+            if note.object is SettingsWindow { speechPreview.stop() }
+        }
+    }
+
+    private func voiceRow(_ language: MOSSSpeechLanguage, selection: Binding<String>) -> some View {
+        let chinese = language == .chinese
+        let title = chinese ? "中文声音" : "英文声音"
+        let id = "settings." + language.rawValue
+        let voices = MOSSSpeechVoice.options(for: language)
+        let englishUI = interfaceLanguage.locale.language.languageCode?.identifier == "en"
+        let active = speechPreview.speakingID == id
+        let loading = speechPreview.loadingID == id
+        let action = active ? "停止朗读" : (chinese ? "试听中文" : "试听英文")
+        return SettingsLabeledRow(title: title, labelWidth: 100) {
+            HStack(spacing: 10) {
+                Picker(LocalizedStringKey(title), selection: selection) {
+                    ForEach(voices) { voice in
+                        Text(voice.displayName(english: englishUI)).tag(voice.id)
+                    }
                 }
-                Button("试听英文") {
-                    speechPreview.toggle(text: "This is an English speech preview for TranslateHUD.", id: "settings.en")
-                }
+                .labelsHidden()
+                .frame(maxWidth: .infinity)
+                .accessibilityIdentifier(id + ".voice")
+                .onChange(of: selection.wrappedValue) { _, _ in speechPreview.stop() }
+
                 Button {
-                    voiceRefreshToken += 1
+                    if active { speechPreview.stop() }
+                    else { speechPreview.preview(language) }
                 } label: {
-                    Image(systemName: "arrow.clockwise")
+                    HStack(spacing: 6) {
+                        if loading {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Image(systemName: active ? "stop.fill" : "play.fill")
+                        }
+                        Text(interfaceLanguage.text(active ? "停止" : "试听"))
+                    }
+                    .frame(minWidth: 70)
                 }
-                .help("刷新已安装声音")
-                Button("打开系统声音管理") {
-                    SpeechController.openSystemVoiceSettings()
-                }
+                .disabled(voices.isEmpty)
+                .help(interfaceLanguage.text(loading ? "正在准备朗读，点击停止" : action))
+                .accessibilityLabel(interfaceLanguage.text(action))
+                .accessibilityIdentifier(id + ".preview")
             }
-        }
         }
     }
 
